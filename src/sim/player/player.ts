@@ -168,7 +168,7 @@ export class Player implements Hurtbox {
     return Math.hypot(this.vel.x, this.vel.z);
   }
 
-  private get handling(): Handling {
+  get handling(): Handling {
     return handlingOf(this.sim.character, this.weapon);
   }
 
@@ -230,7 +230,7 @@ export class Player implements Hurtbox {
 
   private touchDown(): void {
     this.refreshAir();
-    this.sim.emit({ type: 'land', pos: v3(this.pos.x, this.pos.y, this.pos.z), speed: this.fallSpeed });
+    this.sim.emit({ type: 'land', pos: v3(this.pos.x, this.pos.y, this.pos.z), speed: this.fallSpeed, load: this.handling.load });
   }
 
   /** Recupera saltos y recursos aéreos: al tocar suelo, pared o cabeza enemiga. */

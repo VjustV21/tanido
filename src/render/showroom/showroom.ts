@@ -68,13 +68,14 @@ export class Showroom {
     this.performer = new Performer(this.scene, who.look, {
       shake: (n) => (this.trauma = Math.min(0.5, Math.max(this.trauma, n * 0.7))),
       kick: () => {},
+      jolt: (_yaw, _down, n) => (this.trauma = Math.min(0.5, Math.max(this.trauma, n * 1.6))),
       screenFlash: () => {},
     });
     this.performer.fx.flashScale = settings.flash * 0.3;
     this.performer.glare = 0.55;
     this.performer.rig.present(who.look.rest, DRAW);
     this.performer.onCue = (cue) => audio.cue(cue, 0.75);
-    this.performer.onStep = () => audio.play('step', { gain: 0.7 });
+    this.performer.onStep = (_, load = 0) => audio.step(false, load, 0.7);
     audio.setListener(0, 0, Math.PI);
     // Un segundo de adelanto: telas y cuerdas ya cuelgan quietas en el primer cuadro.
     for (let i = 0; i < 60; i++) this.tick(NO_INPUT, false);

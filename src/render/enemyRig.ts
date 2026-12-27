@@ -493,6 +493,15 @@ export class EnemyRigs {
           twist = aside * 52 * k;
           roll = -aside * 24 * k;
         }
+        const reel = e.reeling;
+        if (reel !== null) {
+          // Un golpe de mucho peso: no sale despedido, pero da tumbos de un lado a otro buscando el suelo.
+          const left = 1 - reel;
+          pitch = -30 * left * Math.cos(reel * 5);
+          roll = Math.sin(reel * 11 + e.seed * 6) * 26 * left;
+          twist = Math.sin(reel * 8) * 30 * left;
+          sink = 0.12 * left;
+        }
         goR.set(-0.6, 1.1, 0.4);
         goL.set(0.6, 1.1, 0.4);
         rate = 30;

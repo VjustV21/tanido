@@ -589,6 +589,10 @@ export class Enemy implements Hurtbox {
     this.fsm.go('caido');
   }
 
+  /** Tambaleándose por un golpe de mucho peso: 0..1 de lo que lleva; `null` si no. */
+  get reeling(): number | null {
+    return this.fsm.current === 'retroceso' && this.stun === STAGGER ? Math.min(1, this.fsm.t / STAGGER) : null;
+  }
   stunOver(): boolean {
     return this.fsm.t >= this.stun;
   }

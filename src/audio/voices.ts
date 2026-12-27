@@ -19,6 +19,8 @@ export interface WeaponVoice {
   draw: SoundName;
   swing(play: Play, e: Swing): void;
   hit(play: Play, e: Hit): void;
+  /** El aire en pleno tajo, si lo marca el dibujo. */
+  cut?(play: Play, heavy: boolean): void;
   /** Toca de verdad: cada ataque es una frase, y suena en el contacto. */
   plays?: boolean;
   /** Onda en el suelo, y gancho, si no suenan como los de siempre. */
@@ -62,16 +64,28 @@ export const VOICES: Record<WeaponId, WeaponVoice> = {
   },
   meridiana: {
     draw: 'drawBlade',
-    swing: (play, e) => play(e.power === 'ligero' ? 'whooshL' : 'whooshH', { rate: e.power === 'ligero' ? 0.78 : 0.86, gain: 1.15 }),
+    // Al pulsar, el esfuerzo de levantarla; el aire que desplaza lo pone el dibujo, con el tajo (`cut`).
+    swing: (play, e) => play('whooshL', { rate: 0.5, gain: e.power === 'ligero' ? 0.5 : 0.75 }),
+    cut: (play, heavy) => play('gust', { rate: heavy ? 0.85 : 1.15, gain: heavy ? 1.25 : 0.9 }),
+    // Tres capas: el choque, el metal grave y, en los fuertes, un retumbo que llega después.
     hit(play, e) {
       const at = e.pos;
-      play('blade', { at, gain: e.power === 'ligero' ? 0.75 : 1.1, rate: e.power === 'ligero' ? 1.2 : 0.85 });
-      play('thump', { at, gain: e.power === 'ligero' ? 0.8 : 1, rate: 0.88 });
-      play('crack', { at, gain: 0.75, rate: 0.85 });
-      if (e.power === 'ligero') return;
-      play('boom', { at, gain: 0.85, rate: 0.9 });
-      play('crush', { at, rate: 0.85 });
-      if (e.power === 'devastador') play('bigToll', { at, rate: 1.3 });
+      const light = e.power === 'ligero';
+      play('thump', { at, gain: light ? 0.85 : 1.05, rate: 0.78 });
+      play('crack', { at, gain: 0.7, rate: 0.75 });
+      play('iron', { at, gain: light ? 0.6 : 0.95, rate: light ? 1.3 : 0.95 });
+      play('blade', { at, gain: light ? 0.45 : 0.6, rate: light ? 0.95 : 0.7 });
+      if (light) return;
+      play('boom', { at, gain: 0.8, rate: 0.82 });
+      play('crush', { at, gain: 0.8, rate: 0.75 });
+      play('quake', { at, gain: e.hitstop > 150 ? 0.95 : 0.65, delay: 0.07 });
+      if (e.power === 'devastador') play('bigToll', { at, rate: 1.1 });
+    },
+    shock(play, at, radius) {
+      play('boom', { at, gain: 0.95, rate: 1 - radius * 0.05 });
+      play('iron', { at, gain: 0.55, rate: 0.72 });
+      play('quake', { at, gain: 0.5 + radius * 0.1, rate: 1.15 - radius * 0.06, delay: 0.05 });
+      play('stones', { at, gain: 0.6 + radius * 0.12, delay: 0.1 });
     },
     cast: { name: 'glass', rate: 0.75, gain: 1.2 },
   },

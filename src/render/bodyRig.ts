@@ -7,6 +7,7 @@ import type { SimEvent } from '../sim/events';
 import type { Player } from '../sim/player/player';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { STANCE, attackPhase, blendFrom, sampleClip, type Clip, type Pose, type PoseKey } from './anim/pose';
+import { Footing, type Gait } from './anim/footing';
 import { Batches, type Flash } from './batch';
 import type { Effects } from './fx/effects';
 import { stylized } from './materials';
@@ -21,12 +22,16 @@ export interface Skeleton {
   fore: number;
   thigh: number;
   shin: number;
+  /** Del centro a cada cadera. */
+  hips?: number;
 }
 export interface Panel {
   /** Rumbo del faldón alrededor de la cadera; 0 = delante. */
   phi: number;
   /** Pieza que lo dibuja. */
   part?: string;
+  /** Largo del paño: con él, el bajo se dobla en vez de hundirse en el suelo. */
+  long?: number;
 }
 export type Tint = readonly [r: number, g: number, b: number];
 
@@ -42,7 +47,18 @@ export interface BodyDef {
   /** Copias que deja al esquivar y en los ataques de `ghostly`. */
   ghost: Tint;
   ghostly: readonly string[];
+  /** Con él, los pies se plantan en el suelo y no patinan. Sin él, siguen la zancada de siempre. */
+  gait?: Gait;
+  /** Flexión al caer: lo que baja la cadera, lo que tarda en volver y cuánto se dobla el tronco. */
+  landing?: { drop: number; time: number; bow: number };
+  /**
+   * Caída de los faldones: rigidez y freno del péndulo, viento que recogen, ángulo en reposo y cuánto
+   * buscan la vertical cuando la cadera se inclina (negativo: se abren con ella).
+   */
+  drape?: { spring: number; damp: number; wind: number; rest: number; hang: number; waist: readonly [x: number, z: number] };
 }
+const LANDING = { drop: 0.22, time: 0.24, bow: 14 };
+const DRAPE = { spring: 130, damp: 13, wind: 0.075, rest: 0.14, hang: -0.6, waist: [0.15, 0.12] } as const;
 
 /** Lo que un arma necesita saber para colocarse, en espacio raíz salvo que se diga otra cosa. */
 export interface ArmFrame {
@@ -103,9 +119,11 @@ export abstract class BodyRig {
   private blendTime = 0.1;
   private key = '';
   protected stride = 0;
-  private lean = 0;
+  protected lean = 0;
   private flipT = 1;
-  private landT = 1;
+  protected landT = 1;
+  private landK = 1;
+  readonly footing: Footing | null;
   protected readonly swing: { a: number; v: number }[];
   private readonly frame: { part: string; m: Matrix4 }[] = [];
   private readonly ghosts: { parts: { part: string; m: Matrix4 }[]; life: number; cold: boolean }[] = [];
@@ -115,6 +133,8 @@ export abstract class BodyRig {
   weapon: WeaponId;
   /** Extremo derecho e izquierdo en el mundo. */
   readonly hands = [new Vector3(), new Vector3()] as const;
+  /** Tobillos en el mundo, tal como quedan dibujados. */
+  readonly ankles = [new Vector3(), new Vector3()] as const;
   /** Brillo de las esquirlas: sube con la Resonancia y arde en el Repique. */
   heat = 0;
   private swapFlash = 0;
@@ -144,6 +164,7 @@ export abstract class BodyRig {
 
   constructor(scene: Object3D, protected readonly body: BodyDef, weapons: readonly WeaponId[]) {
     this.weapon = this.armed = weapons[0]!;
+    this.footing = body.gait ? new Footing(body.gait) : null;
     this.swing = body.panels.map(() => ({ a: 0.12, v: 0 }));
     this.solid = new Batches(scene, body.parts(), stylized({ instanced: true, rim: 0.75 }), 8);
     this.ghost = new Batches(scene, body.parts(), ghostMaterial(), 40, false);
@@ -160,6 +181,14 @@ export abstract class BodyRig {
   protected abstract readonly shaft: number;
   /** El arma que lleva deja estela de filo y arrastra por el suelo. */
   abstract get edged(): boolean;
+  /** Al correr, la punta va rozando y suelta chispas todo el rato. */
+  get scrapes(): boolean {
+    return this.edged;
+  }
+  /** Altura a la que se queda la punta del arma cuando va arrastrada. */
+  protected get clearance(): number {
+    return 0.2;
+  }
   /** Las manos no empuñan un asta: van desde sus hombros (`rhx`…`lhz`). */
   protected abstract get free(): boolean;
   /** Postura propia que la simulación no distingue: al cambiar, el cuerpo la mezcla. */
@@ -193,7 +222,11 @@ export abstract class BodyRig {
   onEvent(e: SimEvent): void {
     if (e.type === 'jump' && (e.kind === 'doble' || e.kind === 'pisotón')) this.flipT = 0;
     if (e.type === 'jump' && e.kind !== 'doble') this.landT = 1;
-    if (e.type === 'land' && e.speed > 6) this.landT = 0;
+    if (e.type === 'land' && e.speed > 6) {
+      this.landT = 0;
+      // Quien va cargado nota de cuánto cae.
+      this.landK = e.load ? clamp((e.speed - 2) / 14, 0.45, 1) * lerp(0.75, 1, e.load) : 1;
+    }
     if (e.type === 'perfect') this.coldGhosts = 0.35;
     if (e.type === 'playerHit') this.flash = 1;
     if (e.type === 'swap') this.swapFlash = 1;
@@ -204,7 +237,7 @@ export abstract class BodyRig {
     this.yaw = p.prevYaw + wrapAngle(p.yaw - p.prevYaw) * alpha;
     const t = p.freeze > 0 ? p.fsm.t : p.fsm.t - 1 + alpha;
     this.flipT = Math.min(1, this.flipT + dt / 0.36);
-    this.landT = Math.min(1, this.landT + dt / 0.24);
+    this.landT = Math.min(1, this.landT + dt / (this.body.landing ?? LANDING).time);
     this.flash = damp(this.flash, 0, 9, dt);
     this.swapFlash = damp(this.swapFlash, 0, 7, dt);
     this.weapon = p.attack?.weapon ?? p.weapon;
@@ -396,16 +429,19 @@ export abstract class BodyRig {
     const speed = wall ? 11 : p.speed;
     const k = clamp(speed / 8.5, 0, 1.3);
     const run = clamp(k, 0, 1);
-    this.stride += speed * dt * 1.42;
+    this.stride += this.footing ? this.footing.advance(speed, dt) : speed * dt * 1.42;
     this.lean = damp(this.lean, run * (p.sprint ? 26 : 16), 12, dt);
     const s = Math.sin(this.stride);
     const c = Math.cos(this.stride);
     const breathe = Math.sin(performance.now() * 0.0022);
     Object.assign(o, STANCE);
-    const land = Math.sin(this.landT * Math.PI) * (this.landT < 1 ? 1 : 0);
-    o.hy = lerp(STANCE.hy + breathe * 0.008, -0.06 + Math.abs(s) * 0.07, run) - land * 0.22;
+    const { drop, bow, time } = this.body.landing ?? LANDING;
+    // Baja deprisa y se levanta despacio: cuanto más larga es la caída, más se nota.
+    const land = this.landT < 1 ? Math.sin(this.landT ** (0.24 / time) * Math.PI) * this.landK : 0;
+    const bounce = this.footing ? -0.1 + this.footing.sink(this.stride, speed) : -0.06 + Math.abs(s) * 0.07;
+    o.hy = lerp(STANCE.hy + breathe * 0.008, bounce, run) - land * drop;
     o.hp = 6 + this.lean;
-    o.cp = lerp(6 + breathe, 8, run) + land * 14;
+    o.cp = lerp(6 + breathe, 8, run) + land * bow;
     o.hw = lerp(-14, s * 12, run);
     o.cw = lerp(-10, -s * 20, run);
     o.kw = lerp(22, s * 8, run);
@@ -518,8 +554,9 @@ export abstract class BodyRig {
     // El arma no atraviesa el suelo cuando va arrastrada.
     if (!free && p.grounded && Math.abs(o.flip) < 1) {
       const headY = handR.y + dir.y * this.shaft;
-      if (headY < 0.2) {
-        dir.y = clamp((0.2 - handR.y) / this.shaft, -1, 1);
+      const { clearance } = this;
+      if (headY < clearance) {
+        dir.y = clamp((clearance - handR.y) / this.shaft, -1, 1);
         const flat = Math.hypot(dir.x, dir.z) || 1;
         const k = Math.sqrt(1 - dir.y * dir.y) / flat;
         dir.x *= k;
@@ -548,21 +585,25 @@ export abstract class BodyRig {
 
     this.shoulders.copy(chestC).applyMatrix4(this.mRoot);
 
+    this.tread(p, dt);
     for (const side of [-1, 1] as const) {
-      hipJ.set(side * 0.095, -0.02, 0).applyMatrix4(this.mHip);
-      if (side < 0) foot.set(o.rx, 0.06 + o.ry, o.rz);
-      else foot.set(o.fx, 0.06 + o.fy, o.fz);
+      hipJ.set(side * (this.body.skeleton.hips ?? 0.095), -0.02, 0).applyMatrix4(this.mHip);
+      foot.copy(this.soles[side < 0 ? 0 : 1]);
       pole.set(side * 0.18, 0.1, 1);
       solveTwoBone(hipJ, foot, THIGH, SHIN, pole, knee);
+      this.ankles[side < 0 ? 0 : 1].copy(foot).applyMatrix4(this.mRoot);
       this.emitBone('thigh', hipJ, knee, pole);
       this.emitBone('shin', knee, foot, pole);
       // `boneMatrix` ha dejado la espinilla en mTmp: la bota comparte su giro.
       this.mTmp.setPosition(tmp.set(0, -SHIN, 0).applyMatrix4(this.mTmp));
-      if (this.restK > 0) {
+      // Si la pierna no llega, el talón se levanta en vez de separarse la bota.
+      const reached = clamp(1 - (foot.y - 0.075) / 0.05, 0, 1);
+      const flatK = Math.max(this.restK, (this.footing?.feet[side < 0 ? 0 : 1].flat ?? 0) * reached);
+      if (flatK > 0) {
         // La caña crece hasta cubrir el tobillo: plana, dejaría un hueco con la espinilla.
-        const tall = 1 + this.restK * 0.95;
+        const tall = 1 + flatK * 0.95;
         const flat = this.mBoot.makeRotationY(side * 0.32).scale(this.tmpV.set(1, tall, 1)).setPosition(tmp.x, 0.0175 * tall, tmp.z);
-        this.mixMatrix(this.mTmp, flat, this.restK);
+        this.mixMatrix(this.mTmp, flat, flatK);
         this.mTmp.copy(flat);
       }
       this.emit('boot', this.mTmp);
@@ -570,6 +611,20 @@ export abstract class BodyRig {
 
     this.nape.set(0, SHOULDER_Y + 0.06, -0.12).applyMatrix4(this.mChest).applyMatrix4(this.mRoot);
     this.emitCoat(p, dt);
+  }
+
+  private readonly soles = [new Vector3(), new Vector3()] as const;
+  /** Dónde queda cada pie, en espacio raíz: el de la postura o, si pisa de verdad, donde esté plantado. */
+  private tread(p: Player, dt: number): void {
+    const o = this.pose;
+    const [r, f] = this.soles;
+    r.set(o.rx, 0.06 + o.ry, o.rz);
+    f.set(o.fx, 0.06 + o.fy, o.fz);
+    if (!this.footing || Math.abs(o.flip) > 1 || p.state === 'pared') return;
+    const walking = p.state === 'suelo' && this.blend > 0.4;
+    this.footing.update(this.soles, this.mRoot, this.inv, p.freeze > 0 ? 0 : dt, {
+      stride: walking ? this.stride : null, speed: p.speed, heading: wrapAngle(Math.atan2(p.vel.x, p.vel.z) - this.yaw), grounded: p.grounded && p.state !== 'aire',
+    });
   }
 
   private readonly tmpV = new Vector3();
@@ -600,19 +655,32 @@ export abstract class BodyRig {
     const lz = p.vel.x * s + p.vel.z * c;
     const whirl = p.state === 'ataque' && this.pose.spin !== 0 ? 0.55 : 0;
     const tmp = this.v[12]!;
-    this.body.panels.forEach(({ phi, part }, i) => {
+    const { spring, damp: brake, wind: catches, rest, hang, waist } = this.body.drape ?? DRAPE;
+    this.body.panels.forEach(({ phi, part, long }, i) => {
       const b = this.swing[i]!;
       const ox = Math.sin(phi);
       const oz = Math.cos(phi);
-      const wind = -(ox * lx + oz * lz) * 0.075;
-      const goal = clamp(0.14 + wind + whirl - Math.min(0, p.vel.y) * 0.035 - (this.pose.hp * oz * RAD) * 0.6, -0.1, 1.5);
+      const wind = -(ox * lx + oz * lz) * catches;
+      const tilt = this.pose.hp * oz * RAD;
+      // Agachado, el paño se abre la mitad de lo que haría falta para no tocar el suelo; el resto se recoge en él.
+      const floor = long && p.grounded ? this.clear(long) * 0.45 + tilt : -9;
+      const goal = Math.max(clamp(rest + wind + whirl - Math.min(0, p.vel.y) * 0.035 + tilt * hang, -0.1 + Math.min(0, tilt) * Math.max(0, hang), 1.5), floor);
       const h = Math.min(dt, 0.033);
-      b.v += ((goal - b.a) * 130 - b.v * 13) * h;
+      b.v += ((goal - b.a) * spring - b.v * brake) * h;
       b.a += b.v * h;
-      this.mTmp.compose(tmp.set(ox * 0.15, 0.05, oz * 0.12), this.q.setFromEuler(this.e.set(-b.a, phi, 0, 'YXZ')), this.v[13]!);
+      this.mTmp.compose(tmp.set(ox * waist[0], 0.05, oz * waist[1]), this.q.setFromEuler(this.e.set(-b.a, phi, 0, 'YXZ')), this.tmpV.set(1, long && p.grounded ? clamp(this.room / (long * Math.max(0.2, Math.cos(b.a - tilt))), 0.4, 1) : 1, 1));
       this.mTmp.premultiply(this.mHip);
       this.emit(part ?? 'panel', this.mTmp);
     });
+  }
+
+  /** Ángulo con que un paño de este largo roza el suelo sin entrar en él. */
+  private clear(long: number): number {
+    return this.room >= long ? 0 : Math.acos(clamp(this.room / long, 0, 1));
+  }
+  /** De la cintura del abrigo al suelo. */
+  private get room(): number {
+    return this.body.skeleton.hip + this.pose.hy + 0.02;
   }
 
   private readonly mOut = new Matrix4();

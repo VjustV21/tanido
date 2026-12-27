@@ -187,6 +187,52 @@ export const SOUNDS = {
       return b(t) * 0.8 + hp * env(t, 0.001, 0.03) * 0.5;
     };
   }),
+  // Peso de Meridiana: aire que desplaza la hoja, metal grave y retumbo que se queda.
+  gust: def(0.5, 0.62, 0.07, 0.1, () => {
+    const lp = lowNoise();
+    let y = 0;
+    return (t, n) => {
+      const k = Math.min(1, t / 0.44);
+      const swell = Math.sin(Math.PI * k ** 0.8) ** 1.6;
+      y += (lp(0.02 + 0.16 * swell, n()) - y) * 0.5;
+      return y * swell * 3.4 + Math.sin(TAU * (74 - 30 * k) * t) * swell * 0.3;
+    };
+  }),
+  iron: def(1.3, 0.5, 0.05, 0.3, () => {
+    const b = bell(98, 0.36);
+    const c = bell(147, 0.18);
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      return b(t) + c(t) * 0.7 + hp * env(t, 0.0005, 0.02) * 0.55;
+    };
+  }),
+  quake: def(1.5, 0.8, 0.05, 0.25, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.022, n()) * env(t, 0.05, 0.42) * (5 + 2 * Math.sin(TAU * 11 * t)) + sweep(t, 62, 27, 5) * env(t, 0.02, 0.38) * 0.9;
+  }),
+  stones: def(0.9, 0.3, 0.12, 0.2, () => {
+    const lp = lowNoise();
+    return (t, n) => {
+      let s = 0;
+      for (let i = 0; i < 7; i++) {
+        const u = t - 0.05 - i * 0.085 - (i % 3) * 0.02;
+        if (u > 0) s += Math.exp(-u / 0.018) * (1 - i * 0.11);
+      }
+      return lp(0.42, n()) * s * 1.8;
+    };
+  }),
+  scrape: def(0.3, 0.16, 0.16, 0.15, () => {
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      return hp * Math.sin(Math.PI * Math.min(1, t / 0.28)) * (0.5 + 0.5 * Math.sin(TAU * 43 * t)) * 0.5 + Math.sin(TAU * 1730 * t) * env(t, 0.01, 0.07) * 0.2;
+    };
+  }),
   drawBlade: def(0.6, 0.34, 0.04, 0.25, () => {
     let last = 0;
     return (t, n) => {

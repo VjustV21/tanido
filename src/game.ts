@@ -182,10 +182,11 @@ export class Game {
     const p = new Performer(this.view.scene, this.who.look, {
       shake: (n) => this.camera.shake(n),
       kick: (n) => this.camera.kick(n),
+      jolt: (yaw, down, n) => this.camera.jolt(yaw, down, n),
       screenFlash: (k, n) => this.hud.flash(k, n),
     });
     p.onCue = (cue) => this.audio.cue(cue);
-    p.onStep = (sprint) => this.audio.play('step', { gain: sprint ? 1.4 : 1 });
+    p.onStep = (sprint, load = 0) => this.audio.step(sprint, load);
     this.hud.setCharacter(this.who);
     return p;
   }

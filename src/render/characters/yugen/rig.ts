@@ -1,15 +1,19 @@
-import { Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../../../core/math';
+import { ticks } from '../../../core/time';
 import type { SimEvent } from '../../../sim/events';
 import type { Player } from '../../../sim/player/player';
 import { boneMatrix } from '../../anim/ik';
 import type { Pose, PoseKey } from '../../anim/pose';
-import { BodyRig, Carried, type ArmFrame } from '../../bodyRig';
+import type { Effects } from '../../fx/effects';
+import { BodyRig, Carried, type ArmFrame, type Panel } from '../../bodyRig';
 import { GREETING, HORN_CLIPS, SWORD_CLIPS } from './clips';
-import { BLADE, HORN, MOUTH, PENDULUM, SKELETON, buildParts } from './parts';
+import { BLADE, COAT, HORN, MOUTH, PENDULUM, SKELETON, buildParts } from './parts';
 
 const RAD = Math.PI / 180;
 const DIGIT = 0.09;
+const SCRAPE = new Color(1.3, 0.62, 0.28);
+const panel = (phi: number, part: keyof typeof COAT): Panel => ({ phi, part, long: COAT[part] });
 const io = (k: number): number => k * k * (3 - 2 * k);
 /** Cuánto pisa cada nota los dedos de una mano. Se eligen por orden: basta con que cambien. */
 const FINGERINGS = [0b1111, 0b0111, 0b0011, 0b1011, 0b0001, 0b1101, 0b0101, 0b1001] as const;
@@ -48,6 +52,17 @@ export class YugenRig extends BodyRig {
   private greetT = 9;
   private greetFor = 0;
   private playing = false;
+  /** 1 = la punta va rozando. */
+  private scuff = 0;
+  private scraping = false;
+  /** Hacia dónde y a qué velocidad va la punta de la hoja, en el mundo. */
+  readonly sweep = new Vector3();
+  private readonly wasTip = new Vector3();
+  private fx: Effects | null = null;
+  private cue: (cue: string) => void = () => {};
+  /** Ataque en marcha y tajos suyos que ya han sonado. */
+  private serial = -1;
+  private cuts = 0;
   private readonly m = new Matrix4();
   private readonly m2 = new Matrix4();
   private readonly qa = new Quaternion();
@@ -62,9 +77,12 @@ export class YugenRig extends BodyRig {
         skeleton: SKELETON, parts: buildParts, clips: { ...SWORD_CLIPS, ...HORN_CLIPS },
         // Largo detrás y a la izquierda, corto delante a la derecha: el abrigo no es simétrico.
         panels: [
-          { phi: 3.14159, part: 'lining' }, { phi: -2.62, part: 'long' }, { phi: -1.72, part: 'mid' }, { phi: -0.95, part: 'short' },
-          { phi: 1.02, part: 'mid' }, { phi: 1.78, part: 'long' }, { phi: 2.6, part: 'long' },
+          panel(3.14159, 'lining'), panel(-2.62, 'long'), panel(-1.72, 'mid'), panel(-0.95, 'short'), panel(1.02, 'mid'), panel(1.78, 'long'), panel(2.6, 'long'),
         ],
+        // Peso: pisa de verdad, cae doblando las rodillas y la tela tarda en moverse y en pararse.
+        gait: { cycle: [1.12, 0.66], full: 7.5, reach: 0.98, bob: 0.045 },
+        landing: { drop: 0.36, time: 0.46, bow: 17 },
+        drape: { spring: 72, damp: 9.5, wind: 0.058, rest: 0.09, hang: 0.8, waist: [0.168, 0.138] },
         ghost: [0.1, 0.4, 0.3], ghostly: ['mplunge', 'mlh', 'mrel', 'marel'],
       },
       ['meridiana', 'vigilia'],
@@ -73,6 +91,17 @@ export class YugenRig extends BodyRig {
 
   get edged(): boolean {
     return this.weapon === 'meridiana' && !this.stowed;
+  }
+  /** Corriendo, la punta toca el suelo a ratos: no es un arado. */
+  override get scrapes(): boolean {
+    return this.edged && this.scuff > 0.6;
+  }
+  protected override get clearance(): number {
+    return lerp(0.2, 0.09, this.scuff);
+  }
+  override connect(fx: Effects, cue: (cue: string) => void): void {
+    this.fx = fx;
+    this.cue = cue;
   }
   protected get free(): boolean {
     return this.weapon === 'vigilia';
@@ -112,7 +141,8 @@ export class YugenRig extends BodyRig {
   /** ¿Toca guardarla, o sacarla? */
   private sheathe(p: Player, dt: number): void {
     const busy = !['suelo', 'aire', 'pared'].includes(p.state) || p.sim.hostiles > 0 || this.rest !== null || this.weapon !== 'meridiana';
-    this.calm = busy ? 0 : this.calm + dt;
+    // Corriendo aguanta el doble con ella en la mano.
+    this.calm = busy ? 0 : this.calm + (p.speed > 5 ? dt / 2 : dt);
     if (busy && this.stowed) this.carry(false, p.state === 'ataque' ? 0.07 : 0.16);
     else if (!this.stowed && this.calm > 3) this.carry(true, 0.34);
     const want = this.stowed ? 1 : 0;
@@ -125,11 +155,63 @@ export class YugenRig extends BodyRig {
     this.greetT += dt;
     this.sheathe(p, dt);
     this.playing = false;
+    this.scrape(p, dt);
     if (this.weapon === 'meridiana') this.heave(p, t, o);
     else {
       this.carryHorn(p, t, o);
       if (this.greeting && p.state === 'suelo') this.recital(o);
     }
+  }
+
+  /** Al correr la hoja va baja y atrás; a ratos la punta roza, chispea y suena. */
+  private scrape(p: Player, dt: number): void {
+    const run = this.edged && p.state === 'suelo' && p.speed > 5.5;
+    const touch = run && Math.sin(this.stride * 0.5 + 0.4) + 0.6 * Math.sin(this.stride * 0.31) > 0.45;
+    this.scuff = damp(this.scuff, touch || (this.edged && p.state === 'ataque') ? 1 : 0, 22, dt);
+    if (touch && !this.scraping && dt > 0) {
+      this.cue('roce');
+      this.fx?.particles.sparks(this.tip, this.yaw + Math.PI, 7, 6, 1, SCRAPE, 0.034, 0.5);
+    }
+    this.scraping = touch;
+  }
+
+  /** El aire que desplaza cada tajo suena un poco antes del contacto, cuando la hoja arranca de verdad. */
+  private gust(p: Player, t: number): void {
+    if (p.attackSerial !== this.serial) {
+      this.serial = p.attackSerial;
+      this.cuts = 0;
+    }
+    const def = p.attack!;
+    const h = def.hits[this.cuts];
+    if (def.weapon !== 'meridiana' || !h || t < ticks(h.from ?? def.startup) - 7) return;
+    this.cuts++;
+    this.cue(h.power === 'ligero' ? 'tajo' : 'tajo pesado');
+  }
+
+  /** Andando y corriendo: el tronco se echa al lado contrario de la hoja y cada paso la arrastra. */
+  private lug(p: Player, o: Pose): void {
+    const w = 1 - this.stowK;
+    const run = clamp(p.speed / 7.5, 0, 1);
+    const walk = clamp(p.speed / 2, 0, 1) * (1 - run);
+    // El peso pasa de un pie a otro; sobre el derecho, el de la hoja, se hunde más.
+    const over = Math.cos(this.stride - 3.4);
+    const move = walk + run * 0.7;
+    o.hx += (0.028 - over * 0.034 * move) * w;
+    o.hr += (-3 + over * 2.6 * move) * w;
+    o.cr += (-2.5 - over * 2 * move) * w;
+    o.hy -= (0.02 + Math.max(0, over) * 0.022 * move) * w;
+    o.cp += 6 * move * w;
+    o.kp -= 3 * move * w;
+    // Hombros vencidos hacia la hoja: el torso braza a medias.
+    o.cw = lerp(o.cw, o.cw * 0.45 - 16 * run, w);
+    o.kw = lerp(o.kw, 22 * (1 - run) + 12 * run, w);
+    o.az = lerp(o.az, -164 + Math.sin(this.stride) * 4 * run, w * run);
+    o.el = lerp(o.el, -34, w * move);
+    o.gy -= 0.05 * run * w;
+    o.gz -= 0.12 * run * w;
+    // El brazo libre se abre para compensar.
+    o.lx = lerp(o.lx, 0.36, w * move);
+    o.ly += 0.08 * move * w;
   }
 
   /** El cuerpo tira en contra de la hoja: cuanto más lejos va, más se cuelga hacia el otro lado. */
@@ -147,7 +229,7 @@ export class YugenRig extends BodyRig {
     if (p.state === 'esquiva') {
       // Paso corto y erguido, con la hoja pegada: no es una voltereta.
       const back = Math.abs(wrapAngle(p.dodgeYaw - p.yaw)) > 1.6 ? -1 : 1;
-      Object.assign(o, { hy: -0.2, hp: 22 * back, cp: 12 * back, kp: -18 * back, az: -158, el: -12, reach: 0.34, gy: -0.36, gx: -0.2, lx: 0.4, ly: -0.24, lz: -0.2 * back });
+      Object.assign(o, { az: -158, el: -14, reach: 0.34, gy: -0.38, gx: -0.2, lx: 0.4, ly: -0.24, lz: -0.2 * back, ...this.shove(p, t, back) });
       return;
     }
     if (p.state === 'parada') {
@@ -160,12 +242,31 @@ export class YugenRig extends BodyRig {
       // Sin peso en las manos, anda más erguido.
       if (p.state === 'suelo') o.cw *= 1 - this.stowK * 0.5;
     }
-    if (p.state !== 'ataque' || o.two < 0.5) return;
+    if (p.state === 'suelo') this.lug(p, o);
+    if (p.state !== 'ataque') return;
+    this.gust(p, t);
+    if (o.two < 0.5) return;
     const az = o.az * RAD;
     const out = Math.cos(o.el * RAD);
     o.hx -= Math.sin(az) * out * 0.07;
     o.hz -= Math.cos(az) * out * 0.06;
     o.hr += Math.sin(az) * out * 5;
+  }
+
+  /** Esquiva: empuja con el pie de atrás, desliza bajo y clava los dos para frenar. */
+  private shove(p: Player, t: number, back: number): Partial<Pose> {
+    const k = clamp(t / ticks(p.sim.character.dodge.ms), 0, 1);
+    const push = 1 - clamp(k / 0.3, 0, 1);
+    const brake = io(clamp((k - 0.55) / 0.3, 0, 1));
+    return {
+      hy: -0.24 - push * 0.08 - brake * 0.12,
+      hp: lerp(26, -8, brake) * back,
+      cp: lerp(14, 20, brake) * back,
+      kp: lerp(-20, -8, brake) * back,
+      hz: -0.1 * brake * back,
+      rz: lerp(-0.6, -0.34, brake) * back, ry: lerp(0.08 * (1 - push), 0, brake),
+      fz: lerp(0.42, 0.52, brake) * back, fy: lerp(0.1, 0, brake), fx: 0.24, rx: -0.24,
+    };
   }
 
   /** Con Vigilia, fuera de los ataques: siempre una mano en el instrumento. */
@@ -222,7 +323,7 @@ export class YugenRig extends BodyRig {
       case 'esquiva': {
         const back = Math.abs(wrapAngle(p.dodgeYaw - p.yaw)) > 1.6 ? -1 : 1;
         arms(-0.3, -0.16, -0.32 * back, 0.1, -0.3, 0.3);
-        Object.assign(o, { hy: -0.2, hp: 20 * back, cp: 10 * back, kp: -16 * back, gripR: 0, horn: 0.8, hrol: 10 });
+        Object.assign(o, { gripR: 0, horn: 0.8, hrol: 10, ...this.shove(p, t, back) });
         return;
       }
       case 'parada': {
@@ -288,10 +389,10 @@ export class YugenRig extends BodyRig {
 
     // Colgado: junto a la cadera izquierda, por fuera del abrigo, y se mece con él.
     const sway = this.swing[5]!.a - 0.12;
-    from.set(0.255 + Math.max(0, sway) * 0.16, 0.36, -0.12).applyMatrix4(this.mHip);
+    from.set(0.28 + Math.max(0, sway) * 0.16, 0.36, -0.12).applyMatrix4(this.mHip);
     this.hornQ.copy(this.rot(-6 + o.hp * 0.3 + sway * 26, 26 + o.hw, -9 - sway * 14));
     // En las manos: bajo la barbilla, listo.
-    at.set(0.035, 0.5, 0.15).applyMatrix4(this.mChest);
+    at.set(0.035, 0.5, 0.172).applyMatrix4(this.mChest);
     carry.copy(this.rot(-pitch * 0.4 - 6, chestYaw + 12, 6));
     this.hornQ.slerp(carry, io(low));
     ctrl.set(0.3, 0.02, 0.2);
@@ -315,7 +416,7 @@ export class YugenRig extends BodyRig {
   protected override guide(hand: Vector3, side: 0 | 1): void {
     if (this.weapon === 'meridiana') {
       // Con la hoja a la espalda, la derecha cuelga y braza como la otra.
-      if (this.stowK > 0 && !side) hand.lerp(this.tv[4]!.set(-0.24, 0.02 + Math.abs(Math.sin(this.stride)) * 0.06 * this.arm, 0.1 - Math.sin(this.stride) * 0.34 * this.arm).applyMatrix4(this.mChest), io(this.stowK));
+      if (this.stowK > 0 && !side) hand.lerp(this.tv[4]!.set(-0.27, 0.02 + Math.abs(Math.sin(this.stride)) * 0.06 * this.arm, 0.1 - Math.sin(this.stride) * 0.34 * this.arm).applyMatrix4(this.mChest), io(this.stowK));
       return;
     }
     const k = (side ? this.pose.gripL : this.pose.gripR) * io(clamp(this.hornK * 1.6 - 0.2, 0, 1));
@@ -348,7 +449,7 @@ export class YugenRig extends BodyRig {
     this.digits(f);
     // La correa: del pecho al enganche del saxofón.
     const [a, b, z] = this.tv as [Vector3, Vector3, Vector3];
-    a.set(0.13, 0.1, 0.1).lerp(b.set(0.02, 0.42, 0.13), clamp(this.hornK, 0, 1)).applyMatrix4(this.mChest);
+    a.set(0.14, 0.1, 0.115).lerp(b.set(0.02, 0.42, 0.153), clamp(this.hornK, 0, 1)).applyMatrix4(this.mChest);
     b.copy(HORN.strap).applyMatrix4(this.hornM);
     this.emit('cord', boneMatrix(a, b, z.set(0, 0, 1), this.m, a.distanceTo(b)));
     this.rings(f);
@@ -400,13 +501,17 @@ export class YugenRig extends BodyRig {
       const open = Math.max(this.swing[1]!.a, this.swing[0]!.a, this.swing[6]!.a, 0.1);
       const tilt = 37 * RAD;
       v.set(Math.sin(tilt), -Math.cos(tilt), -0.04 - open * 0.42).normalize();
-      at.set(-0.35, 0.8, -0.2).applyMatrix4(this.mChest);
+      at.set(-0.36, 0.8, -0.235).applyMatrix4(this.mChest);
       v.transformDirection(this.mChest);
       tip.copy(at).addScaledVector(v, BLADE);
       const floor = p.grounded && Math.abs(this.pose.flip) < 1 ? 0.07 - tip.y : 0;
       if (floor > 0) at.addScaledVector(v, floor / Math.min(-0.3, v.y));
       boneMatrix(at, neg.copy(at).addScaledVector(v, -1), tip.set(0, 0, -1).transformDirection(this.mChest), this.m);
       this.flat.set(1, 0.35, 0).normalize();
+    }
+    if (dt > 0) {
+      this.sweep.subVectors(this.tip, this.wasTip).divideScalar(dt);
+      this.wasTip.copy(this.tip);
     }
     this.bladeT = Math.min(1, this.bladeT + dt / this.bladeTime);
     this.blade.settle(this.m, this.bladeT, this.mix);

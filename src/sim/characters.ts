@@ -10,6 +10,8 @@ export interface Handling {
   start: number;
   stop: number;
   turn: number;
+  /** Cuánto pesa lo que lleva, de 0 a 1: caídas y pisadas. */
+  load: number;
 }
 /** `burst`: cuánto se concentra el empuje al salir. Con 0 iría a velocidad constante. */
 export interface DodgeDef {
@@ -17,7 +19,7 @@ export interface DodgeDef {
   dist: number;
   burst: number;
 }
-const AGILE: Handling = { speed: 1, start: 1, stop: 1, turn: 1 };
+const AGILE: Handling = { speed: 1, start: 1, stop: 1, turn: 1, load: 0 };
 
 /**
  * Reglas de un personaje. Todos comparten cuerpo y defensa, y saltan igual de alto y de lejos: lo que
@@ -43,9 +45,9 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   yugen: {
     id: 'yugen', name: 'Yugen', weapons: ['meridiana', 'vigilia'], echo: { delay: 14, share: 0.4 },
     handling: {
-      meridiana: { speed: 0.85, start: 0.55, stop: 0.5, turn: 0.55 },
+      meridiana: { speed: 0.85, start: 0.55, stop: 0.5, turn: 0.55, load: 1 },
       // Aún lleva la espada a la espalda.
-      vigilia: { speed: 0.93, start: 0.85, stop: 0.85, turn: 0.85 },
+      vigilia: { speed: 0.93, start: 0.85, stop: 0.85, turn: 0.85, load: 0.5 },
     },
     dodge: { ms: 340, dist: 4.4, burst: 1.7 },
     // Sus golpes detienen más: sin esto, pulsar esquiva o parada en pleno impacto llegaría tarde.

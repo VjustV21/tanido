@@ -63,7 +63,7 @@ export class Foyer {
     this.scene.add(this.lamp);
     this.actors = cast.map((who, i) => {
       const sim = sims[i]!;
-      const performer = new Performer(this.scene, who.look, { shake: () => {}, kick: () => {}, screenFlash: () => {} });
+      const performer = new Performer(this.scene, who.look, { shake: () => {}, kick: () => {}, jolt: () => {}, screenFlash: () => {} });
       performer.fx.flashScale = settings.flash * 0.3;
       performer.rig.present(who.look.rest, 0.28);
       performer.onStep = () => audio.play('step', { gain: 0.5 });

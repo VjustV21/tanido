@@ -58,7 +58,8 @@ export type SimEvent =
   | { type: 'playerDeath'; pos: Vec3 }
   | { type: 'respawn'; pos: Vec3 }
   | { type: 'jump'; pos: Vec3; kind: 'suelo' | 'doble' | 'pisotón' | 'pared' }
-  | { type: 'land'; pos: Vec3; speed: number }
+  /** `load`: peso de lo que lleva encima, de 0 a 1. */
+  | { type: 'land'; pos: Vec3; speed: number; load: number }
   | { type: 'wallrun'; pos: Vec3 }
   | { type: 'telegraph'; enemyId: number; pos: Vec3 }
   | { type: 'glint'; enemyId: number; pos: Vec3; parryable: boolean }

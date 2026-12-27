@@ -39,10 +39,11 @@ export class Performer {
   private readonly tmp = new Vector3();
   private heat = 0;
   private stepClock = 0;
+  private trodden = 0;
   clock = 0;
   /** Intensidad de la estela del arma. */
   glare = 1;
-  onStep: (sprint: boolean) => void = () => {};
+  onStep: (sprint: boolean, load?: number) => void = () => {};
   /** Sonidos que nacen del dibujo, no de la simulación: recoger una cuerda. */
   onCue: (cue: string) => void = () => {};
 
@@ -100,7 +101,7 @@ export class Performer {
     });
     this.flair?.update(p, f);
     if (sdt > 0) {
-      if (p.state === 'suelo' && p.speed > 6 && rig.edged && rig.tip.y < rig.root.y + 0.36) fx.drag(rig.tip, rig.yaw);
+      if (p.state === 'suelo' && p.speed > 6 && rig.scrapes && rig.tip.y < rig.root.y + 0.36) fx.drag(rig.tip, rig.yaw);
       if (p.charge > 0.12) fx.chargeUp(rig.tip, p.charge);
       this.footsteps(p, sdt);
     }
@@ -112,6 +113,17 @@ export class Performer {
   }
 
   private footsteps(p: Player, dt: number): void {
+    const { footing } = this.rig;
+    if (footing && p.state !== 'pared') {
+      // Con pies de verdad, cada pisada suena cuando toca el suelo.
+      if (footing.steps === this.trodden) return;
+      this.trodden = footing.steps;
+      if (p.speed < 1 && p.state !== 'ataque') return;
+      const { load } = p.handling;
+      this.onStep(p.sprint, load);
+      if (load > 0.8) this.fx.tread(footing.feet[footing.last].at, p.state === 'ataque' ? 1 : 0.5);
+      return;
+    }
     if (!(p.state === 'suelo' && p.speed > 3) && p.state !== 'pared') return;
     this.stepClock += dt * Math.max(p.speed, 5);
     if (this.stepClock > 2.2) {

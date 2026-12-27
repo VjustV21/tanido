@@ -30,7 +30,7 @@ export const YUGEN: Character = {
   greet: (audio) => audio.greetSax(),
   look: {
     rig: (scene) => new YugenRig(scene),
-    tones: { main: JADE, hot: HOT, gold: GOLD, flare: 0.36, snap: new Color(0.25, 0.65, 0.48), spark: new Color(0.35, 1.05, 0.75), rank: [JADE, JADE, HOT, GOLD, GOLD, new Color(1.1, 1.2, 0.95)] },
+    tones: { main: JADE, hot: HOT, gold: GOLD, flare: 0.36, shake: 0.5, snap: new Color(0.25, 0.65, 0.48), spark: new Color(0.35, 1.05, 0.75), rank: [JADE, JADE, HOT, GOLD, GOLD, new Color(1.1, 1.2, 0.95)] },
     trail: {
       rank: ([[0.2, 0.7, 0.53], [0.2, 0.7, 0.53], [0.28, 0.8, 0.58], [0.5, 0.85, 0.48], [0.8, 0.85, 0.4], [0.95, 1.02, 0.72]] as const).map(([r, g, b]) => new Color(r, g, b)),
       ringing: new Color(1.1, 1.2, 0.6),

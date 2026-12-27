@@ -13,6 +13,8 @@ export interface Tones {
   gold: Color;
   /** Fuerza de la luz que cada golpe echa sobre lo que hay alrededor. */
   flare: number;
+  /** Parte de la sacudida general que llega a la cámara, si el personaje trae la suya. Por defecto, toda. */
+  shake?: number;
   /** Golpes ligeros, donde manda ver el arma y a quién pega: destello y chispas. */
   snap: Color;
   spark: Color;

@@ -1,6 +1,7 @@
 import { Color, Matrix4, OctahedronGeometry, Quaternion, RingGeometry, Vector3, type Object3D } from 'three';
-import { clamp, lerp, type Vec3 } from '../../../core/math';
+import { clamp, lerp } from '../../../core/math';
 import { ticks } from '../../../core/time';
+import { attackById } from '../../../sim/combat/arsenal';
 import { CHARACTERS } from '../../../sim/characters';
 import type { SimEvent } from '../../../sim/events';
 import type { Player } from '../../../sim/player/player';
@@ -8,13 +9,17 @@ import { Batches } from '../../batch';
 import { ghostMaterial } from '../../bodyRig';
 import type { Effects } from '../../fx/effects';
 import { Pool } from '../../fx/particles';
+import { Rubble } from '../../fx/rubble';
 import { Strips } from '../../fx/strips';
 import type { Flair } from '../../look';
+import { PAL } from '../../palette';
 import type { PerformerFrame } from '../../performer';
 import { swordGeometry } from './parts';
 import type { YugenRig } from './rig';
 
 const JADE = new Color(0.28, 1.25, 0.85);
+/** Polvo de losa: gris azulado, como la piedra de la sala. */
+const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.3);
 const JADE_SOFT = new Color(0.14, 0.7, 0.5);
 const GOLD = new Color(1.5, 1, 0.4);
 const EMBER = new Color(1.1, 0.62, 0.22);
@@ -80,6 +85,7 @@ export class YugenFlair implements Flair {
   private readonly glass: Pool;
   private readonly strips: Strips;
   private readonly spectre: Batches<'sword'>;
+  private readonly rubble: Rubble;
   private readonly fronts: Front[] = [];
   private readonly shards: Shard[] = [];
   private readonly spirals: Spiral[] = [];
@@ -110,6 +116,7 @@ export class YugenFlair implements Flair {
     this.arcs = new Pool(scene, new RingGeometry(0.35, 0.5, 26, 1, -1.1, 2.2), ARC, 160, true);
     this.glass = new Pool(scene, new OctahedronGeometry(0.5), GLASS, 220, true);
     this.strips = new Strips(scene, 2600);
+    this.rubble = new Rubble(scene);
     this.spectre = new Batches(scene, { sword: swordGeometry() }, ghostMaterial(), 5, false);
   }
 
@@ -125,7 +132,12 @@ export class YugenFlair implements Flair {
         this.burst(this.b.set(e.pos.x, e.pos.y, e.pos.z), 4, 4, 0.5);
         break;
       case 'shock':
-        if (p.attack?.weapon === 'meridiana') this.crack(e.pos, e.radius, e.radius * 3.1);
+        if (p.attack?.weapon !== 'meridiana') break;
+        // El suelo se abre, salta y empuja la vista hacia abajo.
+        if (this.cracks.length > 5) this.cracks.shift();
+        this.cracks.push({ lines: this.rubble.smash(e.pos, e.radius, this.rig.yaw), life: 1 });
+        this.fx.particles.puffs(this.a.set(e.pos.x, e.pos.y, e.pos.z), Math.round(5 + e.radius * 2), e.radius * 0.3, 1.2 + e.radius * 0.5, DUST, 1 + e.radius * 0.12, 0.3);
+        this.fx.jolt(this.rig.yaw, 0.85, 0.06 + e.radius * 0.028);
         break;
       case 'charge': {
         this.a.copy(this.rig.neck);
@@ -160,6 +172,7 @@ export class YugenFlair implements Flair {
         this.fx.particles.add('ring', this.a, { color: JADE, size: 1.3, max: 0.25, alpha: 0.8 });
         break;
       case 'hit':
+        if (e.attack && attackById(e.attack).weapon === 'meridiana') this.impact(e);
         if (this.ringing && e.attack && p.sim.repique.active && e.reaction !== 'guardia' && this.rig.weapon === 'vigilia' && this.drops.length < 4) {
           this.drops.push({ p: new Vector3(e.pos.x, e.pos.y, e.pos.z), yaw: e.yaw, t: -(e.hitstop / 1000) });
         }
@@ -192,26 +205,13 @@ export class YugenFlair implements Flair {
     }
   }
 
-  /** Grietas en las losas: líneas quebradas con luz dentro, que se enfrían despacio. */
-  private crack(at: Vec3, radius: number, seed: number): void {
-    const lines: Vector3[][] = [];
-    const n = Math.round(4 + radius);
-    for (let i = 0; i < n; i++) {
-      let yaw = seed + (i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.7;
-      const p = new Vector3(at.x, at.y + 0.03, at.z);
-      const line = [p.clone()];
-      const len = radius * (0.45 + Math.random() * 0.5);
-      const steps = 5;
-      for (let k = 0; k < steps; k++) {
-        yaw += (Math.random() - 0.5) * 1.1;
-        p.x += Math.sin(yaw) * (len / steps);
-        p.z += Math.cos(yaw) * (len / steps);
-        line.push(p.clone());
-      }
-      lines.push(line);
-    }
-    if (this.cracks.length > 5) this.cracks.shift();
-    this.cracks.push({ lines, life: 1 });
+  /** La vista se va con la hoja: hacia donde barría, y tanto como el golpe detiene el tiempo. */
+  private impact(e: Extract<SimEvent, { type: 'hit' }>): void {
+    const { sweep, yaw } = this.rig;
+    const flat = Math.hypot(sweep.x, sweep.z);
+    const down = clamp(-sweep.y / (flat + Math.abs(sweep.y) + 0.01), -1, 1);
+    const force = e.reaction === 'guardia' ? 0.05 : 0.03 + e.hitstop * 0.0009;
+    this.fx.jolt(flat > 1 ? Math.atan2(sweep.x, sweep.z) : yaw, down, force);
   }
 
   // --- Ataques: lo que sale justo en el contacto ---------------------------------
@@ -308,6 +308,7 @@ export class YugenFlair implements Flair {
     this.ribbons();
     this.seals(f);
     this.loose(sdt);
+    this.rubble.update(sdt);
     this.sword(p, sdt);
     this.arcs.flush();
     this.glass.flush();

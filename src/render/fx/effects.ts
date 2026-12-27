@@ -21,6 +21,8 @@ interface Flare {
 export interface FeelSink {
   shake(amount: number): void;
   kick(fov: number): void;
+  /** Empujón breve hacia un rumbo; `down` 0..1 lo inclina hacia el suelo. */
+  jolt(yaw: number, down: number, amount: number): void;
   screenFlash(kind: 'daño' | 'parada' | 'perfecta' | 'repique', amount: number): void;
 }
 
@@ -59,8 +61,19 @@ export class Effects {
     f.light.userData['max'] = life;
   }
 
+  /** Sacudida dirigida, para quien pega con peso. */
+  jolt(yaw: number, down: number, amount: number): void {
+    this.feel.jolt(yaw, down, amount);
+  }
+  /** Una pisada con carga: algo de polvo. */
+  tread(at: Vector3, k: number): void {
+    this.p.copy(at).setY(at.y - 0.05);
+    this.particles.puffs(this.p, 2, 0.08, 0.7 + k * 0.5, DUST, 0.2 + k * 0.12, 0.16 + k * 0.08);
+  }
+
   onEvent(e: SimEvent): void {
     const { particles: fx, feel, p } = this;
+    const shake = this.tones.shake ?? 1;
     const { main, hot, gold } = this.tones;
     const star = (size: number, color: Color, max: number, rot: number): void =>
       fx.add('star', p, { color, size, grow: size * 0.5, max, rot, alpha: 0.35 + 0.65 * this.flashScale });
@@ -90,7 +103,7 @@ export class Effects {
           fx.add('ring', p, { color: main, size: 5, max: 0.5, alpha: 0.7 });
         }
         this.flare(p, blocked ? COLD : main, big ? 26 : 13);
-        feel.shake(e.power === 'devastador' ? 0.62 : big ? 0.3 : 0.12);
+        feel.shake((e.power === 'devastador' ? 0.62 : big ? 0.3 : 0.12) * shake);
         if (big) feel.kick(e.power === 'devastador' ? -7 : -2.4);
         break;
       }
@@ -107,7 +120,7 @@ export class Effects {
           });
         }
         this.flare(p, main, 22, 0.2);
-        feel.shake(0.1 + e.radius * 0.055);
+        feel.shake((0.1 + e.radius * 0.055) * shake);
         break;
       }
       case 'guardBreak':
@@ -165,6 +178,12 @@ export class Effects {
       case 'land':
         p.set(e.pos.x, e.pos.y, e.pos.z);
         if (e.speed > 7) fx.puffs(p, 7, 0.3, 2.4, DUST, 0.45, 0.28);
+        if (e.load > 0 && e.speed > 5) {
+          // Con carga la caída levanta una corona de polvo y empuja la vista hacia abajo.
+          const k = Math.min(1, e.speed / 20) * e.load;
+          fx.puffs(p, Math.round(6 + 10 * k), 0.45, 2.6 + 3 * k, DUST, 0.42 + 0.3 * k, 0.3);
+          feel.jolt(0, 1, 0.03 + 0.1 * k);
+        }
         break;
       case 'crash':
         p.set(e.pos.x, e.pos.y + 0.05, e.pos.z);

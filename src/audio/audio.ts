@@ -240,9 +240,17 @@ export class AudioEngine {
     this.weapon = w;
   }
 
-  /** Sonidos que nacen del dibujo: algo vuelve a su funda. */
+  /** Una pisada. Con carga suena más grave y más llena. */
+  step(sprint: boolean, load = 0, gain = 1): void {
+    this.play('step', { gain: (sprint ? 1.4 : 1) * gain * (1 + load * 0.5), rate: 1 - load * 0.22 });
+    if (load > 0) this.play('land', { gain: 0.28 * load * gain, rate: 0.7 });
+  }
+
+  /** Sonidos que nacen del dibujo: algo vuelve a su funda, el aire de un tajo, la punta contra el suelo. */
   cue(name: string, gain = 1): void {
     if (name === 'recoger') this.play('whip', { gain: 0.4 * gain, rate: 1.5 });
+    else if (name === 'tajo' || name === 'tajo pesado') VOICES.meridiana.cut!((n, o) => this.play(n, { ...o, gain: (o?.gain ?? 1) * gain }), name === 'tajo pesado');
+    else if (name === 'roce') this.play('scrape', { gain });
   }
 
   onEvent(e: SimEvent): void {
@@ -377,7 +385,12 @@ export class AudioEngine {
         if (e.kind === 'pisotón') this.play('clang', { rate: 1.5 });
         break;
       case 'land':
-        this.play('land', { gain: Math.min(1.4, 0.4 + e.speed * 0.04) });
+        this.play('land', { gain: Math.min(1.4, 0.4 + e.speed * 0.04), rate: 1 - e.load * 0.25 });
+        if (e.load > 0 && e.speed > 5) {
+          const k = Math.min(1, e.speed / 20) * e.load;
+          this.play('thump', { gain: 0.35 + 0.65 * k, rate: 0.62 });
+          this.play('quake', { gain: 0.45 * k, rate: 1.3, delay: 0.03 });
+        }
         break;
       case 'wallrun':
         this.play('land', { gain: 0.6, rate: 1.5 });

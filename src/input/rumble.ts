@@ -7,9 +7,13 @@ type Buzz = readonly [strong: number, weak: number, ms: number];
 /** Qué se siente en la mano. El grave es peso; el agudo, filo. `null` = nada. */
 export function buzzFor(e: SimEvent): Buzz | null {
   switch (e.type) {
-    case 'hit':
+    case 'hit': {
       if (e.reaction === 'guardia') return [0.1, 0.7, 70];
-      return e.power === 'ligero' ? [0.12, 0.42, 55] : e.power === 'pesado' ? [0.75, 0.45, 130] : [1, 1, 240];
+      const [strong, weak, ms]: Buzz = e.power === 'ligero' ? [0.12, 0.42, 55] : e.power === 'pesado' ? [0.75, 0.45, 130] : [1, 1, 240];
+      // Lo que detiene el tiempo más de la cuenta también pesa más en la mano.
+      const extra = Math.max(0, e.hitstop - (e.power === 'ligero' ? 50 : e.power === 'pesado' ? 110 : 170));
+      return [Math.min(1, strong + extra * 0.008), weak, ms + extra * 1.6];
+    }
     case 'shock':
       return [Math.min(0.8, 0.25 + e.radius * 0.1), 0.1, 110];
     case 'guardBreak':
@@ -35,6 +39,7 @@ export function buzzFor(e: SimEvent): Buzz | null {
     case 'charge':
       return e.full ? [0.3, 0.8, 90] : null;
     case 'land':
+      if (e.load > 0 && e.speed > 8) return [Math.min(0.7, 0.2 + e.speed * 0.02) * e.load, 0, 90];
       return e.speed > 16 ? [0.3, 0, 70] : null;
     default:
       return null;

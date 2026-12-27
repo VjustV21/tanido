@@ -16,6 +16,10 @@ export class FollowCamera {
   private readonly want = new Vector3();
   private readonly dir = new Vector3();
   private trauma = 0;
+  /** Empujón: hacia dónde, con cuánta fuerza y cuánto lleva. */
+  private readonly joltDir = new Vector3();
+  private joltK = 0;
+  private joltT = 1;
   private fovKick = 0;
   private roll = 0;
   private clock = 0;
@@ -37,6 +41,13 @@ export class FollowCamera {
   shake(n: number): void {
     // Suma con techo: veinte impactos seguidos no convierten la pantalla en un terremoto.
     this.trauma = Math.min(0.75, Math.max(this.trauma, n) + n * 0.15);
+  }
+  /** Sacudida breve hacia donde va el golpe. `down` 0..1 la inclina hacia el suelo; `n`, en metros. */
+  jolt(yaw: number, down: number, n: number): void {
+    if (this.joltT < 0.6 && n <= this.joltK) return;
+    this.joltDir.set(Math.sin(yaw) * (1 - down), -down, Math.cos(yaw) * (1 - down)).normalize();
+    this.joltK = Math.min(n, 0.3);
+    this.joltT = 0;
   }
   kick(f: number): void {
     this.fovKick = Math.abs(f) > Math.abs(this.fovKick) ? f : this.fovKick;
@@ -122,6 +133,13 @@ export class FollowCamera {
     this.roll = damp(this.roll, wallSide * 0.07, 7, dt);
     this.cam.up.set(0, 1, 0);
     this.cam.lookAt(this.focus);
+    // El empujón va y vuelve una sola vez, en dos décimas: se nota hacia dónde ha ido la fuerza.
+    if (this.joltT < 1) {
+      this.joltT = Math.min(1, this.joltT + dt / 0.22);
+      const go = Math.sin(Math.min(1, this.joltT ** 0.5) * Math.PI) * (1 - this.joltT * 0.5) * this.joltK * this.shakeScale;
+      this.cam.position.addScaledVector(this.joltDir, go);
+      this.cam.rotateX(this.joltDir.y * go * 0.12);
+    }
     this.cam.rotateX(ny * s * 0.09);
     this.cam.rotateY(nx * s * 0.09);
     this.cam.rotateZ(this.roll + nr * s * 0.07);
