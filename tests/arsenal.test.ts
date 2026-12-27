@@ -35,8 +35,10 @@ describe('Cuerdas', () => {
         if (!a.plunge) for (const k of ['attack', 'jump', 'parry', 'move'] as const) expect(a.cancel[k], `${a.id}.${k}`).toBeLessThanOrEqual(attackLength(a));
         for (let t = 0; t < 60; t++) expect(canCancel(a, t, 'dodge', false)).toBe(true);
       }
-      expect(attackById(w.ground[0]!).hits[0]!.hitstop).toBe(50);
-      expect(attackById(w.ground[3]!).hits[0]!.hitstop).toBe(110);
+      // Meridiana pesa más: su detención es otra.
+      const [normal, last] = w.id === 'meridiana' ? [80, 180] : [50, 110];
+      expect(attackById(w.ground[0]!).hits[0]!.hitstop).toBe(normal);
+      expect(attackById(w.ground[3]!).hits[0]!.hitstop).toBe(last);
     }
     expect(Object.keys(ATTACKS).length).toBe(Object.values(WEAPONS).reduce((n, w) => n + Object.keys(w.attacks).length, 0));
   });

@@ -1,7 +1,7 @@
 import { StateMachine, type StateDef } from '../../core/fsm';
 import { clamp, copy, dampAngle, distXZ, moveToward, v3, wrapAngle, yawTo, type Vec3 } from '../../core/math';
 import { DT, ticks } from '../../core/time';
-import { resolveHit, type HitModifiers, type HitResult } from '../combat/damage';
+import { resolveHit, weightOf, type HitModifiers, type HitResult } from '../combat/damage';
 import { overlaps, type Hurtbox } from '../combat/shapes';
 import type { HitWindow } from '../combat/types';
 import type { CharacterBody } from '../physics';
@@ -35,6 +35,9 @@ const SEAL_LIFE = ticks(8000);
 const SEAL_AGAIN = ticks(420);
 const HURT_LIGHT = ticks(420);
 const HURT_HEAVY = ticks(620);
+/** Tambaleo de los grandes: pierden lo que estaban haciendo, pero poco rato. */
+const STAGGER = ticks(520);
+const STEADY = 2500;
 
 export class Enemy implements Hurtbox {
   readonly def: EnemyDef;
@@ -67,6 +70,8 @@ export class Enemy implements Hurtbox {
   private sealBy = -1;
   private slammed = false;
   private readonly dragTo = v3();
+  /** Ticks que le quedan sin poder volver a tambalearse. */
+  private steady = 0;
   /** Ticks sin guardia ya de vuelta en la pelea. */
   private openFor = 0;
   private cooldown: number;
@@ -141,6 +146,7 @@ export class Enemy implements Hurtbox {
     }
     this.sinceHit += scale;
     if (this.float > 0) this.float -= scale;
+    if (this.steady > 0) this.steady -= scale;
     this.fsm.update(scale);
     if (this.alive && !this.def.anchored) this.integrate(scale);
     if (this.alive && this.pos.y < this.sim.level.voidY) {
@@ -202,7 +208,7 @@ export class Enemy implements Hurtbox {
     const kept = this.guard;
     const res = resolveHit(
       hit,
-      { guard: flank ? 0 : this.guard, broken: this.broken, airborne, anchored: this.def.anchored },
+      { guard: flank ? 0 : this.guard, broken: this.broken, airborne, anchored: this.def.anchored, weight: weightOf(this.def.mass), steady: this.steady > 0 },
       mod,
     );
     if (flank) {
@@ -213,7 +219,8 @@ export class Enemy implements Hurtbox {
     this.guard = res.guardAfter;
     this.hp -= res.damage;
     if (this.def.immortal) this.hp = Math.max(1, this.hp);
-    this.freeze = ticks(hit.hitstop) + 1;
+    // El acorde de los sellos suena dentro del golpe que los detona: ni lo alarga ni lo acorta.
+    this.freeze = mod.source === 'sello' ? Math.max(this.freeze, ticks(hit.hitstop) + 1) : ticks(hit.hitstop) + 1;
 
     if (this.def.brain === 'campana') return res;
     if (this.hp <= 0) return res;
@@ -224,7 +231,13 @@ export class Enemy implements Hurtbox {
       this.push(yaw, hit.push * 0.5);
       this.stunFor(STUN_BROKEN);
     } else if (res.reaction === 'guardia' || res.reaction === 'nada') {
-      if (res.reaction === 'guardia') this.push(yaw, hit.push * 0.25);
+      if (res.reaction === 'guardia') this.push(yaw, hit.push * (hit.heft === undefined ? 0.25 : 0.6));
+    } else if (res.reaction === 'tambaleo') {
+      this.steady = STAGGER + ticks(this.def.steady ?? STEADY);
+      this.push(yaw, hit.push);
+      this.stun = STAGGER;
+      this.interrupt();
+      this.fsm.go('retroceso');
     } else if (res.reaction === 'arrastrado') {
       copy(this.dragTo, mod.pullTo ?? this.pos);
       this.interrupt();
@@ -232,7 +245,7 @@ export class Enemy implements Hurtbox {
     } else if (res.reaction === 'lanzado' || res.reaction === 'estrellado') {
       this.push(yaw, hit.push);
       // Los golpes aéreos sostienen a la víctima; los lanzadores la despegan con su arco completo.
-      this.vel.y = hit.lift;
+      this.vel.y = airborne ? hit.lift : Math.max(hit.lift, hit.heft ?? 0);
       this.float = airborne && hit.lift > 0 && hit.lift < 8 ? ticks(560) : 0;
       this.slammed = res.reaction === 'estrellado';
       this.grounded = false;

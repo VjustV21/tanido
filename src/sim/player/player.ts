@@ -16,13 +16,12 @@ import {
 import { DT, ticks } from '../../core/time';
 import { Act, NO_INPUT, type ActionName, type InputFrame } from '../../input/actions';
 import { InputBuffer } from '../../input/buffer';
-import { otherWeapon } from '../characters';
+import { handlingOf, otherWeapon, type Handling } from '../characters';
 import { WEAPONS, attackById } from '../combat/arsenal';
 import { canCancel, nextAttackId, type AttackButton } from '../combat/cancel';
 import { healFor } from '../combat/damage';
 import {
   COUNTER_MS,
-  DODGE_MS,
   PARRY_MS,
   PARRY_RECOVERY_MS,
   SLOW_MS,
@@ -39,7 +38,7 @@ import { LOCK_BREAK, cycleTarget, hookCandidate, lockCandidate, softTarget } fro
 
 export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'muerta';
 
-/** Sensación de movimiento. Metros y segundos. */
+/** Sensación de movimiento. Metros y segundos. El peso de cada personaje, en `characters.ts`, lo modula. */
 export const MOVE = {
   run: 8.8,
   sprint: 12,
@@ -53,7 +52,6 @@ export const MOVE = {
   doubleJump: 11.2,
   stomp: 11.5,
   coyote: ticks(110),
-  dodgeDist: 5.2,
   wallSpeed: 11,
   wallTime: ticks(950),
   wallJumpUp: 11.5,
@@ -170,6 +168,10 @@ export class Player implements Hurtbox {
     return Math.hypot(this.vel.x, this.vel.z);
   }
 
+  private get handling(): Handling {
+    return handlingOf(this.sim.character, this.weapon);
+  }
+
   /** Mientras dura la ventana perfecta también cuenta el sitio desde el que se esquivó. */
   hurtboxes(): Hurtbox[] {
     if (this.state !== 'esquiva' || this.fsm.t >= ticks(150)) return [this];
@@ -187,7 +189,9 @@ export class Player implements Hurtbox {
     if (this.alive && input.pressed & Act.burst) this.sim.toggleRepique();
     if (this.freeze > 0) {
       // La esquiva manda incluso sobre el hitstop: se nota el golpe, pero no roba el control.
-      if (this.buffer.has('dodge') && this.freeze <= ticks(60)) this.freeze = 0;
+      const { thaw } = this.sim.character;
+      const out = this.buffer.has('dodge') || (thaw.parry && this.buffer.has('parry'));
+      if (out && this.freeze <= ticks(thaw.ms)) this.freeze = 0;
       else this.freeze--;
       if (this.freeze > 0) return;
     }
@@ -258,14 +262,20 @@ export class Player implements Hurtbox {
 
   // --- Movimiento ---------------------------------------------------------
 
-  runMove(max: number, accel: number, turn: number): void {
+  /** Carrera por el suelo, con el peso de lo que lleve en las manos. */
+  run(): void {
+    const h = this.handling;
+    this.runMove((this.sprint ? MOVE.sprint : MOVE.run) * h.speed, MOVE.accel * h.start, 20 * h.turn, MOVE.brake * h.stop);
+  }
+
+  runMove(max: number, accel: number, turn: number, brake: number = MOVE.brake): void {
     const { mx, mz } = this.input;
     if (this.stick > 0.12) {
       this.vel.x = moveToward(this.vel.x, mx * max, accel * DT * (0.35 + Math.abs(mx)));
       this.vel.z = moveToward(this.vel.z, mz * max, accel * DT * (0.35 + Math.abs(mz)));
       this.yaw = wrapAngle(dampAngle(this.yaw, Math.atan2(mx, mz), turn, DT));
     } else {
-      this.brake(MOVE.brake);
+      this.brake(brake);
       this.sprint = false;
     }
   }
@@ -301,6 +311,7 @@ export class Player implements Hurtbox {
     let kind: 'suelo' | 'doble' | 'pisotón' = 'suelo';
     if (this.grounded || (this.airT <= MOVE.coyote && this.vel.y <= 0)) {
       this.vel.y = MOVE.jump;
+      this.springOff();
     } else if (this.stompTarget()) {
       kind = 'pisotón';
       this.vel.y = MOVE.stomp;
@@ -321,6 +332,15 @@ export class Player implements Hurtbox {
     this.memory = null;
     this.sim.emit({ type: 'jump', pos: v3(this.pos.x, this.pos.y, this.pos.z), kind });
     this.fsm.go('aire');
+  }
+
+  /** Quien corre más lento por llevar peso lo compensa al saltar: todos llegan a los mismos sitios. */
+  private springOff(): void {
+    const { speed } = this.handling;
+    if (speed >= 1 || this.stick < 0.3) return;
+    const k = Math.min(1 / speed, Math.max(1, MOVE.sprint / Math.max(this.speed, 1)));
+    this.vel.x *= k;
+    this.vel.z *= k;
   }
 
   // --- Acciones y cancelaciones -------------------------------------------
@@ -507,6 +527,14 @@ export class Player implements Hurtbox {
     if (l && t > ticks(l.from) && t <= ticks(l.to)) {
       this.vel.x = Math.sin(this.aimYaw) * this.lungeSpeed;
       this.vel.z = Math.cos(this.aimYaw) * this.lungeSpeed;
+    } else if (def.carry && this.grounded && t > ticks(def.carry.from) && t <= ticks(def.carry.to)) {
+      // El último paso se va apagando y nunca se mete dentro del objetivo.
+      const c = def.carry;
+      const n = ticks(c.to) - ticks(c.from);
+      const room = tgt ? distXZ(this.pos, tgt.pos) - tgt.radius - 0.95 : Infinity;
+      const s = room > 0 ? (c.dist / (n * DT)) * 2 * (1 - (t - ticks(c.from) - 0.5) / n) : 0;
+      this.vel.x = Math.sin(this.yaw) * s;
+      this.vel.z = Math.cos(this.yaw) * s;
     } else if (def.walk && this.grounded && this.stick > 0.12) {
       this.vel.x = moveToward(this.vel.x, this.input.mx * def.walk, 60 * DT);
       this.vel.z = moveToward(this.vel.z, this.input.mz * def.walk, 60 * DT);
@@ -715,10 +743,11 @@ export class Player implements Hurtbox {
   }
 
   updateDodge(): void {
-    const n = ticks(DODGE_MS);
+    const { ms, dist, burst } = this.sim.character.dodge;
+    const n = ticks(ms);
     const t = this.fsm.t;
-    const k = 1.55 - (1.1 * t) / n;
-    const s = (MOVE.dodgeDist / (n * DT)) * k;
+    const k = 1 + burst / 2 - (burst * t) / n;
+    const s = (dist / (n * DT)) * k;
     this.vel.x = Math.sin(this.dodgeYaw) * s;
     this.vel.z = Math.cos(this.dodgeYaw) * s;
     if (!this.grounded && (t > n * 0.6 || this.vel.y < 0)) this.fall();
@@ -789,8 +818,8 @@ export class Player implements Hurtbox {
     this.sim.style.hurt();
     this.sim.waves.noteHurt();
     const yaw = dir;
-    // Los golpes pesados aguantan: el daño entra, pero el martillo no se detiene.
-    const poise = this.charging ? this.attack?.charge?.poise : undefined;
+    // Los golpes pesados aguantan: el daño entra, pero el arma no se detiene.
+    const poise = (this.charging ? this.attack?.charge?.poise : undefined) ?? this.attack?.poise;
     const firm = poise === undefined ? this.attack?.armor === true : damage <= poise;
     const armored = this.state === 'ataque' && (firm || this.sim.repique.active);
     this.sim.emit({ type: 'playerHit', pos: mid, yaw, damage: taken, staggered: !armored });
@@ -895,7 +924,7 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
   suelo: {
     update(p) {
       if (!p.grounded) return p.fsm.go('aire');
-      p.runMove(p.sprint ? MOVE.sprint : MOVE.run, MOVE.accel, 20);
+      p.run();
       p.vel.y = -1;
       p.act(any);
     },

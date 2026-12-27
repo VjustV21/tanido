@@ -70,16 +70,16 @@ describe('Meridiana', () => {
     expect(almost.damage).toBe(one.damage);
     expect(one.damage).toBeGreaterThan(tap.damage * 1.5);
     expect(two.damage).toBeGreaterThan(one.damage * 1.3);
-    expect(three.damage).toBe(34 * 3);
+    expect(three.damage).toBe(44 * 3);
   });
   it('llena la espera hasta que se suelta, pero no para siempre', async () => {
     const d = await yugen('meridiana');
     d.hold('heavy');
     d.tick('heavy');
-    d.run(ticks(120 + 1150 + 500));
+    d.run(ticks(155 + 1150 + 500));
     expect(d.sim.player.charge).toBe(1);
     d.run(ticks(700));
-    expect(d.sim.player.fsm.t > ticks(120) || d.sim.player.state !== 'ataque').toBe(true);
+    expect(d.sim.player.fsm.t > ticks(155) || d.sim.player.state !== 'ataque').toBe(true);
   });
   it('al cargar aguanta golpes ligeros y cede ante los pesados', async () => {
     for (const [damage, holds] of [[9, true], [12, true], [16, false]] as const) {
@@ -290,8 +290,8 @@ describe('cancelaciones y relevo', () => {
   });
   it('responde al destello con las mismas ventanas', async () => {
     for (const ms of [260, 300, 350]) {
-      expect(await react(0, 'parry', ms)).toBe(true);
-      expect(await react(0, 'dodge', ms)).toBe(true);
+      expect(await react(0, 'parry', ms, undefined, 'pabilo', 'yugen')).toBe(true);
+      expect(await react(0, 'dodge', ms, undefined, 'pabilo', 'yugen')).toBe(true);
     }
   });
 });
@@ -351,7 +351,8 @@ describe('Repique y movilidad', () => {
       return out;
     };
     const [a, b] = [await tour('tanedora'), await tour('yugen')];
-    expect(b).toEqual(a);
+    // El peso no le quita ni altura ni alcance.
+    b.forEach((x, i) => expect(x / a[i]!).toBeGreaterThan(0.98));
     expect(a[1]).toBeGreaterThan(3);
     expect(a[2]).toBeGreaterThan(8.5);
   });

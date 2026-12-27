@@ -3,7 +3,7 @@ import { distXZ, wrapAngle, yawTo } from '../src/core/math';
 import { DT } from '../src/core/time';
 import type { ActionName } from '../src/input/actions';
 import { FollowCamera } from '../src/render/camera';
-import { ownerOf } from '../src/sim/characters';
+import { MAIN, ownerOf, type CharacterId } from '../src/sim/characters';
 import { ATTACKS } from '../src/sim/combat/arsenal';
 import type { WeaponId } from '../src/sim/combat/types';
 import { ENEMIES, type HostileId, type Squad } from '../src/sim/enemies/defs';
@@ -57,8 +57,9 @@ export async function route(buttons: readonly ActionName[], dist: number, off = 
 }
 
 /** Defensa a ciegas: responde al destello con un retraso fijo, como haría una persona. */
-export async function react(attack: number, button: 'parry' | 'dodge', delayMs: number, at?: number, kind: HostileId = 'pabilo') {
-  const d = await Driver.create();
+export async function react(attack: number, button: 'parry' | 'dodge', delayMs: number, at?: number, kind: HostileId = 'pabilo', who: CharacterId = MAIN, weapon?: WeaponId) {
+  const d = await Driver.create(FLAT, 7, who);
+  if (weapon) d.sim.player.weapon = weapon;
   const def = ENEMIES[kind].attacks[attack]!;
   const gap = at ?? (def.shot ? 10 : def.minRange ? def.minRange + 1.9 : ENEMIES[kind].fly ? 5 : 2);
   const e = d.enemy(kind, 0, gap, Math.PI);

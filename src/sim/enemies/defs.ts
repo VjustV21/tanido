@@ -51,6 +51,8 @@ export interface EnemyDef {
   frontal?: boolean;
   /** Divide el empuje que recibe. */
   mass?: number;
+  /** Tras tambalearse, ms en los que nada vuelve a hacerlo: así nadie grande se queda atrapado en bucle. */
+  steady?: number;
   /** Distancia a la que ronda sin turno. */
   ring?: readonly [number, number];
   /** Altura de vuelo. */
@@ -174,7 +176,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   /** Élite. Nada lo mueve hasta romperle la guardia; una parada se la deja temblando. */
   sacristan: {
     id: 'sacristan', name: 'Sacristán', brain: 'acoso', hp: 680, radius: 0.8, height: 2.7,
-    anchored: false, immortal: false, guard: 190, mass: 3, ring: [3.5, 5], walk: 2.6, run: 5.6,
+    anchored: false, immortal: false, guard: 190, mass: 3, steady: 2800, ring: [3.5, 5], walk: 2.6, run: 5.6,
     attacks: [
       {
         id: 'barrido', name: 'Barrido', windup: 820,

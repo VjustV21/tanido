@@ -1,7 +1,6 @@
 import { ticks } from '../../core/time';
 
-/** Ventanas defensivas de la Tañedora, en ms. Valores fijados por el encargo. */
-export const DODGE_MS = 280;
+/** Ventanas defensivas, en ms, iguales para todos. Lo que dura y recorre cada esquiva está en `characters.ts`. */
 export const DODGE_INVULN_MS = 200;
 export const PERFECT_MS = 150;
 export const SLOW_MS = 1000;

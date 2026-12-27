@@ -28,6 +28,10 @@ export const GUARD_LEAK = 0.3;
 /** Un enemigo aturdido o con la guardia rota recibe más. */
 export const BROKEN_BONUS = 1.3;
 
+/** Por masa: a quién levanta un golpe con peso, a quién hace retroceder y a quién solo tambalea. */
+export type Weight = 'ligero' | 'mediano' | 'pesado';
+export const weightOf = (mass = 1): Weight => (mass < 1.5 ? 'ligero' : mass < 3 ? 'mediano' : 'pesado');
+
 export interface Defense {
   /** Guardia restante; 0 = sin guardia o rota. */
   guard: number;
@@ -36,9 +40,12 @@ export interface Defense {
   airborne: boolean;
   /** Los enemigos anclados (campanas, metrónomo) no se mueven. */
   anchored: boolean;
+  weight?: Weight;
+  /** Acaba de tambalearse: hasta que pase un rato encaja los golpes sin moverse. */
+  steady?: boolean;
 }
 
-export type Reaction = 'nada' | 'guardia' | 'rotura' | 'retroceso' | 'lanzado' | 'estrellado' | 'arrastrado';
+export type Reaction = 'nada' | 'guardia' | 'rotura' | 'retroceso' | 'lanzado' | 'estrellado' | 'arrastrado' | 'tambaleo';
 
 export interface HitResult {
   damage: number;
@@ -68,7 +75,8 @@ export function resolveHit(hit: HitWindow, def: Defense, mod: HitModifiers = {})
   if (def.guard > 0) {
     const guardAfter = Math.max(0, def.guard - hit.guardDamage * charge);
     if (guardAfter > 0) {
-      return { damage: Math.max(1, Math.round(raw * GUARD_LEAK)), guardAfter, reaction: 'guardia' };
+      const shaken = hit.heft !== undefined && hit.power !== 'ligero' && def.weight === 'pesado' && !def.steady && !def.anchored;
+      return { damage: Math.max(1, Math.round(raw * GUARD_LEAK)), guardAfter, reaction: shaken ? 'tambaleo' : 'guardia' };
     }
     return { damage: Math.round(raw), guardAfter: 0, reaction: 'rotura' };
   }
@@ -78,6 +86,7 @@ export function resolveHit(hit: HitWindow, def: Defense, mod: HitModifiers = {})
   if (def.anchored) reaction = 'nada';
   else if (hit.pull !== undefined) reaction = 'arrastrado';
   else if (hit.slam && def.airborne) reaction = 'estrellado';
+  else if (hit.heft && !def.airborne && (def.weight ?? 'ligero') === 'ligero') reaction = 'lanzado';
   else if (hit.lift > 0 && (def.airborne || hit.lift >= LAUNCH_THRESHOLD)) reaction = 'lanzado';
   return { damage, guardAfter: 0, reaction };
 }

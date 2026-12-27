@@ -45,6 +45,11 @@ export interface HitWindow {
   pull?: number;
   /** Impulso vertical. Solo despega a quien pueda ser lanzado. */
   lift: number;
+  /**
+   * Golpe con peso: el efecto depende de quién lo recibe. A los ligeros los despide con este impulso
+   * vertical (0 = solo retroceden); los medianos retroceden aunque se cubran; los pesados se tambalean.
+   */
+  heft?: number;
   /** Estrella contra el suelo a quien esté en el aire. */
   slam?: boolean;
   /** Onda visible y audible en el suelo, con este radio. */
@@ -85,8 +90,12 @@ export interface AttackDef {
   aerial?: boolean;
   /** Suspende la caída durante estos ms. */
   stall?: number;
-  /** Ignora el retroceso de golpes ligeros enemigos (recibe el daño igual). */
+  /** El peso del arma arrastra un paso más tras el golpe, para recuperar el equilibrio. */
+  carry?: { from: number; to: number; dist: number };
+  /** Ningún golpe enemigo lo interrumpe (recibe el daño igual). */
   armor?: boolean;
+  /** Los golpes de hasta este daño no lo interrumpen; los más fuertes, sí. */
+  poise?: number;
   /** Mantener el botón en `at` congela el ataque y acumula carga. */
   charge?: {
     at: number;
