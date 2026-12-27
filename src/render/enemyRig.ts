@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/math';
 import { ticks } from '../core/time';
 import type { SimEvent } from '../sim/events';
@@ -9,221 +9,11 @@ import { WAVES } from '../sim/waves';
 import type { Enemy } from '../sim/enemies/enemy';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { Batches, type Flash } from './batch';
-import { Geo } from './geo';
-import { stylized } from './materials';
-import { PAL } from './palette';
+import { cached } from './geo';
+import { ARM, VARIANTS, VARIED, buildParts, type PartKey } from './enemyParts';
+import { wornMaterial } from './world/material';
 
 const RAD = Math.PI / 180;
-const ARM = 0.42;
-
-function buildParts() {
-  const g = () => new Geo();
-  const parts = {
-    // --- Pábilo: cera y tela alrededor de una mecha, máscara de bronce sin boca.
-    robe: g()
-      .lathe([[0.16, 1], [0.24, 0.82], [0.33, 0.5], [0.46, 0.16], [0.52, 0.02]], 7, PAL.cloth, { vary: 0.22 })
-      .lathe([[0.17, 1.02], [0.26, 0.84], [0.29, 0.66]], 7, PAL.clothLight, { vary: 0.2 })
-      .box(0.09, 0.5, 0.02, PAL.waxDark, { at: [0.12, 0.62, 0.31], rot: [-0.3, 0.2, 0.1] })
-      .box(0.06, 0.34, 0.02, PAL.wax, { at: [-0.1, 0.74, 0.27], rot: [-0.3, -0.2, -0.06] }),
-    torso: g()
-      .cyl(0.2, 0.2, 0.34, 7, PAL.wax, { at: [0, 0.16, 0], scale: [1.1, 1, 0.85], vary: 0.14 })
-      .ico(0.13, 0, PAL.waxDark, { at: [0.24, 0.3, 0] })
-      .ico(0.13, 0, PAL.waxDark, { at: [-0.24, 0.3, 0] })
-      .torus(0.21, 0.035, 8, PAL.bronzeDark, { at: [0, 0.02, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 }),
-    mask: g()
-      .cyl(0.13, 0.17, 0.3, 7, PAL.wax, { at: [0, 0.14, -0.04], vary: 0.1 })
-      .lathe([[0.02, 0.17], [0.1, 0.14], [0.155, 0.04], [0.16, -0.06], [0.11, -0.16], [0.03, -0.2]], 8, PAL.bronze, {
-        at: [0, 0.13, 0.06], rot: [0, 0, 0], scale: [1, 1.05, 0.8], vary: 0.2,
-      })
-      .box(0.075, 0.022, 0.03, PAL.coral, { at: [0.062, 0.17, 0.172], rot: [0, 0.35, 0.28], glow: 2.6 })
-      .box(0.075, 0.022, 0.03, PAL.coral, { at: [-0.062, 0.17, 0.172], rot: [0, -0.35, -0.28], glow: 2.6 })
-      .box(0.012, 0.09, 0.02, PAL.bronzeDark, { at: [0, 0.03, 0.18] })
-      .cyl(0.012, 0.018, 0.12, 4, PAL.abyss, { at: [0, 0.34, -0.02] }),
-    flame: g()
-      .cone(0.055, 0.2, 5, PAL.coralHot, { at: [0, 0.1, 0], glow: 3 })
-      .ico(0.055, 0, PAL.coral, { at: [0, 0.02, 0], glow: 3 }),
-    limb: g().cyl(0.05, 0.036, ARM, 5, PAL.waxDark, { at: [0, -ARM / 2, 0], vary: 0.16 }),
-    claw: g()
-      .cyl(0.04, 0.075, ARM * 0.8, 5, PAL.clothLight, { at: [0, -ARM * 0.4, 0], vary: 0.2 })
-      .cone(0.03, 0.34, 4, PAL.bronze, { at: [0.05, -ARM - 0.1, 0.02], rot: [Math.PI, 0, 0.12] })
-      .cone(0.03, 0.4, 4, PAL.bronze, { at: [0, -ARM - 0.13, 0.04], rot: [Math.PI - 0.1, 0, 0] })
-      .cone(0.03, 0.34, 4, PAL.bronze, { at: [-0.05, -ARM - 0.1, 0.02], rot: [Math.PI, 0, -0.12] }),
-    // --- Celador: media campana por escudo. Ancho, bajo y pesado.
-    celRobe: g()
-      .lathe([[0.2, 0.98], [0.34, 0.8], [0.42, 0.5], [0.5, 0.16], [0.54, 0.02]], 6, PAL.patina, { vary: 0.22 })
-      .torus(0.44, 0.04, 6, PAL.bronzeDark, { at: [0, 0.42, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 }),
-    celTorso: g()
-      .cyl(0.3, 0.26, 0.4, 6, PAL.bronzeDark, { at: [0, 0.16, 0], scale: [1.15, 1, 0.9], vary: 0.2 })
-      .lathe([[0.02, 0.2], [0.13, 0.14], [0.19, 0], [0.2, -0.06]], 6, PAL.bronze, { at: [0.36, 0.3, 0], rot: [0, 0, -0.5], vary: 0.2 })
-      .lathe([[0.02, 0.2], [0.13, 0.14], [0.19, 0], [0.2, -0.06]], 6, PAL.bronze, { at: [-0.36, 0.3, 0], rot: [0, 0, 0.5], vary: 0.2 }),
-    celMask: g()
-      .cyl(0.17, 0.2, 0.26, 6, PAL.bronzeDark, { at: [0, 0.12, -0.02], vary: 0.2 })
-      .cyl(0.2, 0.2, 0.06, 6, PAL.bronze, { at: [0, 0.27, -0.02], vary: 0.2 })
-      .box(0.24, 0.03, 0.05, PAL.coral, { at: [0, 0.14, 0.16], glow: 2.8 })
-      .cyl(0.012, 0.018, 0.1, 4, PAL.abyss, { at: [0, 0.33, -0.02] }),
-    // La boca de la campana mira al frente: el escudo se ve desde cualquier ángulo.
-    shield: g()
-      .lathe([[0.05, 0.5], [0.24, 0.46], [0.36, 0.3], [0.44, 0.06], [0.6, -0.2], [0.72, -0.42]], 9, PAL.bronze, { rot: [0.12, 0, 0], scale: [1, 1.12, 0.42], vary: 0.24, glow: 0.16 })
-      .torus(0.44, 0.04, 9, PAL.patina, { at: [0, 0.04, 0], rot: [Math.PI / 2, 0, 0], scale: [1.02, 0.46, 1], vary: 0.2 })
-      .box(0.05, 0.5, 0.03, PAL.coral, { at: [0.1, 0.02, 0.24], rot: [0.12, 0, 0.35], glow: 0.9 }),
-    club: g()
-      .cyl(0.03, 0.035, 0.7, 5, PAL.wood, { at: [0, -0.35, 0] })
-      .torus(0.17, 0.06, 7, PAL.bronze, { at: [0, -0.82, 0], vary: 0.25 }),
-    // --- Goterón: vela alta y torcida con ala de cera; pálido, se ve de lejos.
-    gotRobe: g()
-      .lathe([[0.15, 1.24], [0.2, 0.9], [0.24, 0.5], [0.36, 0.14], [0.46, 0.02]], 7, PAL.wax, { vary: 0.16 })
-      .cyl(0.05, 0.02, 0.5, 5, PAL.waxDark, { at: [0.2, 0.7, 0.12], rot: [0, 0, 0.1] })
-      .cyl(0.045, 0.02, 0.36, 5, PAL.waxDark, { at: [-0.18, 0.86, 0.12], rot: [0, 0, -0.1] })
-      .cyl(0.045, 0.02, 0.42, 5, PAL.waxDark, { at: [0.02, 0.8, -0.2] }),
-    gotTorso: g().cyl(0.17, 0.17, 0.44, 7, PAL.wax, { at: [0, 0.16, 0], vary: 0.14 }).torus(0.19, 0.035, 8, PAL.bronzeDark, { at: [0, 0.06, 0], rot: [Math.PI / 2, 0, 0] }),
-    gotMask: g()
-      .cyl(0.13, 0.15, 0.28, 7, PAL.wax, { at: [0, 0.1, 0], vary: 0.1 })
-      .lathe([[0.03, 0.36], [0.12, 0.33], [0.4, 0.2], [0.44, 0.1], [0.38, 0.13], [0.12, 0.2]], 9, PAL.wax, { vary: 0.16 })
-      .cone(0.045, 0.24, 5, PAL.waxDark, { at: [0.36, 0.04, 0.12], rot: [Math.PI, 0, 0] })
-      .cone(0.04, 0.18, 5, PAL.waxDark, { at: [-0.34, 0.06, -0.14], rot: [Math.PI, 0, 0] })
-      .cone(0.04, 0.2, 5, PAL.waxDark, { at: [-0.12, 0.05, 0.37], rot: [Math.PI, 0, 0] })
-      .ico(0.055, 0, PAL.coral, { at: [0, 0.1, 0.14], glow: 3 }),
-    drop: g()
-      .ico(0.3, 1, PAL.coral, { glow: 2.2, vary: 0.1 })
-      .ico(0.2, 0, PAL.coralHot, { scale: [1.25, 1.25, 1.25], glow: 3 }),
-    // --- Polilla: máscara con alas de tela y nervios de bronce.
-    moth: g()
-      .cyl(0.15, 0.04, 0.6, 6, PAL.clothLight, { at: [0, 0.5, -0.12], rot: [0.5, 0, 0], vary: 0.24 })
-      .ico(0.2, 0, PAL.cloth, { at: [0, 0.76, 0.04], vary: 0.2 })
-      .lathe([[0.02, 0.17], [0.1, 0.14], [0.155, 0.04], [0.16, -0.06], [0.11, -0.16], [0.03, -0.2]], 8, PAL.bronze, { at: [0, 0.84, 0.17], scale: [1.05, 1.05, 0.8], vary: 0.2 })
-      .box(0.09, 0.024, 0.03, PAL.coral, { at: [0.068, 0.88, 0.29], rot: [0, 0.35, 0.4], glow: 2.8 })
-      .box(0.09, 0.024, 0.03, PAL.coral, { at: [-0.068, 0.88, 0.29], rot: [0, -0.35, -0.4], glow: 2.8 })
-      .cone(0.02, 0.5, 4, PAL.bronze, { at: [0.12, 1.16, 0.18], rot: [0.5, 0, -0.35] })
-      .cone(0.02, 0.5, 4, PAL.bronze, { at: [-0.12, 1.16, 0.18], rot: [0.5, 0, 0.35] }),
-    // Ala izquierda (+X); la derecha es la misma girada.
-    wing: g()
-      .add(fan([[0, 0.12], [0.62, 0.5], [1.18, 0.34], [1.02, -0.1], [0.66, -0.3], [0, -0.12]]), PAL.clothLight, { vary: 0.22 })
-      .add(fan([[0.05, -0.1], [0.62, -0.32], [0.7, -0.72], [0.36, -0.7]]), PAL.coralDeep, { vary: 0.2 })
-      .box(0.68, 0.025, 0.03, PAL.bronze, { at: [0.33, 0, 0.3], rot: [0, -0.5, 0] })
-      .box(0.56, 0.02, 0.03, PAL.bronze, { at: [0.88, 0, 0.42], rot: [0, 0.27, 0] })
-      .ico(0.09, 0, PAL.coral, { at: [0.78, 0.02, 0.12], scale: [1, 0.3, 1], glow: 1.6 }),
-    // --- Sacristán: el doble de alto que nadie, mitra partida y maza de campana.
-    sacRobe: g()
-      .lathe([[0.2, 1.02], [0.3, 0.84], [0.36, 0.5], [0.5, 0.14], [0.6, 0.01]], 8, PAL.abyss, { vary: 0.35 })
-      .box(0.17, 0.8, 0.02, PAL.coralDeep, { at: [0, 0.5, 0.42], rot: [-0.28, 0, 0], vary: 0.1 })
-      .box(0.09, 0.09, 0.03, PAL.coral, { at: [0, 0.34, 0.485], rot: [-0.28, 0, 0.78], glow: 2 }),
-    sacTorso: g()
-      .cyl(0.27, 0.22, 0.42, 8, PAL.cloth, { at: [0, 0.16, 0], scale: [1.15, 1, 0.85], vary: 0.2 })
-      .lathe([[0.1, 0.46], [0.24, 0.42], [0.36, 0.26], [0.42, 0.1]], 8, PAL.bronzeDark, { scale: [1.1, 1, 0.9], vary: 0.25 })
-      .torus(0.4, 0.028, 8, PAL.coral, { at: [0, 0.12, 0], rot: [Math.PI / 2, 0, 0], scale: [1.08, 0.9, 1], glow: 0.8 }),
-    sacMask: g()
-      .cyl(0.13, 0.16, 0.3, 7, PAL.abyss, { at: [0, 0.12, -0.03] })
-      .lathe([[0.02, 0.2], [0.11, 0.15], [0.155, 0.03], [0.14, -0.1], [0.03, -0.24]], 8, PAL.bronze, { at: [0, 0.13, 0.07], scale: [1, 1.1, 0.8], vary: 0.2 })
-      .box(0.09, 0.024, 0.03, PAL.coral, { at: [0.066, 0.17, 0.18], rot: [0, 0.35, -0.3], glow: 3 })
-      .box(0.09, 0.024, 0.03, PAL.coral, { at: [-0.066, 0.17, 0.18], rot: [0, -0.35, 0.3], glow: 3 })
-      .cone(0.12, 0.5, 4, PAL.bronze, { at: [0.09, 0.5, -0.04], rot: [0, 0.4, -0.22], vary: 0.25 })
-      .cone(0.12, 0.4, 4, PAL.bronze, { at: [-0.1, 0.44, -0.04], rot: [0, 0.2, 0.34], vary: 0.25 }),
-    mace: g()
-      .cyl(0.028, 0.034, 1.15, 5, PAL.wood, { at: [0, -0.4, 0] })
-      .lathe([[0.02, 0.2], [0.1, 0.17], [0.16, 0.02], [0.21, -0.16], [0.29, -0.28], [0.26, -0.29]], 8, PAL.bronze, { at: [0, -1.05, 0], vary: 0.25 })
-      .ico(0.09, 0, PAL.coral, { at: [0, -1.33, 0], glow: 2.6 }),
-    // --- El Campanero Hueco: ropa de campanero sobre aros de bronce, y dentro nadie. Por cabeza, una campana vacía.
-    camRobe: g()
-      .lathe([[0.24, 1.04], [0.33, 0.8], [0.37, 0.52], [0.48, 0.2]], 9, PAL.coat, { vary: 0.3 })
-      // Bajos en jirones, y por la abertura se ve la luz.
-      .cone(0.13, 0.44, 4, PAL.coat, { at: [0.34, 0.16, 0.2], rot: [Math.PI, 0.3, 0.1], vary: 0.25 })
-      .cone(0.13, 0.5, 4, PAL.coat, { at: [-0.34, 0.14, 0.18], rot: [Math.PI, -0.3, -0.1], vary: 0.25 })
-      .cone(0.14, 0.42, 4, PAL.coatLight, { at: [0.3, 0.17, -0.26], rot: [Math.PI, 0, 0], vary: 0.25 })
-      .cone(0.14, 0.52, 4, PAL.coat, { at: [-0.24, 0.13, -0.32], rot: [Math.PI, 0, 0], vary: 0.25 })
-      .cone(0.13, 0.4, 4, PAL.coatLight, { at: [0.02, 0.17, -0.42], rot: [Math.PI, 0, 0], vary: 0.25 })
-      .box(0.13, 0.62, 0.03, PAL.coral, { at: [0, 0.62, 0.36], rot: [-0.16, 0, 0], glow: 0.9 })
-      .box(0.1, 0.78, 0.05, PAL.coatLight, { at: [0.12, 0.6, 0.37], rot: [-0.16, 0, 0.05], vary: 0.2 })
-      .box(0.1, 0.78, 0.05, PAL.coatLight, { at: [-0.12, 0.6, 0.37], rot: [-0.16, 0, -0.05], vary: 0.2 })
-      .torus(0.35, 0.035, 9, PAL.straw, { at: [0, 0.78, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 }),
-    camTorso: g()
-      .torus(0.24, 0.03, 9, PAL.bronze, { at: [0, 0.02, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 })
-      .torus(0.3, 0.035, 9, PAL.bronze, { at: [0, 0.16, 0], rot: [Math.PI / 2, 0, 0], scale: [1.1, 0.85, 1], vary: 0.2 })
-      .torus(0.31, 0.035, 9, PAL.bronze, { at: [0, 0.3, 0], rot: [Math.PI / 2, 0, 0], scale: [1.15, 0.85, 1], vary: 0.2 })
-      .ico(0.13, 0, PAL.coral, { at: [0, 0.18, 0], scale: [0.9, 1.6, 0.9], glow: 1.8 })
-      // Capa corta de lluvia y hombreras de campana.
-      .lathe([[0.1, 0.52], [0.26, 0.47], [0.42, 0.33], [0.46, 0.2]], 8, PAL.coat, { scale: [1.12, 1, 0.9], vary: 0.3 })
-      .box(0.05, 0.42, 0.04, PAL.bronzeDark, { at: [0, 0.18, -0.27], vary: 0.2 })
-      .lathe([[0.02, 0.2], [0.11, 0.15], [0.17, 0], [0.22, -0.1]], 7, PAL.bronze, { at: [0.42, 0.36, 0], rot: [0, 0, -0.6], vary: 0.25 })
-      .lathe([[0.02, 0.2], [0.11, 0.15], [0.17, 0], [0.22, -0.1]], 7, PAL.patina, { at: [-0.42, 0.36, 0], rot: [0, 0, 0.6], vary: 0.25 }),
-    camMask: g()
-      .lathe([[0.02, 0.5], [0.11, 0.48], [0.17, 0.36], [0.2, 0.14], [0.27, -0.02], [0.31, -0.08], [0.27, -0.06]], 11, PAL.bronze, { vary: 0.24 })
-      .torus(0.205, 0.018, 11, PAL.patina, { at: [0, 0.14, 0], rot: [Math.PI / 2, 0, 0] })
-      .torus(0.06, 0.02, 7, PAL.bronzeDark, { at: [0, 0.54, 0] })
-      // Grieta: por ahí se escapa lo que queda dentro.
-      .box(0.025, 0.17, 0.02, PAL.coral, { at: [0.05, 0.02, 0.265], rot: [-0.42, 0.2, 0.3], glow: 2.6 })
-      .box(0.02, 0.18, 0.02, PAL.coral, { at: [0.035, 0.18, 0.2], rot: [-0.1, 0.1, -0.35], glow: 2.6 }),
-    // Pértiga de tocar: madera larga con una campana rajada en la punta.
-    pole: g()
-      .cyl(0.032, 0.038, 2.15, 6, PAL.wood, { at: [0, -0.2, 0], vary: 0.2 })
-      .torus(0.05, 0.02, 7, PAL.bronze, { at: [0, -0.35, 0], rot: [Math.PI / 2, 0, 0] })
-      .torus(0.05, 0.02, 7, PAL.bronze, { at: [0, 0.3, 0], rot: [Math.PI / 2, 0, 0] })
-      .cone(0.05, 0.2, 5, PAL.bronze, { at: [0, 0.95, 0] })
-      .lathe([[0.02, 0.24], [0.1, 0.22], [0.16, 0.08], [0.2, -0.14], [0.3, -0.27], [0.27, -0.28]], 10, PAL.bronze, { at: [0, -1.26, 0], vary: 0.25 })
-      .torus(0.19, 0.018, 10, PAL.patina, { at: [0, -1.34, 0], rot: [Math.PI / 2, 0, 0] })
-      .box(0.03, 0.3, 0.02, PAL.coral, { at: [0, -1.38, 0.21], rot: [0.2, 0, 0.25], glow: 2.4 })
-      .ico(0.09, 0, PAL.coral, { at: [0, -1.52, 0], glow: 2.4 }),
-    // --- Muñecos
-    dummy: g()
-      .cyl(0.05, 0.06, 0.9, 6, PAL.wood, { at: [0, 0.45, 0] })
-      .cyl(0.42, 0.5, 0.12, 8, PAL.stoneDark, { at: [0, 0.06, 0] })
-      .cyl(0.26, 0.2, 0.62, 8, PAL.straw, { at: [0, 1.12, 0], vary: 0.25 })
-      .torus(0.25, 0.028, 9, PAL.wood, { at: [0, 0.98, 0], rot: [Math.PI / 2, 0, 0] })
-      .torus(0.27, 0.028, 9, PAL.wood, { at: [0, 1.28, 0], rot: [Math.PI / 2, 0, 0] })
-      .cyl(0.045, 0.045, 1.15, 5, PAL.wood, { at: [0, 1.28, 0], rot: [0, 0, Math.PI / 2] })
-      .ico(0.17, 1, PAL.straw, { at: [0, 1.62, 0], vary: 0.25 })
-      .box(0.14, 0.03, 0.03, PAL.coral, { at: [0, 1.64, 0.16], glow: 0.8 }),
-    plates: g()
-      .cyl(0.33, 0.27, 0.66, 6, PAL.bronze, { at: [0, 1.13, 0], vary: 0.25 })
-      .torus(0.33, 0.03, 6, PAL.patina, { at: [0, 1.44, 0], rot: [Math.PI / 2, 0, 0] })
-      .torus(0.29, 0.03, 6, PAL.patina, { at: [0, 0.84, 0], rot: [Math.PI / 2, 0, 0] })
-      .box(0.34, 0.3, 0.08, PAL.bronzeDark, { at: [0.46, 1.42, 0], rot: [0, 0, -0.4], vary: 0.2 })
-      .box(0.34, 0.3, 0.08, PAL.bronzeDark, { at: [-0.46, 1.42, 0], rot: [0, 0, 0.4], vary: 0.2 })
-      .lathe([[0.02, 0.26], [0.13, 0.2], [0.2, 0.04], [0.23, -0.06]], 7, PAL.bronze, { at: [0, 1.62, 0], vary: 0.2 }),
-    metroBase: g()
-      .cyl(0.3, 0.62, 1.9, 4, PAL.bronzeDark, { at: [0, 0.95, 0], rot: [0, Math.PI / 4, 0], vary: 0.2 })
-      .box(0.08, 1.5, 0.05, PAL.coral, { at: [0, 0.95, 0.35], rot: [-0.165, 0, 0], glow: 0.35 })
-      .cyl(0.36, 0.36, 0.1, 4, PAL.bronze, { at: [0, 1.95, 0], rot: [0, Math.PI / 4, 0] })
-      .ico(0.13, 0, PAL.patina, { at: [0, 2.1, 0] }),
-    metroArm: g()
-      .box(0.08, 0.06, 2.7, PAL.bronze, { at: [0, 0, 1.35] })
-      .cyl(0.2, 0.3, 0.42, 6, PAL.bronze, { at: [0, 0, 2.7], rot: [Math.PI / 2, 0, 0], vary: 0.2 })
-      .box(0.34, 0.05, 0.05, PAL.coral, { at: [0, 0.1, 2.5], glow: 1.6 }),
-    bellFrame: g()
-      .cyl(0.07, 0.1, 2.5, 5, PAL.stone, { at: [0.75, 1.25, 0], vary: 0.2 })
-      .cyl(0.07, 0.1, 2.5, 5, PAL.stone, { at: [-0.75, 1.25, 0], vary: 0.2 })
-      .box(1.9, 0.14, 0.2, PAL.stoneDark, { at: [0, 2.5, 0] })
-      .box(2, 0.12, 0.7, PAL.stoneDark, { at: [0, 0.06, 0] }),
-    bell: g()
-      .lathe([[0.02, 0], [0.14, -0.02], [0.23, -0.12], [0.28, -0.4], [0.36, -0.68], [0.48, -0.86], [0.46, -0.9]], 10, PAL.bronze, { vary: 0.18 })
-      .torus(0.3, 0.02, 10, PAL.patina, { at: [0, -0.46, 0], rot: [Math.PI / 2, 0, 0] })
-      .ico(0.09, 0, PAL.coral, { at: [0, -0.92, 0], glow: 1.6 }),
-    ember: g().ico(0.07, 0, PAL.coral, { glow: 2.2 }),
-    // --- Restos
-    scrapWax: g().ico(0.16, 0, PAL.wax, { scale: [1, 0.7, 1], vary: 0.2 }),
-    scrapCloth: g().box(0.4, 0.04, 0.34, PAL.clothLight, { rot: [0.1, 0, 0.2], vary: 0.2 }),
-    scrapClaw: g()
-      .cone(0.03, 0.36, 4, PAL.bronze, { at: [0.05, 0, 0], rot: [0, 0, 0.12] })
-      .cone(0.03, 0.4, 4, PAL.bronze, { rot: [0.1, 0, 0] })
-      .cone(0.03, 0.36, 4, PAL.bronze, { at: [-0.05, 0, 0], rot: [0, 0, -0.12] }),
-    scrapPlate: g().lathe([[0.3, 0.1], [0.36, -0.16], [0.42, -0.24]], 4, PAL.bronze, { scale: [1, 1, 0.3], vary: 0.25 }),
-    scrapMask: g().lathe([[0.02, 0.17], [0.1, 0.14], [0.155, 0.04], [0.16, -0.06], [0.11, -0.16], [0.03, -0.2]], 8, PAL.bronze, { scale: [1, 1.05, 0.6], vary: 0.2 }),
-  };
-  return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build()])) as Record<keyof typeof parts, ReturnType<Geo['build']>>;
-}
-type PartKey = keyof ReturnType<typeof buildParts>;
-
-/** Polígono plano de dos caras en el plano XZ, en abanico desde el primer punto. */
-function fan(p: readonly (readonly [number, number])[]): BufferGeometry {
-  const v: number[] = [];
-  for (let i = 1; i < p.length - 1; i++) {
-    const [a, b, c] = [p[0]!, p[i]!, p[i + 1]!];
-    v.push(a[0], 0.01, a[1], b[0], 0.01, b[1], c[0], 0.01, c[1], a[0], -0.01, a[1], c[0], -0.01, c[1], b[0], -0.01, b[1]);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(v.length), 3));
-  return g;
-}
 
 interface Body {
   robe: PartKey;
@@ -366,6 +156,7 @@ export class EnemyRigs {
   private readonly e = new Euler();
   private readonly v = Array.from({ length: 8 }, () => new Vector3());
   private readonly one = new Vector3(1, 1, 1);
+  private batch = 0;
   private readonly flash: Flash = { r: 0, g: 0, b: 0, boost: 0 };
   /** Rumbo del latigazo respecto al frente, o `null` con el Badajo. */
   lash: number | null = null;
@@ -375,7 +166,7 @@ export class EnemyRigs {
   readonly drawn = new Map<number, Vector3>();
 
   constructor(scene: Object3D) {
-    this.parts = new Batches(scene, buildParts(), stylized({ instanced: true, rim: 0.8, veil: true }), 72);
+    this.parts = new Batches(scene, cached('enemigos', buildParts), wornMaterial({ rim: 0.8, veil: true }), 72);
   }
 
   private look(e: Enemy): Look {
@@ -470,6 +261,7 @@ export class EnemyRigs {
   }
 
   private humanoid(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number, now: number): void {
+    this.batch = e.id % VARIANTS;
     const body = BODIES[e.def.id]!;
     const t = e.fsm.t;
     const [hR, hL] = l.hand;
@@ -724,6 +516,7 @@ export class EnemyRigs {
   }
 
   private moth(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number, now: number): void {
+    this.batch = e.id % VARIANTS;
     const t = e.fsm.t;
     let pitch = 14 + Math.hypot(e.vel.x, e.vel.z) * 3;
     let flap = Math.sin(now * 15 + e.seed * 30) * 34 + 8;
@@ -890,6 +683,7 @@ export class EnemyRigs {
 
   private readonly out = new Matrix4();
   private push(k: PartKey, local: Matrix4): void {
-    this.parts.push(k, this.out.multiplyMatrices(this.root, local), this.flash);
+    // Cada Mudo es de una hornada: mismas formas, otros golpes y jirones.
+    this.parts.push(this.batch && VARIED.has(k) ? (`${k}${this.batch}` as PartKey) : k, this.out.multiplyMatrices(this.root, local), this.flash);
   }
 }
