@@ -1,5 +1,5 @@
-// Láminas de animación de las Cuerdas: cada golpe en sus fases, de frente, de lado y de espaldas.
-// Uso: npm run golpes -- <carpeta> [lámina...]   (compila antes)
+// Láminas de animación: cada golpe de un arma en sus fases, de frente, de lado y de espaldas.
+// Uso: npm run golpes -- <carpeta> [lámina... | arma]   (compila antes). Armas: cuerdas, meridiana, vigilia
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { OUT, launch, manual } from './lib.mjs';
@@ -8,14 +8,27 @@ const [folder = 'golpes', ...only] = process.argv.slice(2);
 const dir = path.join(OUT, folder);
 mkdirSync(dir, { recursive: true });
 
-const ATTACKS = ['c1', 'c2', 'c3', 'c4', 'ch1', 'ch2', 'ch3', 'clh', 'cllh', 'claunch', 'cestela', 'ccontra', 'ca1', 'ca2', 'ca3', 'ca4', 'crelift', 'pesca'];
+const WHIPS = ['c1', 'c2', 'c3', 'c4', 'ch1', 'ch2', 'ch3', 'clh', 'cllh', 'claunch', 'cestela', 'ccontra', 'ca1', 'ca2', 'ca3', 'ca4', 'crelift', 'pesca'];
+const YUGEN = {
+  meridiana: ['m1', 'm2', 'm3', 'm4', 'mh1', 'mh2', 'mh3', 'mlh', 'mllh', 'mlaunch', 'mdodge', 'mcontra', 'mrel', 'ma1', 'ma2', 'ma3', 'mrelift', 'marel', 'mplunge'],
+  vigilia: ['v1', 'v2', 'v3', 'v4', 'vsoplo', 'vh1', 'vh2', 'vlarga', 'vlh', 'vllh', 'vlaunch', 'vdodge', 'vcontra', 'vrel', 'va1', 'va2', 'va3', 'vrelift', 'vpica', 'varel'],
+};
+const YUGEN_SCENES = ['y-rostro', 'y-boca', 'y-reposo', 'y-espalda', 'y-carrera', 'y-carrera-saxo', 'y-relevo', 'y-carga', 'y-cancela', 'y-cancela-saxo', 'y-gancho', 'y-gancho-saxo', 'y-sellos', 'y-repique', 'y-repique-saxo'];
 const SCENES = ['reposo', 'carrera', 'saque', 'combo', 'combo-aereo', 'atraccion', 'gancho-trae', 'gancho-va', 'relevo', 'cancelaciones'];
-const all = [...SCENES, ...ATTACKS];
-const wanted = only.length ? all.filter((n) => only.some((o) => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1))))) : all;
+const all = [...SCENES, ...WHIPS, ...YUGEN_SCENES, ...YUGEN.meridiana, ...YUGEN.vigilia];
+const wanted = only.length ? all.filter((n) => only.some((o) => n === o || YUGEN[o]?.includes(n) || (o === 'cuerdas' && (SCENES.includes(n) || WHIPS.includes(n))) || (o.endsWith('*') && n.startsWith(o.slice(0, -1))))) : all;
 
 const g = await launch({ width: 960, height: 640 });
 const { page } = g;
 await manual(page);
+const who = wanted.some((n) => SCENES.includes(n) || WHIPS.includes(n)) ? 'tanedora' : 'yugen';
+if (who === 'yugen') {
+  await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'yugen', games: {} })));
+  await page.reload();
+  await page.waitForFunction(() => window.tanido, null, { timeout: 30000 });
+  await manual(page);
+}
+await page.evaluate(() => window.tanido.menu.onPlay && [...document.querySelectorAll('#menu button')].find((b) => /Entrar|Continuar/.test(b.textContent))?.click());
 await page.keyboard.press('Enter');
 await page.evaluate(() => {
   const g = window.tanido;
@@ -52,7 +65,7 @@ await page.evaluate(() => {
         camera.cam.position.set(at.x + Math.sin(yaw) * L.dist, at.y + L.high + 0.5, at.z + Math.cos(yaw) * L.dist);
         camera.cam.up.set(0, 1, 0);
         camera.cam.lookAt(at.x, at.y + L.high, at.z);
-        camera.cam.fov = 42;
+        camera.cam.fov = L.fov ?? 42;
         camera.cam.updateProjectionMatrix();
         camera.cam.updateMatrixWorld();
         g.draw();
@@ -75,13 +88,13 @@ await page.evaluate(() => {
       return c.toDataURL('image/jpeg', 0.86);
     },
     /** Escena limpia: ella mira hacia -Z con un Pábilo inmóvil delante. */
-    reset({ dist = 3, h = 0, foe = 'pabilo', y = h } = {}) {
+    reset({ dist = 3, h = 0, foe = 'pabilo', y = h, w = 'cuerdas' } = {}) {
       sim.clearHostiles();
       for (const d of sim.debris.items) d.life = Math.min(d.life, 1);
-      L.held = L.move = L.focus = null;
+      L.held = L.move = L.focus = L.fov = null;
       L.dist = 6.2; L.high = h ? 0.9 : 1.15;
       const p = sim.player;
-      p.weapon = 'cuerdas';
+      p.weapon = w;
       p.respawnAt(0, 0.05, Z, Math.PI);
       camera.snap({ x: 0, y: 0, z: Z }, Math.PI);
       L.foe = foe ? sim.spawn(foe, { x: 0, y: 0.05, z: Z - dist }, 0) : null;
@@ -117,7 +130,34 @@ const run = {
   relevo: `L.reset({}); L.dist=4.6; L.press('light'); L.step(1); L.until(()=>L.phase()>=1.5,60); L.snap('c1'); L.press('swap'); L.step(1); L.snap('cambio +1'); L.step(3); L.snap('+4'); L.step(5); L.snap('+9'); L.step(8); L.snap('+17'); L.step(14); L.snap('+31'); L.press('swap'); L.step(3); L.snap('vuelta +3'); L.step(9); L.snap('+12'); L.press('light'); L.step(4); L.snap('ataque +4');`,
   cancelaciones: `for(const [a,n] of [['dodge','esquiva'],['parry','parada'],['jump','salto'],['swap','cambio']]){L.reset({}); L.dist=5; L.press('light'); L.step(1); L.until(()=>L.phase()>=(a==='jump'?2:1.5),60); if(a==='jump')L.step(4); L.press(a); L.step(2); L.snap(n+' +2'); L.step(5); L.snap('+7'); L.step(8); L.snap('+15');}`,
 };
-for (const id of ATTACKS) {
+for (const [w, ids] of Object.entries(YUGEN)) {
+  for (const id of ids) {
+    const air = /^[mv](a\d|relift|arel|plunge|pica)/.test(id);
+    run[id] = `L.reset({w:'${w}',dist:${id === 'vsoplo' ? 1.6 : id === 'vlarga' ? 6 : w === 'vigilia' ? 4 : 2.6},h:${air ? 3.2 : 0}}); L.dist=${w === 'vigilia' ? 6 : 6.8}; const p=g.sim.player; ${id === 'vlarga' ? "p.attackButton=L.held='heavy'; L.press();" : ''} p.startAttack('${id}');
+  for(const f of ${id === 'vlarga' ? '[0.5,1.02]' : '[0.05,0.35,0.65,0.86,1.02,1.4,1.95,2.3,2.7]'}){L.until(()=>L.phase()>=f||p.attack?.id!=='${id}',${id === 'mplunge' ? 12 : 90}); L.snap('${id} '+f.toFixed(2));} ${id === 'vlarga' ? "for(let i=0;i<5;i++){ if(i===2) L.move=[1,0]; L.step(14); L.snap('sostenida '+i);} L.held=null; L.step(8); L.snap('suelta');" : ''} L.until(()=>p.state!=='ataque',60); L.step(8); L.snap('después +8');`;
+  }
+}
+const near = "L.dist=5; L.fov=16; L.high=1.32;";
+Object.assign(run, {
+  'y-rostro': `L.reset({w:'vigilia',foe:null}); L.dist=4.5; L.fov=14; L.high=1.5; L.step(30); L.snap('en las manos'); L.reset({w:'meridiana',foe:null}); L.dist=4.5; L.fov=14; L.high=1.5; L.step(30); L.snap('Meridiana');`,
+  'y-boca': `for (const id of ['v1','v3','v4','vh1','vlaunch','vlarga']) { L.reset({w:'vigilia',foe:null}); ${near} if(id==='vlarga'){g.sim.player.attackButton=L.held='heavy';L.press();} g.sim.player.startAttack(id); for(const f of [1.02,1.7]){L.until(()=>L.phase()>=f||L.phase()>=9,70); L.snap(id+' '+f);} L.held=null; }`,
+});
+const yw = (n) => (n.endsWith('saxo') ? 'vigilia' : 'meridiana');
+Object.assign(run, {
+  'y-reposo': `L.dist=3.6; for (const w of ['meridiana','vigilia']) { L.reset({w,foe:null}); L.dist=3.6; L.high=1; L.step(40); L.snap(w); } L.reset({w:'meridiana',foe:null}); L.dist=3.6; L.high=1; L.step(230); L.snap('guardada'); L.press('light'); L.step(3); L.snap('saca +3'); L.step(4); L.snap('+7');`,
+  'y-espalda': `L.reset({w:'meridiana',foe:null}); L.dist=4.4; L.high=1; L.step(230); L.move=[0,-1]; L.press(); for(let i=0;i<5;i++){L.step(7);L.snap('guardada, corre '+i);} L.press('jump'); L.step(10); L.snap('salto'); L.step(16); L.snap('caída');`,
+  'y-relevo': `L.reset({w:'meridiana',dist:2.6}); L.dist=5; L.press('light'); L.step(1); L.until(()=>L.phase()>=1.6,60); L.snap('m1'); L.press('swap'); L.step(2); L.snap('cambio +2'); L.press('light'); for (const n of [3,3,4,5]) { L.step(n); L.snap((g.sim.player.attack?.id??'-')+' +'+n); } L.until(()=>L.phase()>=2.4,60); L.press('swap'); L.step(2); L.snap('vuelta +2'); L.press('light'); for (const n of [3,4,4,5]) { L.step(n); L.snap((g.sim.player.attack?.id??'-')+' +'+n); }`,
+  'y-carga': `L.reset({w:'meridiana',dist:2.6}); L.dist=5.6; L.held='heavy'; L.press('heavy'); for(const n of [8,24,24,24]){L.step(n);L.snap('carga '+g.sim.player.charge.toFixed(2));} L.held=null; for(const n of [3,3,3,4,10]){L.step(n);L.snap('suelta +'+n);}`,
+  'y-sellos': `L.reset({w:'vigilia',dist:4}); L.dist=6.5; for(const n of [1,2,3]){g.sim.player.startAttack('v'+n); L.until(()=>L.foe.seals>=n,60); L.step(14); L.snap(n+' sellos');} g.sim.player.weapon='meridiana'; L.step(12); g.sim.player.respawnAt(L.foe.pos.x,0.05,L.foe.pos.z+2.4,Math.PI); L.step(4); g.sim.player.startAttack('mlh'); L.until(()=>!L.foe.seals,60); for(const n of [0,3,5,6]){L.step(n);L.snap('detona +'+n);}`,
+});
+for (const s of ['', '-saxo']) {
+  const w = yw(s);
+  run['y-carrera' + s] = `L.reset({w:'${w}',foe:null}); L.dist=4; L.high=1; L.move=[0,-1]; L.press(); L.step(24); for(let i=0;i<4;i++){L.step(5);L.snap('carrera '+i);} L.press('jump'); L.step(6); L.snap('salto'); L.step(12); L.snap('en el aire'); L.press('jump'); L.step(8); L.snap('doble'); L.step(20); L.snap('caída'); L.until(()=>g.sim.player.grounded,60); L.press('dodge'); L.step(5); L.snap('esquiva'); L.step(6); L.snap('esquiva +11');`;
+  run['y-cancela' + s] = `for(const [a,n] of [['dodge','esquiva'],['parry','parada'],['swap','cambio']]){L.reset({w:'${w}'}); L.dist=4.6; L.press('light'); L.step(1); L.until(()=>L.phase()>=1.5,60); L.press(a); L.step(2); L.snap(n+' +2'); L.step(4); L.snap('+6'); L.step(6); L.snap('+12'); L.step(12); L.snap('+24');}`;
+  run['y-gancho' + s] = `L.reset({w:'${w}',dist:7}); L.dist=8; L.press('hook'); for(let i=0;i<5;i++){L.step(3);L.snap('trae '+i);} L.reset({w:'${w}',dist:9}); L.dist=8; L.held='hook'; L.press('hook'); for(let i=0;i<5;i++){L.step(4);L.snap('va '+i);}`;
+  run['y-repique' + s] = `L.reset({w:'${w}',dist:2.8,foe:'muneco'}); L.dist=7; g.sim.repique.charge=1; L.press('burst'); L.step(40); L.snap('repique'); g.sim.player.respawnAt(0,0.05,6,Math.PI); L.foe.hp=400; L.press('light'); for(let i=0;i<9;i++){L.step(5);L.snap('+'+(i+1)*5);}`;
+}
+for (const id of WHIPS) {
   const air = id.startsWith('ca') || id === 'crelift' || id === 'pesca';
   const isAir = air && !['claunch', 'cllh'].includes(id);
   run[id] = `L.reset({dist:${id.startsWith('ch') || id === 'clh' ? 4.4 : 3},h:${isAir ? 3.2 : 0}${id === 'pesca' ? ',y:0' : ''}}); L.dist=7.4; const p=g.sim.player; p.startAttack('${id}');

@@ -72,5 +72,7 @@ export function controlGlyph(c: Control, s: Settings, input: InputManager): HTML
 /** Siluetas de las armas, para la lista. */
 export const WEAPON_ICON: Record<WeaponId, () => SVGSVGElement> = {
   badajo: (): SVGSVGElement => svg('0 0 48 48', '<path d="M8 43 28 17"/><path class="lleno" d="M27 20.5C24.5 14 28 7.5 34.5 4.5l3-2 1.6 3 3 2.4-1.2 3.3C39.5 17.5 34.5 22.5 27 20.5z"/><path class="grieta" d="m31 17 3-3.6-.6-2.4 4-4.5"/>'),
+  meridiana: (): SVGSVGElement => svg('0 0 48 48', '<path d="m4 44 8-8M8.5 32.5l7 7"/><path class="lleno" fill-rule="evenodd" d="M12 31C15 20 26 9 44 4c-3 17-13 29-27 32zm8.5-1C27 26.5 33 20 36.5 11.5 28 15.5 22.5 21.5 18.5 28z"/><circle class="grieta" cx="26.5" cy="21.5" r="2.2"/>'),
+  vigilia: (): SVGSVGElement => svg('0 0 48 48', '<path d="M5 9.5c3-2.5 6-3.5 8.5-1.5L20 31c1.5 6 4 9.5 8 9 4-.5 5-4 5-9"/><path class="lleno" d="m29 31 1-7-5.5-8.5c6 2 12 2 18.5-1L37.5 25l-.5 6.5c-.5 7-3.5 11.5-9 12-6 .5-10-4-11.5-10.5L11.5 11l3.5-1 5.5 21.5c1.2 4.5 3 7 5.5 6.5 2-.3 2.8-3 3-7z"/><path class="grieta" d="m17 20 2.5-.7M18.5 25.5l2.5-.7M30 21l4-1.5"/>'),
   cuerdas: (): SVGSVGElement => svg('0 0 48 48', '<ellipse cx="17" cy="19" rx="11" ry="13"/><ellipse cx="17" cy="19" rx="6.5" ry="8.5"/><path d="M27.5 23c6 2 9.5 6 6.5 10-2 3-6 2-5 6"/><path class="lleno" d="m26.5 38.5 5 .5-1.5 6.5h-2.5z"/><path class="grieta" d="M17 6V2.5M13.5 3h7"/>'),
 };

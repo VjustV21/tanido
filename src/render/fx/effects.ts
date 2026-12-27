@@ -9,9 +9,6 @@ const HOT = new Color(1.6, 0.95, 0.6);
 const CORAL = new Color(1.5, 0.45, 0.32);
 const COLD = new Color(0.7, 1.15, 1.6);
 const EMBER = new Color(1.3, 0.55, 0.3);
-const BRONZE = new Color(1.5, 0.78, 0.34);
-/** Chasquido: el brillo justo para no tapar a la víctima. */
-const SNAP = new Color(0.8, 0.4, 0.2);
 const WHITE = new Color(1.7, 1.5, 1.2);
 const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.4);
 
@@ -39,7 +36,7 @@ export class Effects {
   /** Resonancia (0..5) y Repique, que visten los golpes. */
   rank = 0;
   repique = false;
-  /** Rumbo del último latigazo respecto al frente, o `null` si pega el Badajo. */
+  /** Rumbo del último golpe ligero de armas respecto al frente, o `null` si es de los que pesan. */
   lash: number | null = null;
   /** 0..1, de las opciones de accesibilidad. */
   flashScale = 1;
@@ -57,7 +54,7 @@ export class Effects {
     const f = this.flares.reduce((a, b) => (a.life < b.life ? a : b));
     f.light.color.copy(color);
     f.light.position.copy(p);
-    f.power = power * this.flashScale;
+    f.power = power * this.flashScale * this.tones.flare;
     f.life = life;
     f.light.userData['max'] = life;
   }
@@ -257,19 +254,26 @@ export class Effects {
       case 'wallrun':
       case 'telegraph':
       case 'enemySwing':
+      // Cosa de cada personaje: las dibuja su `Flair`.
+      case 'attackEnd':
+      case 'release':
+      case 'waveOut':
+      case 'waveEnd':
+      case 'seal':
+      case 'detonate':
         break;
     }
   }
 
   /**
-   * Impacto de cuerda en `this.p`: un filo de luz, chispas de bronce hacia donde va el golpe y una onda
-   * vertical muy breve. Más pequeño que el del Badajo: aquí manda ver la cuerda y a quién pega.
+   * Impacto de un arma ligera en `this.p`: un filo de luz, chispas hacia donde va el golpe y una onda
+   * vertical muy breve. Más pequeño que el de un arma pesada: aquí manda ver el arma y a quién pega.
    */
   private lashHit(yaw: number, big: boolean, blocked: boolean, k: number): void {
     const { particles: fx, p, rank } = this;
     const tone = blocked ? COLD : this.tones.rank[rank]!;
-    fx.add('star', p, { color: blocked ? COLD : SNAP, size: (big ? 1.15 : 0.8) * k, grow: 0.25, max: big ? 0.12 : 0.085, rot: 0.5 + Math.random() * 0.6, alpha: (big ? 0.6 : 0.8) * (0.4 + 0.6 * this.flashScale) });
-    fx.sparks(p, yaw, Math.ceil((big ? 13 : 8) * k) + (blocked ? 0 : rank), big ? 15 : 12, big ? 1.5 : 0.9, blocked ? COLD : BRONZE, 0.036, 0.25, 0.026);
+    fx.add('star', p, { color: blocked ? COLD : this.tones.snap, size: (big ? 1.15 : 0.8) * k, grow: 0.25, max: big ? 0.12 : 0.085, rot: 0.5 + Math.random() * 0.6, alpha: (big ? 0.6 : 0.8) * (0.4 + 0.6 * this.flashScale) });
+    fx.sparks(p, yaw, Math.ceil((big ? 13 : 8) * k) + (blocked ? 0 : rank), big ? 15 : 12, big ? 1.5 : 0.9, blocked ? COLD : this.tones.spark, 0.036, 0.25, 0.026);
     fx.add('ring', p, { color: tone, size: (big ? 1.5 : 0.85) * (1 + rank * 0.06), max: big ? 0.2 : 0.14, alpha: (0.3 + rank * 0.06) * k, face: yaw });
     if (rank >= 3 && !blocked) fx.sparks(p, yaw, rank, 18, 0.6, tone, 0.05, 0.3, 0.026);
     this.flare(p, blocked ? COLD : this.tones.main, big ? 3.2 : 2.4, 0.1);
@@ -279,7 +283,7 @@ export class Effects {
   lashGround(at: Vector3, yaw: number): void {
     this.p.set(at.x, at.y, at.z);
     this.particles.puffs(this.p, 3, 0.15, 1.8, DUST, 0.36, 0.26);
-    this.particles.sparks(this.p, yaw, 3, 7, 5, BRONZE, 0.034, 0.7, 0.03);
+    this.particles.sparks(this.p, yaw, 3, 7, 5, this.tones.spark, 0.034, 0.7, 0.03);
   }
 
   /** Chispas continuas: martillo arrastrado, carga y brasas de ambiente. */

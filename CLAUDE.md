@@ -12,7 +12,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run build` — comprueba tipos y genera `dist/`
 - `npm run build:single` — un único HTML autocontenido en `dist-single/`
 - `npm run e2e [-- caso...]` — Playwright contra `dist/` (compila antes). Capturas en `e2e/out/`: hay que mirarlas
-- `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas de las Cuerdas (frente, lado y espaldas por fases) en `e2e/out/<carpeta>/`. Con `TANIDO_DIST=<dist>` se compara con otra compilación
+- `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas por fases (frente, lado y espaldas) en `e2e/out/<carpeta>/`: las Cuerdas (`cuerdas`), Yugen (`meridiana`, `vigilia`, `y-*`). Los dos personajes van en llamadas distintas. Con `TANIDO_DIST=<dist>` se compara con otra compilación
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
 Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.
@@ -20,19 +20,25 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 ## Arquitectura
 
 - `src/sim/` — el juego. 60 Hz fijos, determinista, sin Three.js, DOM ni `Math.random` (usa `Rng`).
-  - `combat/badajo.ts`, `cuerdas.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
+  - `characters.ts` — personajes jugables: nombre y dos armas. El orden es el del selector; el primero, el de por defecto.
+  - `combat/badajo.ts`, `cuerdas.ts`, `meridiana.ts`, `vigilia.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
   - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
+  - `notes.ts` — ondas de Vigilia en vuelo. `sim.ts` lleva los sellos y su detonación.
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
   - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo.
   - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
   - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa.
   - `whips/` — las Cuerdas. `whipRig.ts` decide qué hace cada una (colgada, en la mano, enrollada en alguien, recogiéndose); `lash.ts` es la física (Verlet, 240 pasos por segundo); `clips.ts`, posturas y puntería; `ropeMesh.ts`, la malla trenzada y el rollo; `lashTrail.ts`, la estela.
-  - `performer.ts` — la Tañedora con todo lo suyo (cuerpo, estela, bufandas, efectos). La comparten la partida y la pantalla de Equipo.
-  - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `poses.ts` (reposo de cada arma), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida).
+  - `bodyRig.ts` — cuerpo común: posturas, zancada, cinemática inversa, reposos. `characters/` — lo de cada uno (`tanedoraRig.ts`, `yugen/`: piezas, clips, manejo de armas y efectos propios).
+  - `look.ts` — lo que un personaje enseña al dibujo: cuerpo, colores, telas, reposos, efectos.
+  - `performer.ts` — el personaje con todo lo suyo (cuerpo, estela, telas, efectos). Lo comparten la partida, Equipo y el inicio.
+  - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida). `foyer.ts` — portada y selector: los personajes en 3D.
+  - `fx/strips.ts` — cintas de luz en modo inmediato.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
-- `src/audio/` — sonido sintetizado al arrancar. `score.ts` — partitura como datos; `music.ts` la toca y sube o baja capas. `src/ui/` — menús, HUD y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones de `equipment.ts`.
+- `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
+- `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. `score.ts` — partitura como datos; `music.ts` la toca y sube o baja capas. `src/ui/` — menús, HUD y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones de `equipment.ts`.
 - `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
 
 ## Convenciones
@@ -79,7 +85,16 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - La onda se consigue apuntando cada tramo hacia donde miraba la mano hace `lag` ticks: la mano acaba antes y la punta llega en el tick del golpe. Todo ataque nuevo de Cuerdas necesita clip, `WHIP_FEEL` y pasar `tests/whips.test.ts`, que mide que la cuerda toca a la víctima en ese tick.
 - El dibujo se adapta a la hitbox, nunca al revés. Solo hay dos cuerdas: si Corro o Pesca atrapan a más de dos, se enrollan en los más lejanos.
 - El golpe de Cuerdas usa efectos propios, más pequeños que los del Badajo, y empuja el cuerpo de la víctima hacia donde barría.
-- Se guardan opciones, controles y una partida mínima (`core/save.ts`): el arma elegida en Equipo. Cambiar de arma peleando no la toca.
+- Se guardan opciones, controles y una partida mínima por personaje (`core/save.ts`): el arma elegida en Equipo. La clave antigua se migra a la Tañedora y no se borra; los campos desconocidos se conservan. Cambiar de arma peleando no la toca.
 - Equipo lleva su propia `Simulation`, sin enemigos: las demostraciones juegan los ataques de verdad y no pueden tocar la partida, que ni avanza ni se dibuja mientras tanto. Un movimiento nuevo en `moves.ts` con `combo` ya se puede ver ahí.
 - `Move.locked` bloquea un movimiento y explica cómo conseguirlo. Ninguno lo usa hasta que haya habilidades (fase 4).
 - Niebla y luz de contorno son uniformes comunes: la escena de Equipo los presta solo mientras se dibuja.
+- Los tonos, el foco y los reposos de la Tañedora son los de siempre: cualquier cambio general debe dejar sus 4000 ticks de guion idénticos.
+- El blanco y el jade queman el resplandor: Yugen rebaja `tones.flare`, `snap`, `spark` y `lamp`. Los destellos no pueden tapar los avisos.
+- La nota sale en el instante del contacto y solo la altura depende de la música: grados del acorde que toca. Nunca se retrasa al compás.
+- Esquivar, parar o cambiar corta la nota en unos 100 ms (evento `attackEnd`); si el ataque acaba solo, se deja sonar. El solista da una nota a la vez y las voces están contadas.
+- Las ondas aciertan después de que empiece el ataque siguiente: el evento `hit` dice de qué ataque es (`attack`); no se deduce del que está en marcha.
+- Un ataque con `sustain` repite su fase activa mientras se mantenga el botón y deja girar despacio.
+- Sellos: hasta tres por enemigo, ocho segundos. Detona cualquier golpe de Meridiana, también el espadón espectral.
+- Equilibrio de Yugen: se ajustan sus números contra los bots, nunca los de la Tañedora (`tests/yugen.test.ts`).
+- Meridiana se guarda sola a la espalda tras tres segundos de calma y sale en 0,07 s al atacar: nunca retrasa el golpe.

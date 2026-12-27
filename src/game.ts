@@ -110,6 +110,8 @@ export class Game {
       this.foyer = null;
       if (!this.save) this.keep(this.who.def.weapons[0]);
       this.audio.start();
+      this.audio.hushSax();
+      this.who.tune?.(this.audio);
       this.applySettings();
       this.input.release();
       this.input.enabled = true;
@@ -247,6 +249,7 @@ export class Game {
 
   private choose(id: CharacterId): void {
     this.foyer?.pick(id);
+    this.audio.hushSax();
     this.foyer?.greet(CAST[id].greet(this.audio));
     if (id === this.saves.chosen) return;
     this.saves.chosen = id;

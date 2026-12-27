@@ -1,5 +1,6 @@
 // Verificación en navegador real. Uso: npm run build && npm run e2e [-- nombre ...]
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { advance, launch, manual } from './lib.mjs';
 
 const st = (page, expr) => page.evaluate((s) => new Function('g', `return ${s}`)(window.tanido), expr);
@@ -83,6 +84,14 @@ const playAll = (page) => page.evaluate(() => {
 });
 const BADAJO = ['Cadena de cuatro: l1 l2 l3 l4', 'Embate: l1 lh', 'Vuelta de campana: l1 l2 llh', 'Toque de ánimas: l1 l2 l3 lllh', 'Cadena pesada: h1 h2 h3', 'Golpe mayor cargado: h1', 'Alzada: launcher', 'Cadena aérea: a1 a2 a3 a4', 'Repunte: relift', 'Caída a plomo: plunge plunge_land', 'Estela: estela', 'Contracampana: contra'];
 const CUERDAS = ['Cadena de cuatro: c1 c2 c3 c4', 'Lazada: c1 clh', 'Molinillo: c1 c2 cllh', 'Cadena pesada: ch1 ch2 ch3', 'Izada: claunch', 'Cadena aérea: ca1 ca2 ca3 ca4', 'Pesca: pesca', 'Tirabuzón: crelift', 'Fleco: cestela', 'Réplica: ccontra'];
+const MERIDIANA = ['Cadena de cuatro: m1 m2 m3 m4', 'Detonar sellos: ', 'Hora en punto cargada: mh1', 'Cadena pesada: mh1 mh2 mh3', 'Minutero: m1 mlh', 'Rueda de escape: m1 m2 mllh', 'Amanecer: mlaunch', 'Cadena aérea: ma1 ma2 ma3', 'Contraluz: mrelift', 'Caída de la aguja: mplunge mland', 'Sombra: mdodge', 'Contratiempo: mcontra', 'Cadencia: v1 v2 mrel', 'Cadencia en vuelo: va1 marel'];
+const VIGILIA = ['Cadena de cuatro: v1 v2 v3 v4', 'Dejar sellos: ', 'Pedal: vh1', 'Nota larga: vh1 vlarga', 'Soplo: ', 'Glosa: v1 vlh', 'Trémolo: v1 v2 vllh', 'Pedal abierto: vh1 vh2', 'Escala: vlaunch', 'Cadena aérea: va1 va2 va3', 'Arpegio: vrelift', 'Octava baja: vpica', 'Fuga: vdodge', 'Contravoz: vcontra', 'Respuesta: m1 m2 vrel', 'Respuesta en vuelo: ma1 varel'];
+const ACT = Object.fromEntries([...readFileSync(new URL('../src/input/actions.ts', import.meta.url), 'utf8').matchAll(/^  (\w+): (\d+),$/gm)].map((m) => [m[1], Number(m[2])]));
+const asYugen = async (page, weapon) => {
+  await page.evaluate((w) => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'yugen', games: { yugen: { weapon: w } } })), weapon);
+  await page.reload();
+  await page.waitForFunction(() => window.tanido);
+};
 /** Una partida a medias: combo, enemigos cerca y algo de Resonancia. */
 const BRAWL = 'g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 4, Math.PI); g.camera.snap({ x: 0, y: 0, z: 4 }, Math.PI); g.sim.callEnemies(5);';
 const midCombo = async (page) => {
@@ -96,7 +105,126 @@ const midCombo = async (page) => {
   await advance(page, 3);
 };
 
+/** Mismas órdenes con teclado y ratón o con mando: así cada partida se juega de las dos maneras. */
+const hands = async (page, usePad) => {
+  if (usePad) {
+    const tap = await fakePad(page);
+    const B = { ok: 0, back: 1, down: 13, up: 12, right: 15, next: 5, start: 9, light: 2, heavy: 3, swap: 7, dodge: 1, burst: 10, launcher: 5 };
+    return (a, hold) => tap(B[a], hold);
+  }
+  const K = { ok: 'Enter', back: 'Escape', down: 'ArrowDown', up: 'ArrowUp', right: 'ArrowRight', next: 'KeyE', start: 'Escape', swap: 'KeyR', dodge: 'ShiftLeft', burst: 'KeyV', launcher: 'KeyE' };
+  return async (a, hold = 2) => {
+    if (a === 'light' || a === 'heavy') {
+      const button = a === 'light' ? 'left' : 'right';
+      await page.mouse.down({ button });
+      await advance(page, hold);
+      await page.mouse.up({ button });
+    } else {
+      await page.keyboard.down(K[a]);
+      await advance(page, hold);
+      await page.keyboard.up(K[a]);
+    }
+    await advance(page, 1);
+  };
+};
+/** Una partida entera: elegir, combatir, cambiar de arma, Equipo, morir, guardar, recargar y continuar. */
+const fullGame = (id, usePad) => async ({ page, shot, errors }) => {
+  const [first, second] = { tanedora: ['badajo', 'cuerdas'], yugen: ['meridiana', 'vigilia'] }[id];
+  const other = id === 'yugen' ? 'tanedora' : 'yugen';
+  const saved = { chosen: other, games: { [other]: { weapon: { tanedora: 'cuerdas', yugen: 'vigilia' }[other] } } };
+  await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), saved);
+  await page.reload();
+  await page.waitForFunction(() => window.tanido);
+  await manual(page);
+  const press = await hands(page, usePad);
+  await advance(page, 20);
+  const line = () => page.locator('.fila.activa').textContent();
+  assert.match(await line(), /Continuar/);
+  // Elegir: el foco no desaparece nunca y la ficha cambia con él.
+  await press('down');
+  assert.match(await line(), /Personajes/);
+  await press('ok');
+  assert.ok(await st(page, 'g.selector.open'));
+  await press('right');
+  assert.equal(await page.locator('#personajes .actor.activa').count(), 1, 'foco visible');
+  assert.match(await page.locator('#personajes .ficha').textContent(), /Sin empezar/);
+  await advance(page, 60);
+  await press('ok');
+  assert.equal(await st(page, '!g.selector.open && g.who.def.id'), id);
+  await page.evaluate(() => window.tanido.ready);
+  await advance(page, 40);
+  assert.equal(await st(page, 'g.foyer.picked ?? g.saves.chosen'), id, 'sale en la portada');
+  await press('up');
+  assert.doesNotMatch(await line(), /Continuar/, 'su partida está sin empezar');
+  await press('ok');
+  await advance(page, 5);
+  assert.deepEqual(await st(page, '[g.menu.open, g.sim.player.weapon]'), [false, first]);
+  assert.equal(await st(page, `JSON.parse(localStorage.getItem('tanido.partidas.v2')).games.${other}.weapon`), saved.games[other].weapon, 'la otra partida, intacta');
+  // Combatir con las dos armas y enlazarlas.
+  await page.mouse.move(400, 300);
+  await page.evaluate((s) => new Function('g', s)(window.tanido), BRAWL);
+  await advance(page, 70);
+  const fought = new Set();
+  for (let i = 0; i < 9; i++) {
+    if (i === 3 || i === 6) await press('swap');
+    await press(i % 3 === 2 ? 'heavy' : 'light');
+    await advance(page, 12);
+    fought.add(await st(page, `g.sim.player.weapon`));
+  }
+  assert.ok(await st(page, `g.sim.enemies.some((e) => e.def.brain === 'acoso' && e.hp < e.def.hp) || g.sim.enemies.filter((e) => e.def.brain === 'acoso').length < 5`), 'ha hecho daño');
+  assert.deepEqual([...fought].sort(), [first, second].sort());
+  await shot(`partida-${id}${usePad ? '-mando' : ''}`);
+  // Equipo desde la pausa: su figura, sus dos armas, y dejar puesta la segunda.
+  if (usePad) await press('start');
+  if (!(await st(page, 'g.menu.open'))) await pause(page);
+  await advance(page, 3);
+  while (!/Equipo/.test(await line())) await press('down');
+  await press('ok');
+  await room(page);
+  await advance(page, 40);
+  assert.equal(await st(page, 'g.showroom.performer.look === g.who.look && g.who.def.id'), id, 'Equipo enseña a quien juega');
+  assert.equal(await page.locator('#equipo .arma').count(), 2);
+  const at = await st(page, 'g.showroom.performer.rig.weapon');
+  await press('down');
+  await advance(page, 60);
+  if ((await st(page, 'g.showroom.performer.rig.weapon')) !== second) await press('up');
+  await until(page, `!g.showroom.busy && g.showroom.performer.rig.weapon === '${second}'`, 200);
+  assert.ok(at);
+  await press('ok');
+  await press('back');
+  assert.equal(await st(page, 'g.showroom'), null);
+  await press('back');
+  await until(page, '!g.menu.open', 5);
+  // Morir y volver no cuesta la partida.
+  await page.evaluate(() => {
+    const { sim } = window.tanido;
+    sim.debug.invincible = false;
+    sim.callEnemies(4);
+    sim.player.hp = 1;
+  });
+  await until(page, '!g.sim.player.alive', 1500);
+  await until(page, 'g.sim.player.alive', 200);
+  assert.equal(await st(page, 'g.sim.player.hp'), 100);
+  // Guardar, recargar y continuar.
+  assert.deepEqual(await st(page, `JSON.parse(localStorage.getItem('tanido.partidas.v2'))`), { chosen: id, games: { ...saved.games, [id]: { weapon: second } } });
+  await page.reload();
+  await page.waitForFunction(() => window.tanido);
+  await manual(page);
+  const again = await hands(page, usePad);
+  await advance(page, 20);
+  assert.match(await line(), /Continuar/);
+  await again('ok');
+  await advance(page, 5);
+  assert.deepEqual(await st(page, '[g.menu.open, g.who.def.id, g.sim.player.weapon]'), [false, id, second], 'continúa donde estaba');
+  assert.deepEqual(errors, []);
+};
+
 const cases = {
+  partidaTanedora: fullGame('tanedora', false),
+  partidaTanedoraMando: fullGame('tanedora', true),
+  partidaYugen: fullGame('yugen', false),
+  partidaYugenMando: fullGame('yugen', true),
+
   async tiempoReal({ page, shot }) {
     // Sin modo manual: el bucle de verdad, con teclas sostenidas.
     await page.keyboard.press('Enter');
@@ -558,6 +686,94 @@ const cases = {
     assert.ok(await st(page, 'g.foyer !== null && g.menu.home === "inicio"'));
     assert.deepEqual(errors, []);
   },
+  async equipoYugen({ page, shot }) {
+    await asYugen(page, 'meridiana');
+    await manual(page);
+    await page.getByText('Equipo', { exact: true }).click();
+    await room(page);
+    await advance(page, 60);
+    for (const [down, id, list] of [[false, 'meridiana', MERIDIANA], [true, 'vigilia', VIGILIA]]) {
+      if (down) await page.keyboard.press('ArrowDown');
+      await advance(page, 90);
+      assert.equal(await st(page, 'g.showroom.performer.rig.weapon'), id);
+      await shot(`32-equipo-${id}`);
+      await page.keyboard.press('KeyE');
+      assert.deepEqual(await playAll(page), list);
+      await page.keyboard.press('KeyQ');
+    }
+  },
+
+  async saxo({ page }) {
+    // En tiempo real y sin dibujar, para que el ritmo no dependa de la gráfica.
+    await asYugen(page, 'vigilia');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.tanido.audio.horn?.takes?.length === 8, null, { timeout: 15000 });
+    const r = await page.evaluate(async (A) => {
+      const g = window.tanido;
+      const { audio: a, sim: s } = g;
+      const p = s.player;
+      const c = a.ctx;
+      const wait = (ms) => new Promise((k) => setTimeout(k, ms));
+      g.view.render = () => {};
+      s.clearHostiles();
+      s.debug.invincible = s.debug.freezeAi = true;
+      for (let i = 0; i < 8; i++) s.spawn('pabilo', { x: Math.cos(i) * 4, y: 0.05, z: 6 + Math.sin(i) * 4 }, 0).hp = 1e6;
+      const [mix, solo] = [c.createAnalyser(), c.createAnalyser()];
+      a.master.connect(mix);
+      a.horn.parts.solo.bus.connect(solo);
+      const buf = new Float32Array(2048);
+      const top = (n) => (n.getFloatTimeDomainData(buf), buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0));
+      let press = () => 0;
+      let held = 0;
+      const own = g.input.frame.bind(g.input);
+      g.input.frame = (y) => {
+        const f = own(y);
+        f.pressed |= press();
+        f.held |= held;
+        return f;
+      };
+      const once = (b) => {
+        const n = s.tick;
+        press = () => (s.tick < n + 3 ? b : 0);
+      };
+      const out = { peak: 0, solo: 0, voices: 0, cuts: {} };
+      s.repique.charge = 1;
+      once(A.burst);
+      await wait(120);
+      let k = 0;
+      press = () => (++k % 53 === 0 ? A.heavy : k % 97 === 0 ? A.dodge : k % 2 ? A.light : 0);
+      for (const t = performance.now(); performance.now() - t < 5000; await wait(12)) {
+        out.voices = Math.max(out.voices, a.saxVoices);
+        out.peak = Math.max(out.peak, top(mix));
+        out.solo = Math.max(out.solo, top(solo));
+      }
+      for (const how of ['dodge', 'parry', 'swap', 'suelta']) {
+        held = 0;
+        press = () => 0;
+        await wait(1000);
+        if (p.weapon !== 'vigilia') {
+          once(A.swap);
+          await wait(300);
+        }
+        p.sustained = 0;
+        held = A.heavy;
+        once(A.heavy);
+        for (let i = 0; p.sustained < 25 && i < 200; i++) await wait(10);
+        const loud = top(solo);
+        if (how === 'suelta') held = 0;
+        else once(A[how]);
+        await wait(320);
+        out.cuts[how] = [loud, top(solo)];
+      }
+      return out;
+    }, ACT);
+    console.log(`    saxofón: ${r.voices} voces, pico ${r.solo.toFixed(2)} solo y ${r.peak.toFixed(2)} en la mezcla`);
+    assert.ok(r.solo > 0.2, 'suena');
+    assert.ok(r.voices <= 40, `voces contadas: ${r.voices}`);
+    assert.ok(r.peak < 1, 'no satura');
+    for (const [how, [loud, after]] of Object.entries(r.cuts)) assert.ok(loud > 0.08 && after < 0.02, `${how} corta la nota: ${loud.toFixed(3)} → ${after.toFixed(3)}`);
+  },
+
   async equipoMando({ page, shot }) {
     // Lo mismo, sin tocar teclado ni ratón.
     const tap = await fakePad(page);

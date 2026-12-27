@@ -4,6 +4,7 @@ import type { Enemy } from '../src/sim/enemies/enemy';
 import type { EnemyId } from '../src/sim/enemies/defs';
 import type { SimEvent } from '../src/sim/events';
 import type { LevelDef } from '../src/sim/level/types';
+import { MAIN, type CharacterId } from '../src/sim/characters';
 import { Simulation } from '../src/sim/sim';
 
 /** Suelo plano infinito a efectos prácticos y una pared corrible. */
@@ -27,8 +28,8 @@ export class Driver {
   camYaw = 0;
   constructor(readonly sim: Simulation) {}
 
-  static async create(level = FLAT, seed = 7): Promise<Driver> {
-    const d = new Driver(await Simulation.create(level, seed));
+  static async create(level = FLAT, seed = 7, who: CharacterId = MAIN): Promise<Driver> {
+    const d = new Driver(await Simulation.create(level, seed, who));
     d.run(5);
     return d;
   }

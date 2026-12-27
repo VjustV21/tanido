@@ -70,10 +70,12 @@ export function mix(rank: number, fighting: boolean, repique: boolean): number[]
   return Array.from({ length: LAYERS }, (_, l) => (on(l) ? 1 : 0));
 }
 
+/** Acorde que suena en un paso, en semitonos sobre La. */
+export const chordAt = (step: number): readonly number[] => CHORDS[Math.floor((((step % STEPS) + STEPS) % STEPS) / STEPS_PER_BAR)]!;
+
 /** Nota de la escala para el golpe número `n` de una racha: sube por el acorde que esté sonando. */
 export function hitNote(step: number, n: number): number {
-  const s = ((step % STEPS) + STEPS) % STEPS;
-  const chord = CHORDS[Math.floor(s / STEPS_PER_BAR)]!;
+  const chord = chordAt(step);
   const k = n % 6;
   return chord[k % 3]! + 12 * Math.floor(k / 3);
 }

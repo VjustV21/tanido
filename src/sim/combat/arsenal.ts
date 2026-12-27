@@ -1,6 +1,8 @@
 import { BADAJO, ROOTS } from './badajo';
 import { CUERDAS } from './cuerdas';
+import { MERIDIANA } from './meridiana';
 import type { AttackDef, WeaponId } from './types';
+import { VIGILIA } from './vigilia';
 
 type Roots = Record<keyof typeof ROOTS, string>;
 export interface WeaponDef {
@@ -15,6 +17,12 @@ export interface WeaponDef {
   ground: readonly string[];
   air: readonly string[];
   finish: readonly string[];
+  /** Ligero cuando ya tienes a alguien encima, a menos de `range` metros. */
+  close?: { id: string; range: number };
+  /** Ligero que enlaza al llegar desde la otra arma en mitad de un combo. Sin él, sigue la cadena. */
+  relay?: { ground: string; air: string };
+  /** Sellos: esta arma los deja al acertar o los detona. */
+  seals?: 'deja' | 'detona';
 }
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
@@ -33,6 +41,28 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       dodgeLight: 'cestela', counter: 'ccontra',
     },
     ground: ['c1', 'c2', 'c3', 'c4'], air: ['ca1', 'ca2', 'ca3', 'ca4'], finish: ['ch1', 'clh', 'cllh', 'ch3'],
+  },
+  meridiana: {
+    id: 'meridiana', name: 'Meridiana', style: 'aplasta y detona',
+    about: 'Espadón forjado con la aguja de un reloj monumental. Un péndulo de jade oscila dentro de la hoja.',
+    attacks: MERIDIANA,
+    roots: {
+      light: 'm1', heavy: 'mh1', launcher: 'mlaunch', airLight: 'ma1', airHeavy: 'mplunge', airLauncher: 'mrelift',
+      dodgeLight: 'mdodge', counter: 'mcontra',
+    },
+    ground: ['m1', 'm2', 'm3', 'm4'], air: ['ma1', 'ma2', 'ma3', 'ma3'], finish: ['mh1', 'mlh', 'mllh', 'mh3'],
+    relay: { ground: 'mrel', air: 'marel' }, seals: 'detona',
+  },
+  vigilia: {
+    id: 'vigilia', name: 'Vigilia', style: 'sella y contiene',
+    about: 'Saxofón de bronce viejo y llaves de porcelana. Cada nota que acierta deja un sello, hasta tres.',
+    attacks: VIGILIA,
+    roots: {
+      light: 'v1', heavy: 'vh1', launcher: 'vlaunch', airLight: 'va1', airHeavy: 'vpica', airLauncher: 'vrelift',
+      dodgeLight: 'vdodge', counter: 'vcontra',
+    },
+    ground: ['v1', 'v2', 'v3', 'v4'], air: ['va1', 'va2', 'va3', 'va3'], finish: ['vh1', 'vlh', 'vllh', 'vh2'],
+    close: { id: 'vsoplo', range: 1.9 }, relay: { ground: 'vrel', air: 'varel' }, seals: 'deja',
   },
 };
 

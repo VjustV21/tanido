@@ -53,7 +53,9 @@ export interface HitModifiers {
   /** Resonancia, Repique y demás multiplicadores de daño. */
   mul?: number;
   /** Qué lo ha causado, para el estilo: ataque del jugador, eco, proyectil devuelto... */
-  source?: 'ataque' | 'eco' | 'devuelto' | 'gancho' | 'repique';
+  source?: 'ataque' | 'eco' | 'devuelto' | 'gancho' | 'repique' | 'sello';
+  /** Ataque del que viene, si ya no es el que está en curso: una onda llega más tarde. */
+  by?: { id: string; serial: number };
   /** Punto al que arrastra un golpe con `pull`. */
   pullTo?: Vec3;
 }

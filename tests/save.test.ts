@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadSave, writeSave } from '../src/core/save';
+import { CHARACTERS, MAIN, type CharacterId } from '../src/sim/characters';
+
+const ALL = Object.keys(CHARACTERS) as CharacterId[];
+let store: Record<string, string> = {};
+const file = (): { chosen: string; games: Record<string, Record<string, unknown>> } => JSON.parse(store['tanido.partidas.v2']!);
+
+describe('guardado por personaje', () => {
+  beforeEach(() => {
+    store = {};
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = v) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('sin nada guardado, la Tañedora y ninguna partida', () => {
+    expect(loadSave()).toEqual({ chosen: MAIN, games: {} });
+    expect(MAIN).toBe('tanedora');
+  });
+
+  it('cada personaje tiene su partida y tocar una no cambia las demás', () => {
+    for (const id of ALL) {
+      const s = loadSave();
+      s.chosen = id;
+      s.games[id] = { weapon: CHARACTERS[id].weapons[1] };
+      writeSave(s);
+    }
+    expect(loadSave().games).toEqual({ tanedora: { weapon: 'cuerdas' }, yugen: { weapon: 'vigilia' } });
+    const s = loadSave();
+    s.games.yugen = { weapon: 'meridiana' };
+    writeSave(s);
+    expect(loadSave()).toEqual({ chosen: 'yugen', games: { tanedora: { weapon: 'cuerdas' }, yugen: { weapon: 'meridiana' } } });
+  });
+
+  it('elegir a Yugen sin partida no le presta la de la Tañedora', () => {
+    writeSave({ chosen: 'yugen', games: { tanedora: { weapon: 'cuerdas' } } });
+    expect(loadSave().games.yugen).toBeUndefined();
+  });
+
+  it('una partida de antes pasa a la Tañedora con todo lo que llevaba', () => {
+    store['tanido.partida.v1'] = JSON.stringify({ weapon: 'cuerdas', monedas: 12, nivel: { sala: 3 } });
+    const s = loadSave();
+    expect(s.chosen).toBe('tanedora');
+    expect(s.games).toEqual({ tanedora: { weapon: 'cuerdas', monedas: 12, nivel: { sala: 3 } } });
+    // Queda escrita en el formato nuevo y la antigua sigue donde estaba.
+    expect(file().games['tanedora']).toEqual({ weapon: 'cuerdas', monedas: 12, nivel: { sala: 3 } });
+    expect(store['tanido.partida.v1']).toBeDefined();
+  });
+
+  it('la migración ocurre una vez: lo antiguo no pisa lo nuevo', () => {
+    store['tanido.partida.v1'] = '{"weapon":"badajo"}';
+    const s = loadSave();
+    s.games.tanedora = { weapon: 'cuerdas' };
+    s.games.yugen = { weapon: 'vigilia' };
+    writeSave(s);
+    expect(loadSave().games).toEqual({ tanedora: { weapon: 'cuerdas' }, yugen: { weapon: 'vigilia' } });
+  });
+
+  it('un arma ajena o un personaje desconocido se corrigen sin perder el resto', () => {
+    store['tanido.partidas.v2'] = JSON.stringify({ chosen: 'nadie', games: { tanedora: { weapon: 'vigilia', nota: 1 }, yugen: { weapon: 'badajo' }, futura: { weapon: 'x' } } });
+    const s = loadSave();
+    expect(s.chosen).toBe('tanedora');
+    expect(s.games).toMatchObject({ tanedora: { weapon: 'badajo', nota: 1 }, yugen: { weapon: 'meridiana' }, futura: { weapon: 'x' } });
+  });
+
+  it.each(['', '{', 'null', '3', '"x"', '{"games":null}', '{"games":{"yugen":7}}'])('un guardado estropeado (%s) no impide jugar', (raw) => {
+    store['tanido.partidas.v2'] = raw;
+    expect(loadSave()).toEqual({ chosen: 'tanedora', games: {} });
+  });
+});

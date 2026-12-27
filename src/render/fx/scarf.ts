@@ -35,7 +35,7 @@ export class Scarf {
   }
 
   update(anchor: Vector3, yaw: number, ground: number, dt: number, now: number): void {
-    const { length: SEG, phase, width, flare } = this.cloth;
+    const { length: SEG, phase, width, flare, drag = 0.965 } = this.cloth;
     if (!this.ready || this.p[0]!.distanceTo(anchor) > 4) {
       this.ready = true;
       for (let i = 0; i < N; i++) {
@@ -52,7 +52,7 @@ export class Scarf {
       for (let i = 1; i < N; i++) {
         const p = this.p[i]!;
         const q = this.q[i]!;
-        this.tmp.subVectors(p, q).multiplyScalar(0.965);
+        this.tmp.subVectors(p, q).multiplyScalar(drag);
         q.copy(p);
         const gust = Math.sin(now * 3.1 + i * 0.7 + phase) * 1.6;
         p.add(this.tmp);

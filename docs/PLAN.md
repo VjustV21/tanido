@@ -27,11 +27,20 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
 - En la pausa siempre, y en el menú principal si hay partida guardada. Las dos armas, su ficha y los 22 movimientos en vivo.
 - Queda para la fase 4: movimientos por desbloquear (el soporte está hecho) y reliquias (no se muestran).
 
+## Añadido tras la fase 2: personajes y Yugen
+
+- **Personajes** en el menú de inicio: quién juega, con partida propia cada cual. Las partidas de antes pasan a la Tañedora.
+- **Yugen**, con Meridiana (espadón, 20 ataques) y Vigilia (saxofón, 20). Sellos: las notas los dejan y Meridiana los detona.
+- Pendiente porque su sistema no existe todavía, y no se simula:
+  - **Fase 3 y 4, jefes**: cuando exista El Último Eco debe imitar también las armas de Yugen (sus ataques ya son datos).
+  - **Fase 4, habilidades**: un árbol por personaje. `Move.locked` está listo; ningún movimiento lo usa.
+  - **Fase 4, reliquias**: las generales sirven a todos; la que dependa de un arma lo dirá. `ownerOf(arma)` da su dueño.
+
 ## Reparto de lo que el encargo no asigna a una fase
 
 - **Fase 1**: doble salto, carrera por paredes, reaparición, reasignación de controles, opciones de
   sacudida y destellos, dificultad y límite de atacantes simultáneos. Son la base sobre la que se
   juzga el combate y salen más caros si se añaden después.
 - **Fase 2**: el gancho, porque comparte lógica con las Cuerdas (atraer / ir hacia el enemigo).
-- **Fase 3**: guardado de partida. Por ahora solo se guardan opciones, controles y el arma elegida.
+- **Fase 3**: guardado de partida. Por ahora se guardan opciones, controles, quién juega y el arma elegida de cada personaje.
 - **Fase 4**: árbol de habilidades, reliquias, atajos y secretos.

@@ -6,15 +6,17 @@ import { CHARACTERS, MAIN, type CharacterDef, type CharacterId } from './charact
 import { DIFFICULTY, type Difficulty, type DifficultyDef, type HitModifiers } from './combat/damage';
 import { Repique, Resonance } from './combat/resonance';
 import { SLOW_SCALE } from './combat/defense';
+import { WEAPONS, attackById } from './combat/arsenal';
 import type { HitWindow } from './combat/types';
 import { DebrisField } from './debris';
 import { ENEMIES, type EnemyId, type HostileId, type Squad } from './enemies/defs';
 import { AttackDirector } from './enemies/director';
-import { Enemy } from './enemies/enemy';
+import { Enemy, MAX_SEALS } from './enemies/enemy';
 import type { SimEvent } from './events';
 import type { LevelDef } from './level/types';
 import { Physics } from './physics';
 import { Player } from './player/player';
+import { NoteField } from './notes';
 import { ProjectileField } from './projectiles';
 import { WaveRunner } from './waves';
 
@@ -30,6 +32,17 @@ const OPENING: HitWindow = {
 };
 const OPENING_RADIUS = 6.5;
 
+/** Acorde final según los sellos que hubiera: más daño, más radio y, con tres, todo por los aires. */
+export const DETONATION: readonly { radius: number; hit: HitWindow }[] = (
+  [
+    [0, 14, 18, 40, 4, 0, 'ligero'],
+    [2.6, 31, 40, 70, 7, 5.5, 'pesado'],
+    [4, 54, 75, 110, 9, 10, 'pesado'],
+  ] as const
+).map(([radius, damage, guardDamage, hitstop, push, lift, power]) => ({
+  radius, hit: { shape: { kind: 'sphere', radius: 0, offset: [0, 0, 0] }, damage, guardDamage, hitstop, push, lift, power },
+}));
+
 /** Estado completo del juego. Determinista: misma semilla y mismas entradas, mismo resultado. */
 export class Simulation {
   tick = 0;
@@ -42,6 +55,7 @@ export class Simulation {
   readonly style = new Resonance();
   readonly repique = new Repique();
   readonly projectiles: ProjectileField;
+  readonly notes: NoteField;
   readonly waves: WaveRunner;
   private lastRank = 0;
   private readonly echoes: { at: number; target: Enemy; damage: number; yaw: number }[] = [];
@@ -69,6 +83,7 @@ export class Simulation {
     this.director = new AttackDirector(this.difficulty);
     this.debris = new DebrisField(physics, this.rng);
     this.projectiles = new ProjectileField(this);
+    this.notes = new NoteField(this);
     this.waves = new WaveRunner(this);
     this.player = new Player(this, physics.addCharacter(0.4, 1.75));
     for (const r of level.residents) this.spawn(r.id, v3(r.x, r.y, r.z), r.yaw, r.calls, r.waves);
@@ -94,6 +109,7 @@ export class Simulation {
     // Copia: un golpe puede añadir enemigos (campana) mientras se recorre la lista.
     for (const e of [...this.enemies]) e.step(scale);
     this.projectiles.step(scale);
+    this.notes.step();
     this.ringEchoes();
     this.separate();
     this.waves.tick();
@@ -160,9 +176,11 @@ export class Simulation {
     const bell = e.def.brain === 'campana';
     const boost = this.style.damage * (this.repique.active ? 1.2 : 1);
     const res = e.takeHit(hit, yaw, mod.source === 'eco' ? mod : { ...mod, mul: (mod.mul ?? 1) * boost });
-    if (mine && !bell) {
-      const p = this.player;
-      this.style.hit(p.attack!.id, p.attackSerial, hit.power);
+    const p = this.player;
+    const by = mine ? (mod.by ?? { id: p.attack!.id, serial: p.attackSerial }) : null;
+    const weapon = by ? WEAPONS[attackById(by.id).weapon] : null;
+    if (by && !bell) {
+      this.style.hit(by.id, by.serial, hit.power);
       this.repique.gain((hit.power === 'ligero' ? 0.005 : hit.power === 'pesado' ? 0.01 : 0.04) * (1 + this.style.rank * 0.12));
       const { echo } = this.character;
       if (this.repique.active) this.echoes.push({ at: this.tick + echo.delay + Math.ceil((hit.hitstop * 60) / 1000), target: e, damage: res.damage * echo.share, yaw });
@@ -181,6 +199,7 @@ export class Simulation {
       hitstop: hit.hitstop,
       lethal,
       bell: e.def.brain === 'campana',
+      ...(by && { attack: by.id }),
     });
     if (e.def.brain === 'campana') e.toll();
     if (hit.power === 'devastador') this.slow(0.3, 9);
@@ -189,6 +208,26 @@ export class Simulation {
       this.repique.gain(0.012);
       e.die(yaw);
     }
+    if (!weapon || bell) return;
+    if (weapon.seals === 'detona' && e.seals > 0) this.detonate(e, yaw);
+    else if (weapon.seals === 'deja' && !lethal && e.addSeal(by!.serial)) {
+      this.emit({ type: 'seal', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z), count: e.seals });
+    }
+  }
+
+  /** Meridiana hace sonar los sellos de `e`: le duele a quien los lleva y, si son varios, a quien esté cerca. */
+  private detonate(e: Enemy, yaw: number): void {
+    const n = e.seals;
+    e.seals = 0;
+    const { radius, hit } = DETONATION[n - 1]!;
+    const at = v3(e.pos.x, e.pos.y + e.height * 0.55, e.pos.z);
+    this.emit({ type: 'detonate', pos: at, count: n, radius, yaw });
+    this.style.feat(`sellos${n}`, 8 * n);
+    this.repique.gain(0.008 * n);
+    if (n === MAX_SEALS) this.slow(0.4, 5);
+    const near = [...this.enemies].filter((o) => o !== e && o.alive && o.def.brain !== 'campana' && distXZ(o.pos, e.pos) < radius + o.radius && Math.abs(o.pos.y - e.pos.y) < 3);
+    if (e.alive) this.hitEnemy(e, hit, yaw, { source: 'sello' });
+    for (const o of near) this.hitEnemy(o, hit, yawTo(e.pos, o.pos), { source: 'sello', mul: 0.5 });
   }
 
   onEnemyDeath(e: Enemy, yaw: number): void {
@@ -212,6 +251,7 @@ export class Simulation {
     this.player.invuln = ticks(1200);
     if (died) this.player.hp = this.player.maxHp;
     this.projectiles.items.length = 0;
+    this.notes.items.length = 0;
     this.emit({ type: 'respawn', pos: v3(s.x, s.y, s.z) });
   }
 

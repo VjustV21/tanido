@@ -1,8 +1,11 @@
+import { attackById } from '../sim/combat/arsenal';
 import type { WeaponId } from '../sim/combat/types';
 import type { SimEvent } from '../sim/events';
 import { Music } from './music';
+import { CHORD_OF_SEALS, GREETING_LINE, GREETING_SECONDS, degree, longNote, phraseOf, ringingPhrase } from './phrases';
+import { Sax } from './sax';
 import { SOUNDS, render, type SoundName } from './synth';
-import { VOICES, type PlayOptions } from './voices';
+import { VOICES, contactOf, type PlayOptions } from './voices';
 
 /** Motor de sonido: capas pregeneradas, reverberación de nave de piedra y compresor final. */
 export class AudioEngine {
@@ -18,6 +21,8 @@ export class AudioEngine {
   private slow = false;
   private filter!: BiquadFilterNode;
   private music: Music | null = null;
+  /** Solo lo tiene quien lo toca: las muestras se preparan la primera vez que hacen falta. */
+  private horn: Sax | null = null;
   private state = { rank: 0, fighting: false, repique: false };
 
   /** Debe llamarse desde un gesto del usuario. Repetir la llamada reanuda. */
@@ -186,6 +191,48 @@ export class AudioEngine {
     this.playRaw(name, d.gain * (opts.gain ?? 1) * near, rate, pan, this.fxBus, opts.delay);
   }
 
+  /** Saxofón listo para tocar, o `null` si aún no hay sonido. */
+  private get sax(): Sax | null {
+    if (!this.horn && this.ctx) this.horn = new Sax(this.ctx, this.fxBus, this.wet);
+    return this.horn;
+  }
+  /** Lo prepara con tiempo: la primera nota no puede llegar tarde. */
+  tuneSax(): void {
+    void this.sax;
+  }
+  get saxVoices(): number {
+    return this.horn?.voices ?? 0;
+  }
+  /** Frase de presentación. Devuelve los segundos que dura, suene o no. */
+  greetSax(): number {
+    const { sax, ctx } = this;
+    if (!sax || !ctx) return GREETING_SECONDS;
+    const from = ctx.currentTime;
+    void sax.ready.then(() => {
+      const late = ctx.currentTime - from;
+      sax.play(GREETING_LINE.filter((n) => n.at > late), -late);
+    });
+    return GREETING_SECONDS;
+  }
+  hushSax(): void {
+    this.horn?.cut('solo', 0.18);
+    this.horn?.cut('melodía', 0.18);
+  }
+
+  /** Un ataque de instrumento: la frase cae en el acorde de la música y en el instante del contacto. */
+  private perform(id: string): void {
+    const { sax } = this;
+    if (!sax) return;
+    const at = contactOf(id) - 0.022;
+    const chord = this.chordIn(at);
+    if (attackById(id).sustain) {
+      sax.play([{ at: 0, midi: longNote(chord, this.chordIn(at + 2.4)), len: 3, gain: 1.05, from: -2 }], at);
+      return;
+    }
+    sax.play(phraseOf(id, chord, this.state.rank, Math.random), at);
+  }
+  private readonly chordIn = (seconds: number): readonly number[] => this.music?.chord(seconds) ?? [0, 3, 7];
+
   private readonly say = (name: SoundName, o?: PlayOptions): void => this.play(name, o);
   private weapon: WeaponId = 'badajo';
   /** Arma cuyo timbre llevan los próximos impactos. */
@@ -201,11 +248,16 @@ export class AudioEngine {
   onEvent(e: SimEvent): void {
     switch (e.type) {
       case 'swap':
+        this.weapon = e.weapon;
+        if (!VOICES[e.weapon].plays) this.horn?.cut('solo', 0.07);
         this.play(VOICES[e.weapon].draw, { gain: e.combo ? 1.3 : 1 });
         break;
-      case 'hookCast':
-        this.play('whip', { rate: 1.3 });
+      case 'hookCast': {
+        const { cast } = VOICES[this.weapon];
+        if (cast) this.play(cast.name, cast);
+        else this.play('whip', { rate: 1.3 });
         break;
+      }
       case 'hookGrab':
         this.play('hookBite', { at: e.pos });
         if (e.mode === 'ir') this.play('dodge', { gain: 1.4, rate: 0.7, delay: 0.03 });
@@ -217,6 +269,10 @@ export class AudioEngine {
       case 'repique':
         if (e.on) this.play('burst');
         else this.play('toll', { rate: 0.8, gain: 0.7 });
+        if (this.horn) {
+          if (e.on) this.horn.play(ringingPhrase(this.chordIn, this.music?.beat ?? 0), 0, 'melodía');
+          else this.horn.cut('melodía', 0.3);
+        }
         break;
       case 'echo':
         this.play('echo', { at: e.pos });
@@ -244,7 +300,27 @@ export class AudioEngine {
       case 'swing':
         this.weapon = e.weapon;
         VOICES[e.weapon].swing(this.say, e);
+        if (VOICES[e.weapon].plays) this.perform(e.attack);
         break;
+      case 'attackEnd':
+        // Lo que corta el ataque corta la nota; si ha acabado solo o sigue la frase, se queda sonando.
+        if (e.to !== 'suelo' && e.to !== 'aire' && e.to !== 'ataque') this.horn?.cut('solo', 0.07);
+        break;
+      case 'release':
+        this.horn?.cut('solo', 0.12);
+        break;
+      case 'seal':
+        this.play('glass', { at: e.pos, gain: 0.55, rate: 2 ** ([0, 4, 7][e.count - 1]! / 12) });
+        break;
+      case 'detonate': {
+        const notes = CHORD_OF_SEALS[e.count - 1]!;
+        const chord = this.chordIn(0);
+        this.play('shards', { at: e.pos, gain: 0.8 + e.count * 0.15 });
+        this.play('toll', { at: e.pos, gain: 0.4 + e.count * 0.2, rate: 1.7 - e.count * 0.2 });
+        if (e.count >= 3) this.play('bigToll', { at: e.pos, gain: 0.7, rate: 1.4 });
+        this.horn?.play(notes.map((d) => ({ at: 0, midi: degree(chord, d), len: 0.3 + e.count * 0.16, gain: 0.9, from: -1 })), 0, 'coro');
+        break;
+      }
       case 'hit': {
         const at = e.pos;
         if (e.bell) this.play('toll', { at });
@@ -256,15 +332,22 @@ export class AudioEngine {
         // Con Resonancia, los golpes entran en la armonía: la racha toca.
         const semi = this.state.rank > 0 ? (this.music?.tune() ?? null) : null;
         if (semi !== null) this.play('tone', { at, gain: 0.5 + this.state.rank * 0.12, rate: 2 ** (semi / 12) });
-        VOICES[this.weapon].hit(this.say, e);
+        VOICES[e.attack ? attackById(e.attack).weapon : this.weapon].hit(this.say, e);
         break;
       }
-      case 'shock':
+      case 'shock': {
+        const { shock } = VOICES[this.weapon];
+        if (shock) {
+          shock(this.say, e.pos, e.radius);
+          break;
+        }
         this.play('boom', { at: e.pos, gain: 0.9, rate: 1.25 - e.radius * 0.07 });
         this.play('clang', { at: e.pos, gain: 0.7, rate: 0.55 });
         break;
+      }
       case 'charge':
-        this.play(e.full ? 'charged' : 'charge');
+        if (e.level) this.play('tick', { rate: 2 ** ([0, 4, 7][e.level - 1]! / 12), gain: 0.8 + e.level * 0.2 });
+        if (!e.level || e.full) this.play(e.full ? 'charged' : 'charge');
         break;
       case 'dodge':
         this.play('dodge');
@@ -283,6 +366,7 @@ export class AudioEngine {
         break;
       case 'playerDeath':
         this.play('death');
+        this.hushSax();
         break;
       case 'respawn':
         this.play('toll', { gain: 0.5, rate: 1.3 });

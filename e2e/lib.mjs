@@ -18,7 +18,7 @@ export const OUT = new URL('./out/', import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 /** `TANIDO_DIST` permite comparar con otra versión ya compilada. */
 const DIST = process.env.TANIDO_DIST ?? new URL('../dist', import.meta.url).pathname;
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 
 /** Sirve dist/ y abre el juego. `query` por defecto expone window.tanido. */
 export async function launch({ width = 1280, height = 720, query = '?prueba' } = {}) {

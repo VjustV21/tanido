@@ -16,6 +16,8 @@ export interface Move {
   input: (n: (c: Control) => string) => string;
   note: string;
   combo?: Combo;
+  /** Arma con la que empieza, si no es la suya: los relevos llegan de la otra. */
+  from?: WeaponId;
   /** Presente solo si aún no se tiene: dice cómo conseguirlo. */
   locked?: string;
 }
@@ -28,11 +30,11 @@ type N = (c: Control) => string;
 const seq = (...c: Control[]) => (n: N): string => c.map(n).join('  ›  ');
 const keys = (seq: Control[], o: Omit<Combo, 'seq'> = {}): Pick<Move, 'input' | 'combo'> => ({
   combo: { seq, ...o },
-  input: (n) => (o.air ? `en el aire: ${n(seq[0]!)}${seq.length > 1 ? ` ×${seq.length}` : ''}` : o.hold ? `mantén ${n(seq[0]!)}` : seq.map(n).join('  ›  ')),
+  input: (n) => (o.air ? `en el aire: ${seq.length > 1 && seq.every((c) => c === seq[0]) ? `${n(seq[0]!)} ×${seq.length}` : seq.map(n).join('  ›  ')}` : o.hold ? `mantén ${n(seq[0]!)}` : seq.map(n).join('  ›  ')),
 });
 /** Lo que hace cualquiera, lleve el arma que lleve. */
 const SHARED = ({ text }: Character): readonly Move[] => [
-  { name: 'Relevo', input: seq('light', 'swap', 'light'), note: 'Cambia en mitad del combo: la otra arma sigue desde el mismo paso, y el relevo corta la recuperación.' },
+  { name: 'Relevo', input: seq('light', 'swap', 'light'), note: text.relay },
   { name: 'Gancho', input: (n) => n('hook'), note: 'Trae a un enemigo ligero. A los pesados, a los que tienen guardia y a las argollas vas tú.' },
   { name: 'Gancho hacia él', input: (n) => `mantén ${n('hook')}`, note: 'Vuela hasta cualquier enemigo. Se puede atacar, saltar o esquivar en pleno vuelo.' },
   { name: 'Esquiva perfecta', input: (n) => `${n('dodge')} al ver el destello`, note: 'Ralentiza a los enemigos un segundo. Cancela cualquier ataque.' },
@@ -68,6 +70,40 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('crelift'), ...keys(['launcher'], { air: true }), note: 'Eleva a todo el corro. Una vez por vuelo.' },
     { name: nm('cestela'), ...keys(['dodge', 'light']), note: 'Trae a un enemigo al salir de la esquiva.' },
     { name: nm('ccontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Menos daño que el Badajo, a todo el corro.' },
+  ],
+  meridiana: [
+    { name: 'Cadena de cuatro', ...keys(['light', 'light', 'light', 'light']), note: `${nm('m1')}, ${nm('m2')}, ${nm('m3')} y ${nm('m4')}. El último agrieta el suelo.` },
+    { name: 'Detonar sellos', input: () => 'golpea a quien los lleve', note: 'Cualquier golpe suyo los hace sonar: con uno, más daño; con dos, alcanza a los de al lado; con tres, a todo el corro.' },
+    { name: `${nm('mh1')} cargada`, ...keys(['heavy'], { hold: true }), note: 'Tres niveles, uno por campanada, hasta el triple de daño. Mientras carga, los golpes ligeros no interrumpen.' },
+    { name: 'Cadena pesada', ...keys(['heavy', 'heavy', 'heavy']), note: `${nm('mh1')}, ${nm('mh2')} y ${nm('mh3')}. Rompe guardias.` },
+    { name: nm('mlh'), ...keys(['light', 'heavy']), note: 'Estocada larga que atraviesa la fila.' },
+    { name: nm('mllh'), ...keys(['light', 'light', 'heavy']), note: 'Tres vueltas que atraen y dispersan.' },
+    { name: nm('mlaunch'), ...keys(['launcher']), note: 'Lanza al aire. Mantén el botón para subir, o salta al conectar.' },
+    { name: 'Cadena aérea', ...keys(['light', 'light', 'light'], { air: true }), note: `${nm('ma1')}, ${nm('ma2')} y ${nm('ma3')}. Breve: el tercero estrella contra el suelo.` },
+    { name: nm('mrelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
+    { name: nm('mplunge'), ...keys(['heavy'], { air: true }), note: 'Picado de punta, con onda de choque.' },
+    { name: nm('mdodge'), ...keys(['dodge', 'light']), note: 'Barrido largo al salir de la esquiva.' },
+    { name: nm('mcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
+    { name: nm('mrel'), ...keys(['light', 'light', 'swap', 'light']), from: 'vigilia', note: 'Relevo desde Vigilia: entra de un salto con la hoja por delante y detona lo que hayas sellado.' },
+    { name: nm('marel'), ...keys(['light', 'swap', 'light'], { air: true }), from: 'vigilia', note: 'El mismo relevo en pleno vuelo.' },
+  ],
+  vigilia: [
+    { name: 'Cadena de cuatro', ...keys(['light', 'light', 'light', 'light']), note: `${nm('v1')}, ${nm('v2')}, ${nm('v3')} y ${nm('v4')}. Ondas que buscan al rival; la última golpea en abanico.` },
+    { name: 'Dejar sellos', input: () => 'acierta con una nota', note: 'Cada nota deja uno, hasta tres por enemigo. Duran ocho segundos. Meridiana los detona.' },
+    { name: nm('vh1'), ...keys(['heavy']), note: 'Nota grave que aparta a todo el corro.' },
+    { name: nm('vlarga'), ...keys(['heavy'], { hold: true }), note: 'Rayo de sonido. Puedes andar despacio y barrer con él mientras aguantes el botón.' },
+    { name: nm('vsoplo'), input: (n) => `${n('light')} pegado al rival`, note: 'Empuja y aturde. Sale solo cuando tienes a alguien encima.' },
+    { name: nm('vlh'), ...keys(['light', 'heavy']), note: 'Una onda que atraviesa a toda la fila.' },
+    { name: nm('vllh'), ...keys(['light', 'light', 'heavy']), note: 'Nueve ondas en tres golpes de aire.' },
+    { name: nm('vh2'), ...keys(['heavy', 'heavy']), note: 'La onda más ancha. Levanta del suelo.' },
+    { name: nm('vlaunch'), ...keys(['launcher']), note: 'Escala que sube al enemigo en una espiral. Mantén el botón para subir con él.' },
+    { name: 'Cadena aérea', ...keys(['light', 'light', 'light'], { air: true }), note: `${nm('va1')}, ${nm('va2')} y ${nm('va3')}. Llueve cristal sobre lo que haya debajo.` },
+    { name: nm('vrelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
+    { name: nm('vpica'), ...keys(['heavy'], { air: true }), note: 'Nota grave que aplasta todo lo que haya bajo tus pies.' },
+    { name: nm('vdodge'), ...keys(['dodge', 'light']), note: 'Tres ondas al salir de la esquiva.' },
+    { name: nm('vcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia, en todo el corro.' },
+    { name: nm('vrel'), ...keys(['light', 'light', 'swap', 'light']), from: 'meridiana', note: 'Relevo desde Meridiana: cinco ondas que sellan a todo el grupo.' },
+    { name: nm('varel'), ...keys(['light', 'swap', 'light'], { air: true }), from: 'meridiana', note: 'El mismo relevo en pleno vuelo: sella a quien vuele contigo.' },
   ],
 };
 

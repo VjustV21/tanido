@@ -1,9 +1,11 @@
 import { StateMachine, type StateDef } from '../../core/fsm';
 import {
+  DEG,
   clamp,
   copy,
   dampAngle,
   distXZ,
+  lerp,
   lerpAngle,
   moveToward,
   v3,
@@ -15,7 +17,7 @@ import { DT, ticks } from '../../core/time';
 import { Act, NO_INPUT, type ActionName, type InputFrame } from '../../input/actions';
 import { InputBuffer } from '../../input/buffer';
 import { otherWeapon } from '../characters';
-import { attackById } from '../combat/arsenal';
+import { WEAPONS, attackById } from '../combat/arsenal';
 import { canCancel, nextAttackId, type AttackButton } from '../combat/cancel';
 import { healFor } from '../combat/damage';
 import {
@@ -115,6 +117,11 @@ export class Player implements Hurtbox {
   connected = false;
   charge = 0;
   private chargeT = 0;
+  /** Está frenando el ataque en la pose de carga en este tick. */
+  private charging = false;
+  /** Ticks que lleva sosteniendo el ataque, y largo del rayo hasta lo que lo tape. */
+  sustained = 0;
+  beam = 0;
   /** Objetivo del último ataque. La cámara lo encuadra en los combos aéreos. */
   target: Enemy | null = null;
   private readonly hitSets: Set<number>[] = [];
@@ -350,7 +357,19 @@ export class Player implements Hurtbox {
       counterReady: this.counter > 0,
       fromDodge: this.state === 'esquiva' || this.dodgeAge < ticks(130),
       airLauncherUsed: this.airLauncher,
+      ...(WEAPONS[this.weapon].close && { gap: this.nearest() }),
     });
+  }
+
+  /** Metros libres hasta el Mudo más próximo que no quede a la espalda. */
+  private nearest(): number {
+    const aim = this.stick > 0.25 ? Math.atan2(this.input.mx, this.input.mz) : this.yaw;
+    let best = Infinity;
+    for (const e of this.sim.enemies) {
+      if (!e.alive || e.def.brain === 'campana' || Math.abs(e.pos.y - this.pos.y) > 1.6) continue;
+      if (Math.abs(wrapAngle(yawTo(this.pos, e.pos) - aim)) < 1.5) best = Math.min(best, distXZ(this.pos, e.pos) - e.radius);
+    }
+    return best;
   }
 
   startAttack(id: string): void {
@@ -360,7 +379,8 @@ export class Player implements Hurtbox {
     this.memory = null;
     this.connected = false;
     this.swapped = false;
-    this.charge = this.chargeT = 0;
+    this.charge = this.chargeT = this.sustained = this.beam = 0;
+    this.charging = false;
     this.sprint = false;
     this.hitSets.length = 0;
     for (let i = 0; i < def.hits.length; i++) this.hitSets.push(new Set());
@@ -382,14 +402,16 @@ export class Player implements Hurtbox {
     const t0 = ticks(def.startup);
     this.updateCharge(def);
     const t = this.fsm.t;
+    if (def.hold && t === ticks(def.hold.at) && this.input.held & Act[this.attackButton]) return this.startAttack(def.hold.into);
 
     // Orientación: rápida durante el arranque, fija después.
-    if (t <= t0 + 1) {
+    if (t <= t0 + 1 && !this.sustained) {
       if (this.target?.alive) this.aimYaw = yawTo(this.pos, this.target.pos);
       else if (this.stick > 0.25) this.aimYaw = Math.atan2(this.input.mx, this.input.mz);
       this.yaw = wrapAngle(lerpAngle(this.yaw, this.aimYaw, 0.45));
     }
 
+    if (def.sustain && t > t0) this.sweep(def.sustain.turn);
     this.moveAttack(def, t, t0);
 
     if (t === t0 + 1) {
@@ -404,6 +426,7 @@ export class Player implements Hurtbox {
     this.checkHits(def, t);
     if (this.fsm.current !== 'ataque' || this.attack !== def) return;
 
+    if (def.sustain && this.sustain(def, def.sustain.max, t, t0)) return;
     if (def.plunge && this.grounded && t > t0) return this.startAttack(def.plunge.onLand);
     if (def.aerial && !def.plunge && this.grounded && t > 2) return this.endAttack();
 
@@ -418,19 +441,55 @@ export class Player implements Hurtbox {
     if (t >= ticks(attackLength(def))) this.endAttack();
   }
 
+  /** Al sostener, el rumbo gira despacio: hacia el objetivo fijado, el stick o el objetivo del ataque. */
+  private sweep(turn: number): void {
+    const to = this.lock ?? (this.stick > 0.25 ? null : this.target);
+    const want = to?.alive ? yawTo(this.pos, to.pos) : this.stick > 0.25 ? Math.atan2(this.input.mx, this.input.mz) : this.yaw;
+    const max = turn * DEG * DT;
+    this.yaw = this.aimYaw = wrapAngle(this.yaw + clamp(wrapAngle(want - this.yaw), -max, max));
+  }
+
+  /** Al final de la fase activa vuelve a empezarla si se sigue pulsando. */
+  private sustain(def: AttackDef, max: number, t: number, t0: number): boolean {
+    if (t > t0) this.sustained++;
+    if (t !== ticks(def.startup + def.active)) return false;
+    if (!(this.input.held & Act[this.attackButton]) || this.sustained >= ticks(max)) {
+      this.sim.emit({ type: 'release', attack: def.id });
+      return false;
+    }
+    this.fsm.t = t0;
+    for (const s of this.hitSets) s.clear();
+    this.act((a) => a === 'dodge' || a === 'parry' || a === 'jump');
+    return true;
+  }
+
   private updateCharge(def: AttackDef): void {
+    this.charging = false;
     const c = def.charge;
     if (!c || this.fsm.t !== ticks(c.at) || !(this.input.held & Act[this.attackButton])) return;
-    if (this.chargeT >= ticks(c.max)) return;
+    if (this.chargeT >= ticks(c.max + (c.keep ?? 0))) return;
     // Congela el ataque en la pose de carga mientras se mantenga el botón.
     this.fsm.t -= 1;
     this.chargeT++;
-    this.charge = this.chargeT / ticks(c.max);
+    this.charging = true;
+    const before = this.power(def);
+    this.charge = Math.min(1, this.chargeT / ticks(c.max));
+    if (c.levels) {
+      const now = this.power(def);
+      if (now > before) this.sim.emit({ type: 'charge', full: now >= 1, level: Math.round(now * c.levels) });
+      return;
+    }
     if (this.chargeT === ticks(140)) this.sim.emit({ type: 'charge', full: false });
     if (this.charge >= 1) {
       this.sim.emit({ type: 'charge', full: true });
       this.fsm.t += 1;
     }
+  }
+
+  /** Carga que cuenta para el golpe: toda, o la del último nivel completo. */
+  private power(def: AttackDef): number {
+    const n = def.charge?.levels;
+    return n ? Math.floor(this.charge * n + 1e-6) / n : this.charge;
   }
 
   private moveAttack(def: AttackDef, t: number, t0: number): void {
@@ -448,6 +507,9 @@ export class Player implements Hurtbox {
     if (l && t > ticks(l.from) && t <= ticks(l.to)) {
       this.vel.x = Math.sin(this.aimYaw) * this.lungeSpeed;
       this.vel.z = Math.cos(this.aimYaw) * this.lungeSpeed;
+    } else if (def.walk && this.grounded && this.stick > 0.12) {
+      this.vel.x = moveToward(this.vel.x, this.input.mx * def.walk, 60 * DT);
+      this.vel.z = moveToward(this.vel.z, this.input.mz * def.walk, 60 * DT);
     } else {
       this.brake(def.aerial ? 30 : 60);
     }
@@ -470,7 +532,12 @@ export class Player implements Hurtbox {
       const from = ticks(h.from ?? def.startup);
       const to = ticks(h.to ?? def.startup + def.active);
       if (t <= from || t > to) continue;
-      const reach = 1 + ((def.charge?.radiusMul ?? 1) - 1) * this.charge;
+      if (h.wave) {
+        if (t === from + 1) this.sim.notes.launch(this, def, h);
+        continue;
+      }
+      if (def.sustain) this.beam = this.clearAhead(h);
+      const reach = (1 + ((def.charge?.radiusMul ?? 1) - 1) * this.power(def)) * (h.grow ? lerp(0.34, 1, (t - from) / (to - from)) : 1);
       if (t === from + 1 && h.shock) {
         const off = h.shape.kind === 'sphere' ? h.shape.offset[2] : 0;
         this.sim.emit({
@@ -484,11 +551,18 @@ export class Player implements Hurtbox {
     }
   }
 
+  /** Hasta dónde llega un rayo antes de dar con una pared. */
+  private clearAhead(h: HitWindow): number {
+    const max = h.shape.kind === 'box' ? h.shape.offset[2] + h.shape.half[2] : 0;
+    return this.sim.physics.raycast(this.pos.x, this.pos.y + 1.2, this.pos.z, Math.sin(this.yaw), 0, Math.cos(this.yaw), max)?.dist ?? max;
+  }
+
   private strike(def: AttackDef, h: HitWindow, done: Set<number>, reach: number): void {
     const first = done.size === 0;
     this.batProjectiles(h, reach);
     for (const e of this.sim.enemies) {
       if (!e.alive || done.has(e.id) || !overlaps(h.shape, this.pos, this.yaw, e, reach)) continue;
+      if (def.sustain && distXZ(this.pos, e.pos) - e.radius > this.beam) continue;
       const out = distXZ(this.pos, e.pos) > 0.3 ? yawTo(this.pos, e.pos) : this.yaw;
       const round = h.pull !== undefined || (h.shape.kind === 'arc' && h.shape.halfAngle >= 180);
       const yaw = lerpAngle(this.yaw, out, round ? 1 : 0.5);
@@ -496,13 +570,14 @@ export class Player implements Hurtbox {
       done.add(e.id);
       this.connected = true;
       this.sim.hitEnemy(e, h, yaw, {
-        charge: this.charge,
+        charge: this.power(def),
         chargeMul: def.charge?.damageMul,
         source: 'ataque',
         ...(h.pull !== undefined && { pullTo: this.pullPoint(e, out, h.pull) }),
       });
     }
-    if (first && done.size > 0) this.freeze = Math.max(this.freeze, ticks(h.hitstop));
+    // Quien sostiene no se frena con cada pulso: solo lo nota la víctima.
+    if (first && done.size > 0 && !def.sustain) this.freeze = Math.max(this.freeze, ticks(h.hitstop));
   }
 
   /** Dónde acaba lo que arrastras: delante, y a tu altura si estás en el aire. */
@@ -522,7 +597,7 @@ export class Player implements Hurtbox {
     }
   }
 
-  private heal(n: number): void {
+  heal(n: number): void {
     this.hp = Math.min(this.maxHp, this.hp + n * (this.sim.repique.active ? 2 : 1));
   }
 
@@ -715,7 +790,9 @@ export class Player implements Hurtbox {
     this.sim.waves.noteHurt();
     const yaw = dir;
     // Los golpes pesados aguantan: el daño entra, pero el martillo no se detiene.
-    const armored = this.state === 'ataque' && (this.attack?.armor === true || this.sim.repique.active);
+    const poise = this.charging ? this.attack?.charge?.poise : undefined;
+    const firm = poise === undefined ? this.attack?.armor === true : damage <= poise;
+    const armored = this.state === 'ataque' && (firm || this.sim.repique.active);
     this.sim.emit({ type: 'playerHit', pos: mid, yaw, damage: taken, staggered: !armored });
     if (this.hp <= 0) {
       this.hp = 0;
@@ -843,7 +920,10 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
   ataque: {
     update: (p) => p.updateAttack(),
     exit(p, to) {
-      if (to !== 'ataque') p.attack = null;
+      if (to !== 'ataque') {
+        if (p.attack) p.sim.emit({ type: 'attackEnd', attack: p.attack.id, to });
+        p.attack = null;
+      }
       p.charge = 0;
     },
   },

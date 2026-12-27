@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { LAYERS, STEPS, hitNote, mix, notesAt } from '../src/audio/score';
+import { LAYERS, STEPS, STEPS_PER_BAR, chordAt, hitNote, mix, notesAt } from '../src/audio/score';
 import { DEFAULT_BINDINGS, mergeBindings } from '../src/input/bindings';
-import { CLIPS } from '../src/render/anim/pose';
+import { CLIPS, STANCE, sampleClip } from '../src/render/anim/pose';
+import { PLAYED, degree, longNote, phraseOf, ringingPhrase } from '../src/audio/phrases';
+import { HORN_CLIPS, SWORD_CLIPS } from '../src/render/characters/yugen/clips';
 import { WHIP_CLIPS } from '../src/render/whips/clips';
 import { ATTACKS } from '../src/sim/combat/arsenal';
 import { reachOf } from '../src/sim/combat/types';
@@ -30,9 +32,59 @@ describe('música por capas', () => {
   });
 });
 
+describe('frases del saxofón', () => {
+  it('cada ataque de Vigilia tiene la suya, menos la nota larga, que se elige al sostenerla', () => {
+    const own = Object.values(ATTACKS).filter((a) => a.weapon === 'vigilia' && !a.sustain).map((a) => a.id);
+    expect([...PLAYED].sort()).toEqual(own.sort());
+  });
+  it('caen en el acorde que suena, se pueden tocar y ninguna tapa el contacto', () => {
+    let seed = 1;
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let bar = 0; bar < STEPS / STEPS_PER_BAR; bar++) {
+      const chord = chordAt(bar * STEPS_PER_BAR);
+      const inChord = (m: number): boolean => chord.some((n) => (57 + n - m) % 12 === 0);
+      for (const id of PLAYED) for (let rank = 0; rank <= 5; rank++) for (let k = 0; k < 4; k++) {
+        const notes = phraseOf(id, chord, rank, rnd);
+        // Con la apoyatura y la respuesta, la frase crece; el contacto sigue en su sitio.
+        expect(notes.some((n) => Math.abs(n.at) < 0.026), id).toBe(true);
+        expect(notes.length, id).toBeLessThan(11);
+        for (const n of notes) {
+          expect(inChord(n.midi), `${id} ${n.midi}`).toBe(true);
+          expect(n.midi).toBeGreaterThanOrEqual(44);
+          expect(n.midi).toBeLessThanOrEqual(82);
+        }
+      }
+      const next = chordAt((bar + 1) * STEPS_PER_BAR);
+      expect(inChord(longNote(chord, next))).toBe(true);
+    }
+  });
+  it('con más Resonancia, frases más ricas', () => {
+    let seed = 5;
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const mean = (rank: number): number => Array.from({ length: 200 }, (_, i) => phraseOf(`v${(i % 3) + 1}`, [0, 3, 7], rank, rnd).length).reduce((a, b) => a + b, 0) / 200;
+    expect(mean(3)).toBeGreaterThan(mean(1) + 1);
+    expect(mean(5)).toBeGreaterThan(mean(3) + 0.8);
+  });
+  it('el Repique toca sobre los acordes que vendrán y cabe en sus ocho segundos', () => {
+    const at = (s: number): readonly number[] => chordAt(Math.floor(s / (60 / 126 / 4)));
+    const notes = ringingPhrase(at, 0);
+    for (const n of notes) expect([0, 1, 2, 3, 4, 5, 6].some((d) => degree(at(n.at + 0.02), d) === n.midi)).toBe(true);
+    const last = notes[notes.length - 1]!;
+    expect(last.at + last.len).toBeLessThan(8);
+  });
+});
+
 describe('presentación completa', () => {
   it('cada ataque de cada arma tiene su animación', () => {
-    for (const [id, a] of Object.entries(ATTACKS)) expect((a.weapon === 'badajo' ? CLIPS : WHIP_CLIPS)[id], id).toBeDefined();
+    const clips = { badajo: CLIPS, cuerdas: WHIP_CLIPS, meridiana: SWORD_CLIPS, vigilia: HORN_CLIPS };
+    for (const [id, a] of Object.entries(ATTACKS)) expect(clips[a.weapon][id], id).toBeDefined();
+  });
+  it('mientras Yugen ataca con Vigilia, la boquilla está en la boca en el contacto', () => {
+    for (const [id, c] of Object.entries(HORN_CLIPS)) {
+      const pose = { ...STANCE };
+      sampleClip(c, 1, pose);
+      expect(pose.horn, id).toBe(2);
+    }
   });
   it('las Cuerdas llegan más lejos que el Badajo', () => {
     for (const [a, b] of [['c1', 'l1'], ['c4', 'l4'], ['ch1', 'h1'], ['claunch', 'launcher'], ['ca1', 'a1']] as const) expect(reachOf(ATTACKS[a]!)).toBeGreaterThan(reachOf(ATTACKS[b]!) + 0.8);

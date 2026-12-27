@@ -2,6 +2,7 @@ import type { Vec3 } from '../core/math';
 import type { Reaction } from './combat/damage';
 import type { EnemyId } from './enemies/defs';
 import type { Power, WeaponId } from './combat/types';
+import type { PlayerState } from './player/player';
 
 /**
  * La simulación no dibuja ni suena: anuncia lo que pasa. Render, audio e interfaz escuchan.
@@ -19,6 +20,8 @@ export type SimEvent =
       hitstop: number;
       lethal: boolean;
       bell: boolean;
+      /** Ataque que lo ha dado, si es uno del jugador. */
+      attack?: string;
     }
   | { type: 'swing'; attack: string; weapon: WeaponId; power: Power }
   /** Cambio de arma. `combo`: en mitad de un ataque que ha conectado. */
@@ -36,7 +39,17 @@ export type SimEvent =
   | { type: 'wave'; index: number; total: number }
   | { type: 'wavesClear'; seconds: number; peak: number; hits: number }
   | { type: 'shock'; pos: Vec3; radius: number; power: Power }
-  | { type: 'charge'; full: boolean }
+  /** `level`: escalón alcanzado, en las cargas que los tienen. */
+  | { type: 'charge'; full: boolean; level?: number }
+  /** Un ataque acaba o algo lo corta. `to`: lo que viene después. */
+  | { type: 'attackEnd'; attack: string; to: PlayerState }
+  /** Se suelta un ataque que se estaba sosteniendo. */
+  | { type: 'release'; attack: string }
+  /** Onda que sale; `waveEnd`, que se apaga contra algo. */
+  | { type: 'waveOut'; pos: Vec3; yaw: number; attack: string }
+  | { type: 'waveEnd'; pos: Vec3; yaw: number }
+  | { type: 'seal'; targetId: number; pos: Vec3; count: number }
+  | { type: 'detonate'; pos: Vec3; count: number; radius: number; yaw: number }
   | { type: 'dodge'; pos: Vec3; yaw: number; air: boolean }
   | { type: 'perfect'; pos: Vec3 }
   | { type: 'parryStart' }

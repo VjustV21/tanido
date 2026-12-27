@@ -11,6 +11,11 @@ export interface Tones {
   main: Color;
   hot: Color;
   gold: Color;
+  /** Fuerza de la luz que cada golpe echa sobre lo que hay alrededor. */
+  flare: number;
+  /** Golpes ligeros, donde manda ver el arma y a quién pega: destello y chispas. */
+  snap: Color;
+  spark: Color;
   /** Según el rango de Resonancia, del 0 al 5. */
   rank: readonly Color[];
 }
@@ -27,6 +32,8 @@ export interface Cloth {
   flare: number;
   length: number;
   glow: number;
+  /** Lo que conserva de su impulso en cada paso: la tela corta necesita menos para no enredarse. */
+  drag?: number;
   /** Desde la nuca: arriba y atrás. */
   up?: number;
   back?: number;
@@ -46,9 +53,11 @@ export interface Look {
   cloth: readonly Cloth[];
   /** Reposo con cada arma en Equipo y en el selector. */
   rest: Rest;
+  /** Potencia del foco en el inicio: la ropa clara pide mucha menos. */
+  lamp: number;
   /** Arma con la que se presenta en el selector. */
   shows: WeaponId;
   flair?(scene: Object3D, fx: Effects, rig: BodyRig): Flair;
-  /** Hacia dónde barre el golpe que acaba de dar, si no es de frente y con peso. */
+  /** Hacia dónde barre el golpe que acaba de dar, si es ligero; `null`, si es de los que pesan. */
   sweep?(e: SimEvent, p: Player): number | null;
 }

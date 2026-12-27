@@ -23,7 +23,7 @@ const VERT = `
 attribute vec4 iColor; varying vec4 vC; varying vec2 vUv;
 void main(){ vC = iColor; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`;
 
-const FRAG = {
+export const FRAG = {
   spark: `varying vec4 vC; varying vec2 vUv; void main(){ gl_FragColor = vec4(vC.rgb * vC.a, 1.0); }`,
   puff: `varying vec4 vC; varying vec2 vUv; void main(){ float d = length(vUv - 0.5) * 2.0; float a = smoothstep(1.0, 0.15, d) * vC.a; gl_FragColor = vec4(vC.rgb, a); }`,
   // Estrella de impacto: cuatro puntas finas y núcleo.
@@ -37,7 +37,8 @@ const FRAG = {
     gl_FragColor = vec4(vC.rgb * w * vC.a, 1.0); }`,
 } as const;
 
-class Pool {
+/** Lote de planos o piezas con color propio y mezcla aditiva. */
+export class Pool {
   readonly mesh: InstancedMesh;
   private readonly col: InstancedBufferAttribute;
   n = 0;

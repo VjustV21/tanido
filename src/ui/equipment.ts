@@ -1,4 +1,5 @@
 import type { Settings } from '../core/settings';
+import { keyName, padName, type Control } from '../input/bindings';
 import type { InputManager, MenuInput } from '../input/input';
 import type { Showroom, Stage } from '../render/showroom/showroom';
 import type { Character } from '../characters';
@@ -186,7 +187,9 @@ export class Equipment {
     const b = el('button', m.locked ? 'mov cerrado' : 'mov');
     b.type = 'button';
     const keys = el('span', 'pulsa');
-    const { seq, air, hold } = m.combo!;
+    const { seq = [], air, hold } = m.combo ?? {};
+    // Sin rival delante no se puede enseñar: se explica con palabras.
+    if (!m.combo) keys.append(el('small', '', m.input(this.controlName)));
     if (air) keys.append(el('small', '', 'en el aire'));
     if (hold) keys.append(el('small', '', 'mantén'));
     // Cuatro iguales se leen antes como «×4».
@@ -201,6 +204,8 @@ export class Equipment {
     });
     return b;
   }
+
+  private readonly controlName = (c: Control): string => (this.input.device === 'mando' ? padName(this.s.bindings[c].pad) : keyName(this.s.bindings[c].key));
 
   /** Foco, marcas y ayudas. No reconstruye las listas. */
   private paint(): void {
@@ -269,7 +274,7 @@ export class Equipment {
     const m = movesOf(this.selected)[this.move]!;
     this.onSound('elegir');
     if (m.locked || !m.combo) return;
-    this.room?.play(m.combo);
+    this.room?.play(m.combo, m.from);
     this.playing = this.move;
     this.paint();
   }

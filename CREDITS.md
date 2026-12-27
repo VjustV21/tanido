@@ -3,7 +3,14 @@
 ## Creado para este proyecto
 
 Modelos, animaciones, escenario, partículas, interfaz, textos, efectos de sonido y música son
-originales y se generan por código en `src/`. No hay archivos de arte ni de audio externos.
+originales y se generan por código en `src/`. Las frases del saxofón de Yugen también son propias
+(`src/audio/phrases.ts`); lo único grabado por otros es el timbre de sus ocho notas.
+
+## Muestras de audio
+
+| Recurso | Uso | Licencia | Origen |
+| --- | --- | --- | --- |
+| Versilian Community Sample Library (VCSL), de Versilian Studios LLC: `Tenor Saxophone/Non-Vibrato`, ocho notas | Timbre de Vigilia. Recortadas y pasadas a MP3 en `src/audio/sax/` (el nombre es la nota MIDI) | CC0 1.0 | https://github.com/sgossner/VCSL |
 
 ## Dependencias incluidas en el juego
 

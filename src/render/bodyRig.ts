@@ -183,6 +183,10 @@ export abstract class BodyRig {
   /** Tiñe lo propio con el color de la estela, según la Resonancia. */
   tint(_edge: Color, _k: number): void {}
 
+  /** Está presentándose: el reposo espera. */
+  protected get greeting(): boolean {
+    return false;
+  }
   /** Gesto de presentación durante estos segundos, si el personaje tiene uno. */
   greet(_seconds: number): void {}
 
@@ -234,7 +238,7 @@ export abstract class BodyRig {
 
   /** Quieta en la presentación: postura del arma, respiración y el peso que pasa de un pie a otro. */
   private settle(p: Player, dt: number, rest: Partial<Pose>, o: Pose): void {
-    const still = p.state === 'suelo' && p.speed < 0.6;
+    const still = p.state === 'suelo' && p.speed < 0.6 && !this.greeting;
     this.restK = still ? damp(this.restK, 1, 9, dt) : 0;
     this.restClock += dt;
     if (this.restK < 1e-3) return;

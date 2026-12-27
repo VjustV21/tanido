@@ -97,12 +97,13 @@ export class Showroom {
     if (this.demo) this.demo = this.makeDemo(null);
   }
 
-  play(combo: Combo): void {
+  /** `from`: arma con la que empieza, si no es la elegida. */
+  play(combo: Combo, from: WeaponId = this.weapon): void {
     this.inspecting = false;
-    this.demo = this.makeDemo(combo);
+    this.demo = this.makeDemo(combo, from);
   }
-  private makeDemo(combo: Combo | null): Demo {
-    return new Demo(this.sim.player, combo, (pos) => this.dispatch({ type: 'parry', pos }));
+  private makeDemo(combo: Combo | null, from = this.weapon): Demo {
+    return new Demo(this.sim.player, combo, from, (pos) => this.dispatch({ type: 'parry', pos }));
   }
 
   turn(dx: number, dy: number): void {
@@ -137,7 +138,8 @@ export class Showroom {
 
   private tick(input: InputFrame, loud = true): void {
     const p = this.sim.player;
-    if (p.weapon !== this.weapon) input = { ...input, pressed: input.pressed | Act.swap };
+    // Un relevo trae su propia arma: mientras lo toca, manda él.
+    if (p.weapon !== this.weapon && !this.demo?.acting) input = { ...input, pressed: input.pressed | Act.swap };
     if (!this.demo && p.state === 'suelo') p.yaw = wrapAngle(dampAngle(p.yaw, this.yaw, 16, DT));
     this.sim.step(input);
     if (loud) for (const e of this.sim.events) this.dispatch(e);

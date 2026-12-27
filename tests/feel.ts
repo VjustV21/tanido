@@ -3,6 +3,8 @@ import { distXZ, wrapAngle, yawTo } from '../src/core/math';
 import { DT } from '../src/core/time';
 import type { ActionName } from '../src/input/actions';
 import { FollowCamera } from '../src/render/camera';
+import { ownerOf } from '../src/sim/characters';
+import { ATTACKS } from '../src/sim/combat/arsenal';
 import type { WeaponId } from '../src/sim/combat/types';
 import { ENEMIES, type HostileId, type Squad } from '../src/sim/enemies/defs';
 import type { Enemy } from '../src/sim/enemies/enemy';
@@ -10,9 +12,11 @@ import { Driver, FLAT } from './helpers';
 
 /** Mediciones de sensación: lo que se puede contar antes de que una persona coja el mando. */
 
+const landings = new Set(Object.values(ATTACKS).flatMap((a) => a.plunge?.onLand ?? []));
+
 /** Juega una ruta de botones machacando cada `every` ticks y dice qué ataques conectan. */
 export async function route(buttons: readonly ActionName[], dist: number, off = 0, opts: { steer?: boolean; every?: number; hold?: boolean; weapon?: WeaponId } = {}) {
-  const d = await Driver.create();
+  const d = await Driver.create(FLAT, 7, ownerOf(opts.weapon ?? 'badajo').id);
   d.sim.debug.freezeAi = true;
   const e = d.enemy('pabilo', Math.sin(off) * dist, Math.cos(off) * dist, off + Math.PI);
   d.run(50);
@@ -38,10 +42,15 @@ export async function route(buttons: readonly ActionName[], dist: number, off = 
     d.tick(...(b && n % (opts.every ?? 7) === 0 ? [b] : []));
     if (p.attackSerial !== serial) {
       out.push({ id: p.attack!.id, hit: false });
-      if (p.attack!.id !== 'plunge_land') i++;
+      if (!landings.has(p.attack!.id)) i++;
     }
     if (p.pos.y > 0.5) d.release('launcher');
-    if (d.sim.events.some((x) => x.type === 'hit') && out.length) out[out.length - 1]!.hit = true;
+    // Una onda llega cuando ya va por el siguiente ataque: cuenta para el que la lanzó.
+    for (const x of d.sim.events) {
+      const mine = x.type === 'hit' && x.attack ? [...out].reverse().find((o) => o.id === x.attack) : undefined;
+      if (mine) mine.hit = true;
+      else if (x.type === 'hit' && out.length) out[out.length - 1]!.hit = true;
+    }
     idle = !b && p.state !== 'ataque' ? idle + 1 : 0;
   }
   return out;

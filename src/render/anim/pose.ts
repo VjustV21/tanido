@@ -23,6 +23,8 @@ export const POSE_KEYS = [
   // Cuerdas: cada mano por su cuenta, desde su hombro y girando con el pecho.
   'rhx', 'rhy', 'rhz', 'lhx', 'lhy', 'lhz',
   'spin', 'flip', // giro del cuerpo entero
+  // Instrumento: 0 en la correa, 1 en las manos, 2 en la boca; inclinación, rumbo y ladeo; manos en las llaves.
+  'horn', 'hpit', 'hyaw', 'hrol', 'gripR', 'gripL',
 ] as const;
 export type PoseKey = (typeof POSE_KEYS)[number];
 export type Pose = Record<PoseKey, number>;
@@ -33,6 +35,7 @@ export const STANCE: Pose = {
   az: -152, el: -24, reach: 0.3, gx: -0.2, gy: -0.42, gz: -0.1, two: 0, lx: 0.24, ly: -0.42, lz: 0.2,
   rx: -0.17, ry: 0, rz: -0.2, fx: 0.17, fy: 0, fz: 0.2, ext: 0, laz: 120, lel: -60, lext: 0, spin: 0, flip: 0,
   rhx: -0.17, rhy: -0.44, rhz: 0.1, lhx: 0.17, lhy: -0.44, lhz: 0.1,
+  horn: 0, hpit: 0, hyaw: 0, hrol: 0, gripR: 0, gripL: 0,
 };
 
 export const GRIP: Partial<Pose> = { gx: 0, gy: -0.12, gz: 0.05, two: 1, reach: 0.46, kw: 0 };

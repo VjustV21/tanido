@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadSave, writeSave } from '../src/core/save';
+import { ownerOf } from '../src/sim/characters';
+import { describe, expect, it } from 'vitest';
 import { NO_INPUT, type ActionName } from '../src/input/actions';
 import { Demo } from '../src/render/showroom/demo';
 import { BELL_FLOOR } from '../src/render/showroom/bellRoom';
@@ -32,61 +32,32 @@ describe('Ficha del arma', () => {
 describe('Demostraciones', () => {
   it('entre todas enseñan todos los ataques de cada arma', async () => {
     for (const id of IDS) {
-      const sim = await Simulation.create(BELL_FLOOR);
+      const sim = await Simulation.create(BELL_FLOOR, 7, ownerOf(id).id);
       const p = sim.player;
       p.weapon = id;
       for (let i = 0; i < 30; i++) sim.step(NO_INPUT);
       const seen = new Set<string>();
       for (const m of movesOf(id)) {
-        expect(m.combo, m.name).toBeDefined();
-        const demo = new Demo(p, m.combo!, () => {});
+        if (!m.combo) continue;
+        const demo = new Demo(p, m.combo, m.from ?? id, () => {});
         let n = 0;
         while (!demo.done && n++ < 600) {
           sim.step(demo.next());
-          if (p.attack) seen.add(p.attack.id);
+          if (p.attack?.weapon === id) seen.add(p.attack.id);
+          // Al relevar acaba con la otra: la siguiente empieza donde toca.
+          if (demo.done) p.weapon = id;
         }
         expect(demo.done, `${m.name} termina y vuelve`).toBe(true);
         expect(Math.hypot(p.pos.x, p.pos.z), m.name).toBeLessThan(0.5);
       }
-      expect([...seen].sort(), id).toEqual(Object.keys(WEAPONS[id].attacks).sort());
+      // El golpe de cerca necesita a alguien pegado: se explica, no se enseña.
+      const shown = Object.keys(WEAPONS[id].attacks).filter((a) => a !== WEAPONS[id].close?.id);
+      expect([...seen].sort(), id).toEqual(shown.sort());
     }
   });
   it('los botones que se muestran son acciones de verdad', () => {
-    const real: ActionName[] = ['light', 'heavy', 'launcher', 'dodge', 'parry'];
-    for (const id of IDS) for (const m of movesOf(id)) for (const c of m.combo!.seq) expect(real).toContain(c);
+    const real: ActionName[] = ['light', 'heavy', 'launcher', 'dodge', 'parry', 'swap'];
+    for (const id of IDS) for (const m of movesOf(id)) for (const c of m.combo?.seq ?? []) expect(real).toContain(c);
   });
 });
 
-describe('Partida guardada', () => {
-  let store: Record<string, string>;
-  beforeEach(() => {
-    store = {};
-    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => void (store[k] = v) });
-  });
-  afterEach(() => vi.unstubAllGlobals());
-  it('guarda y recupera el arma', () => {
-    expect(loadSave()).toEqual({ chosen: 'tanedora', games: {} });
-    writeSave({ chosen: 'tanedora', games: { tanedora: { weapon: 'cuerdas' } } });
-    expect(loadSave().games.tanedora).toEqual({ weapon: 'cuerdas' });
-  });
-  it('una partida de antes de los personajes pasa entera a la Tañedora', () => {
-    store['tanido.partida.v1'] = '{"weapon":"cuerdas","apunte":[1,2]}';
-    const moved = { chosen: 'tanedora', games: { tanedora: { weapon: 'cuerdas', apunte: [1, 2] } } };
-    expect(loadSave()).toEqual(moved);
-    expect(store['tanido.partida.v1'], 'la original no se borra').toBeDefined();
-    // Queda escrita en el formato nuevo: lo viejo ya no manda.
-    store['tanido.partida.v1'] = '{"weapon":"badajo"}';
-    expect(loadSave()).toEqual(moved);
-  });
-  it('aguanta datos rotos o de otra versión', () => {
-    store['tanido.partida.v1'] = '{roto';
-    expect(loadSave().games).toEqual({});
-    store['tanido.partida.v1'] = '{"weapon":"arpa"}';
-    expect(loadSave().games.tanedora).toEqual({ weapon: 'badajo' });
-    store['tanido.partidas.v2'] = '{"chosen":"nadie","games":{"tanedora":{"weapon":7},"otro":{"weapon":"x"}}}';
-    const s = loadSave();
-    expect(s.chosen).toBe('tanedora');
-    expect(s.games.tanedora).toEqual({ weapon: 'badajo' });
-    expect(s.games, 'no pierde partidas que no conoce').toHaveProperty('otro');
-  });
-});

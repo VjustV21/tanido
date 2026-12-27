@@ -13,8 +13,21 @@ export type HitShape =
       offset: readonly [number, number, number];
     };
 
-export type WeaponId = 'badajo' | 'cuerdas';
+export type WeaponId = 'badajo' | 'cuerdas' | 'meridiana' | 'vigilia';
 export type Power = 'ligero' | 'pesado' | 'devastador';
+
+/** El golpe no nace pegado al cuerpo: viaja como una onda y busca al objetivo con un giro suave. */
+export interface WaveDef {
+  speed: number;
+  range: number;
+  /** Grados por segundo que puede corregir. */
+  turn: number;
+  radius: number;
+  /** Rumbos de salida respecto al frente. Las ondas de una misma nota no golpean dos veces al mismo. */
+  fan: readonly number[];
+  /** Atraviesa a quien toca. */
+  pierce?: boolean;
+}
 
 export interface HitWindow {
   /** Por defecto, toda la fase activa. */
@@ -36,6 +49,12 @@ export interface HitWindow {
   slam?: boolean;
   /** Onda visible y audible en el suelo, con este radio. */
   shock?: number;
+  /** Se lanza a distancia al abrirse la ventana. `shape` solo da su volumen aproximado. */
+  wave?: WaveDef;
+  /** El alcance crece desde un tercio hasta el completo mientras dura la ventana. */
+  grow?: boolean;
+  /** Aturde este tiempo a quien no tenga guardia y siga en el suelo. */
+  stun?: number;
 }
 
 export type CancelKind = 'attack' | 'jump' | 'dodge' | 'parry' | 'move';
@@ -69,7 +88,24 @@ export interface AttackDef {
   /** Ignora el retroceso de golpes ligeros enemigos (recibe el daño igual). */
   armor?: boolean;
   /** Mantener el botón en `at` congela el ataque y acumula carga. */
-  charge?: { at: number; max: number; damageMul: number; radiusMul: number };
+  charge?: {
+    at: number;
+    max: number;
+    damageMul: number;
+    radiusMul: number;
+    /** La carga sube a escalones: solo cuentan los niveles completos. */
+    levels?: number;
+    /** Ya cargado, cuánto se puede sostener antes de que salga solo. */
+    keep?: number;
+    /** Mientras carga, los golpes de hasta este daño no interrumpen. */
+    poise?: number;
+  };
+  /** Seguir pulsando en `at` convierte este ataque en otro. */
+  hold?: { at: number; into: string };
+  /** Mantener el botón repite la fase activa hasta `max` ms. `turn`: grados por segundo al barrer. */
+  sustain?: { max: number; turn: number };
+  /** Velocidad a la que se puede andar durante el ataque. */
+  walk?: number;
   /** Mantener el botón lleva a la Tañedora al aire con el enemigo. */
   follow?: number;
   /** Impulso vertical propio al entrar en fase activa. */

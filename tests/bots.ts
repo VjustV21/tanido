@@ -2,6 +2,8 @@ import { distXZ, yawTo } from '../src/core/math';
 import { ticks } from '../src/core/time';
 import type { ActionName } from '../src/input/actions';
 import type { Difficulty } from '../src/sim/combat/damage';
+import { MAIN, type CharacterId } from '../src/sim/characters';
+import type { WeaponId } from '../src/sim/combat/types';
 import { Driver, FLAT } from './helpers';
 
 /**
@@ -10,8 +12,8 @@ import { Driver, FLAT } from './helpers';
  */
 export type Style = 'machacón' | 'atento';
 
-export async function fight(style: Style, foes: number, difficulty: Difficulty = 'normal', seed = 7, seconds = 60) {
-  const d = await Driver.create(FLAT, seed);
+export async function fight(style: Style, foes: number, difficulty: Difficulty = 'normal', seed = 7, seconds = 60, who: CharacterId = MAIN) {
+  const d = await Driver.create(FLAT, seed, who);
   d.sim.setDifficulty(difficulty);
   d.sim.callEnemies(foes);
   const p = d.sim.player;
@@ -44,9 +46,9 @@ export async function fight(style: Style, foes: number, difficulty: Difficulty =
 
 
 /** Media de varias semillas: una sola pelea dice poco. */
-export async function average(style: Style, foes: number, difficulty: Difficulty = 'normal', seeds = 10) {
+export async function average(style: Style, foes: number, difficulty: Difficulty = 'normal', seeds = 10, who: CharacterId = MAIN) {
   const all: Awaited<ReturnType<typeof fight>>[] = [];
-  for (let i = 1; i <= seeds; i++) all.push(await fight(style, foes, difficulty, i * 101));
+  for (let i = 1; i <= seeds; i++) all.push(await fight(style, foes, difficulty, i * 101, 60, who));
   const mean = (f: (r: (typeof all)[number]) => number): number => all.reduce((a, r) => a + f(r), 0) / all.length;
   return {
     time: mean((r) => r.time), hits: mean((r) => r.hits), minHp: mean((r) => r.minHp),
@@ -54,6 +56,7 @@ export async function average(style: Style, foes: number, difficulty: Difficulty
   };
 }
 
+/** `badajo`: solo la primera arma, con variedad. */
 export type Hand = 'machacón' | 'badajo' | 'dos armas';
 /** Se repiten con botones distintos por estilo; el de dos armas alterna y usa el gancho. */
 const PLANS: Record<Hand, ActionName[]> = {
@@ -62,9 +65,12 @@ const PLANS: Record<Hand, ActionName[]> = {
   'dos armas': ['light', 'light', 'heavy', 'swap', 'light', 'heavy', 'launcher', 'light', 'swap', 'light', 'light', 'heavy', 'swap', 'heavy', 'heavy', 'swap', 'light', 'heavy', 'hook', 'light', 'launcher', 'light', 'light', 'swap', 'light', 'heavy'],
 };
 
+/** Desde dónde empieza a pegar con cada arma. */
+const REACH: Record<WeaponId, number> = { badajo: 4, cuerdas: 6, meridiana: 4.4, vigilia: 8 };
+
 /** Una partida entera de oleadas. */
-export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', seed = 7, limit = 900) {
-  const d = await Driver.create(FLAT, seed);
+export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', seed = 7, limit = 900, who: CharacterId = MAIN) {
+  const d = await Driver.create(FLAT, seed, who);
   d.sim.setDifficulty(difficulty);
   d.sim.waves.start();
   const p = d.sim.player;
@@ -88,7 +94,7 @@ export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', se
       const dist = distXZ(p.pos, foe.pos);
       d.camYaw = y;
       if (dist > 2) d.move = { x: Math.sin(y), z: Math.cos(y) };
-      const reach = p.weapon === 'cuerdas' ? 6 : 4;
+      const reach = REACH[p.weapon];
       if (--wait <= 0) {
         if (dist < reach && foe.pos.y < p.pos.y + 2) {
           press.push(plan[next++ % plan.length]!);

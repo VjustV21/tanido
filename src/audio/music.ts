@@ -1,4 +1,4 @@
-import { LAYERS, STEP_SECONDS, hitNote, mix, notesAt, type Voice } from './score';
+import { LAYERS, STEP_SECONDS, chordAt, hitNote, mix, notesAt, type Voice } from './score';
 import type { SoundName } from './synth';
 
 const VOICES: Record<Voice, { sound: SoundName; gain: number }> = {
@@ -58,6 +58,16 @@ export class Music {
     this.streak = now - this.lastHit < 1.2 ? this.streak + 1 : 0;
     this.lastHit = now;
     return hitNote(this.step, this.streak);
+  }
+
+  /** Acorde que sonará dentro de `ahead` segundos: lo programado va siempre un poco por delante. */
+  chord(ahead = 0): readonly number[] {
+    return chordAt(this.step - Math.ceil((this.next - this.ctx.currentTime - ahead) / STEP_SECONDS));
+  }
+  /** Segundos hasta el próximo tiempo fuerte. */
+  get beat(): number {
+    const left = (4 - (this.step % 4)) % 4;
+    return Math.max(0, this.next - this.ctx.currentTime + left * STEP_SECONDS);
   }
 
   private pump(): void {

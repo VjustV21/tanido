@@ -24,6 +24,8 @@ export interface ChainContext {
   counterReady: boolean;
   fromDodge: boolean;
   airLauncherUsed: boolean;
+  /** Metros hasta el Mudo más cercano que haya delante. */
+  gap?: number;
 }
 
 /**
@@ -36,6 +38,7 @@ export function nextAttackId(button: AttackButton, c: ChainContext): string | nu
   const cur = c.current;
   const same = cur?.weapon === w.id;
   if (c.counterReady && button !== 'launcher' && !c.airborne) return r.counter;
+  if (cur && !same && button === 'light' && w.relay) return c.airborne ? w.relay.air : w.relay.ground;
   if (c.airborne) {
     if (button === 'launcher') return c.airLauncherUsed ? null : r.airLauncher;
     if (button === 'heavy') return r.airHeavy;
@@ -48,5 +51,6 @@ export function nextAttackId(button: AttackButton, c: ChainContext): string | nu
     const chained = same ? cur.next[button] : (button === 'light' ? w.ground : w.finish)[cur.step];
     if (chained) return chained;
   }
-  return button === 'light' ? r.light : r.heavy;
+  if (button === 'light') return w.close && (c.gap ?? Infinity) < w.close.range ? w.close.id : r.light;
+  return r.heavy;
 }

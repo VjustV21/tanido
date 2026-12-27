@@ -1,6 +1,6 @@
 import type { WeaponId } from './combat/types';
 
-export type CharacterId = 'tanedora';
+export type CharacterId = 'tanedora' | 'yugen';
 
 /**
  * Reglas de un personaje. Todos comparten cuerpo, movilidad y defensa: lo que los distingue son sus
@@ -16,6 +16,7 @@ export interface CharacterDef {
 
 export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   tanedora: { id: 'tanedora', name: 'La Tañedora', weapons: ['badajo', 'cuerdas'], echo: { delay: 7, share: 0.4 } },
+  yugen: { id: 'yugen', name: 'Yugen', weapons: ['meridiana', 'vigilia'], echo: { delay: 14, share: 0.4 } },
 };
 export const CHARACTER_IDS = Object.keys(CHARACTERS) as CharacterId[];
 /** Con quien se empieza y a quien pertenecen las partidas de antes de que hubiera más. */

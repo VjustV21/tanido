@@ -21,6 +21,7 @@ export const TANEDORA: Character = {
     style: 'Directa y contundente',
     difficulty: { level: 1, word: 'Asequible' },
     intro: 'La campana que medía el tiempo se partió. Llevas un pedazo fundido en el brazo: golpea, y lo detenido vuelve a moverse.',
+    relay: 'Cambia en mitad del combo: la otra arma sigue desde el mismo paso, y el relevo corta la recuperación.',
     repique: 'cada golpe suena dos veces, nada te interrumpe y curas el doble',
   },
   accent: { base: '#ff6b55', light: '#ff9b7d' },
@@ -31,12 +32,13 @@ export const TANEDORA: Character = {
   look: {
     rig: (scene) => new TanedoraRig(scene),
     // Las chispas y la estela se calientan con el rango: del coral al blanco.
-    tones: { main: CORAL, hot: HOT, gold: GOLD, rank: [CORAL, CORAL, HOT, GOLD, GOLD, new Color(1.7, 1.5, 1.2)] },
+    tones: { main: CORAL, hot: HOT, gold: GOLD, flare: 1, snap: new Color(0.8, 0.4, 0.2), spark: new Color(1.5, 0.78, 0.34), rank: [CORAL, CORAL, HOT, GOLD, GOLD, new Color(1.7, 1.5, 1.2)] },
     trail: {
       rank: ([[1, 0.42, 0.33], [1, 0.42, 0.33], [1.1, 0.5, 0.3], [1.2, 0.62, 0.3], [1.25, 0.78, 0.36], [1.3, 1.05, 0.8]] as const).map(([r, g, b]) => new Color(r, g, b)),
       ringing: new Color(1.5, 0.95, 0.35),
     },
     cloth: [scarf(0.06, 0), scarf(-0.06, 2.4)],
+    lamp: 32,
     shows: 'badajo',
     rest: {
       // Apoyada en el Badajo, clavado en el suelo a su derecha.

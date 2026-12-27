@@ -30,6 +30,9 @@ const STUN_SHAKEN = ticks(1100);
 const PARRY_WEAR = 75;
 const DRAG = ticks(230);
 const GUARD_BACK = ticks(4000);
+export const MAX_SEALS = 3;
+const SEAL_LIFE = ticks(8000);
+const SEAL_AGAIN = ticks(420);
 const HURT_LIGHT = ticks(420);
 const HURT_HEAVY = ticks(620);
 
@@ -58,6 +61,10 @@ export class Enemy implements Hurtbox {
   private strikeDone = 0;
   private glinted = 0;
   private stun = 0;
+  /** Sellos de Vigilia, de 0 a 3. Se borran si nadie los renueva. */
+  seals = 0;
+  private sealLeft = 0;
+  private sealBy = -1;
   private slammed = false;
   private readonly dragTo = v3();
   /** Ticks sin guardia ya de vuelta en la pelea. */
@@ -127,6 +134,7 @@ export class Enemy implements Hurtbox {
   step(scale: number): void {
     copy(this.prevPos, this.pos);
     this.prevYaw = this.yaw;
+    if (this.seals > 0 && --this.sealLeft <= 0) this.seals = 0;
     if (this.freeze > 0) {
       this.freeze--;
       return;
@@ -240,6 +248,8 @@ export class Enemy implements Hurtbox {
         this.fsm.t = 0;
       } else if (this.state === 'aturdido') {
         // Sigue aturdido: el castigo no se acorta por castigar.
+      } else if (hit.stun) {
+        this.stunFor(ticks(hit.stun));
       } else {
         this.stun = hit.power === 'ligero' ? HURT_LIGHT : HURT_HEAVY;
         this.interrupt();
@@ -247,6 +257,16 @@ export class Enemy implements Hurtbox {
       }
     }
     return res;
+  }
+
+  /** Un ataque deja un sello. Una nota larga vuelve a sellar pasado un rato. */
+  addSeal(serial: number): boolean {
+    if (serial === this.sealBy && SEAL_LIFE - this.sealLeft < SEAL_AGAIN && this.seals > 0) return false;
+    this.sealBy = serial;
+    this.sealLeft = SEAL_LIFE;
+    if (this.seals >= MAX_SEALS) return false;
+    this.seals++;
+    return true;
   }
 
   private push(yaw: number, speed: number): void {

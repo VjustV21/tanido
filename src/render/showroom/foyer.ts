@@ -36,7 +36,7 @@ export class Foyer {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(FOV, 16 / 9, 0.05, 420);
   private readonly room: BellRoom;
-  private readonly lamp = new PointLight(0xffe8d2, 32, 7, 1.5);
+  private readonly lamp = new PointLight(0xffe8d2, 0, 7, 1.5);
   private readonly actors: Actor[];
   private mode: FoyerMode = 'portada';
   private chosen: CharacterId;
@@ -150,6 +150,7 @@ export class Foyer {
     const { root } = lead.performer.rig;
     // La luz camina con el elegido; quien se queda atrás está en penumbra.
     const { lamp, want, look, camera } = this;
+    lamp.intensity = go(lamp.intensity, lead.who.look.lamp, 6);
     lamp.position.set(go(lamp.position.x, root.x - 0.75, 6), 2.7, go(lamp.position.z, root.z + 1.5, 6));
 
     want.set(cast ? 0 : root.x, cast ? 0.98 : 1.02, cast ? 0 : root.z);

@@ -11,6 +11,8 @@ export interface CharacterText {
   difficulty: { level: 1 | 2 | 3; word: string };
   /** Bajo el título, en la portada. */
   intro: string;
+  /** Qué pasa al cambiar de arma en mitad del combo. */
+  relay: string;
   /** Qué hace su Repique, para la lista de golpes. */
   repique: string;
 }
@@ -25,6 +27,8 @@ export interface Character {
   /** Color de acento en la interfaz, y su tono claro. */
   accent: { base: string; light: string };
   look: Look;
+  /** Prepara lo suyo en cuanto hay sonido, para que lo primero que toque no llegue tarde. */
+  tune?(audio: AudioEngine): void;
   /** Se presenta al elegirlo: suena algo suyo y dice cuántos segundos dura el gesto. */
   greet(audio: AudioEngine): number;
 }

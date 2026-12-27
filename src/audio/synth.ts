@@ -153,6 +153,50 @@ export const SOUNDS = {
     return (t, n) => b(t) + n() * env(t, 0.001, 0.02) * 0.4;
   }),
   drawWhip: def(0.3, 0.26, 0.05, 0.15, () => (t, n) => n() * Math.sin(Math.PI * Math.min(1, t / 0.12)) ** 2 * 0.5 + Math.sin(TAU * (700 + 1600 * t) * t) * env(t, 0.004, 0.06) * 0.6),
+  // Yugen: aire antes de la nota, cristal que vibra y hoja de metal claro.
+  breath: def(0.2, 0.16, 0.12, 0.05, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.22 + t * 0.9, n()) * Math.sin(Math.PI * Math.min(1, t / 0.2)) ** 1.5 * 1.6;
+  }),
+  puff: def(0.34, 0.42, 0.1, 0.12, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.5 * Math.exp(-t * 9) + 0.06, n()) * env(t, 0.003, 0.08) * 2.2;
+  }),
+  glass: def(0.7, 0.2, 0.05, 0.4, () => (t) => (Math.sin(TAU * 1760 * t) + 0.55 * Math.sin(TAU * 2797 * t + 1) + 0.35 * Math.sin(TAU * 4310 * t)) * env(t, 0.001, 0.11) * 0.55),
+  shards: def(0.8, 0.34, 0.07, 0.4, () => {
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      let s = hp * env(t, 0.001, 0.05) * 0.5;
+      for (let i = 0; i < 6; i++) {
+        const u = t - i * 0.021;
+        if (u > 0) s += Math.sin(TAU * (1900 + ((i * 733) % 2100)) * u) * Math.exp(-u / 0.06) * 0.22;
+      }
+      return s;
+    };
+  }),
+  blade: def(0.9, 0.3, 0.07, 0.3, () => {
+    const b = bell(294, 0.2);
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      return b(t) * 0.8 + hp * env(t, 0.001, 0.03) * 0.5;
+    };
+  }),
+  drawBlade: def(0.6, 0.34, 0.04, 0.25, () => {
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      return hp * Math.sin(Math.PI * Math.min(1, t / 0.2)) ** 2 * 0.4 + Math.sin(TAU * (900 + 700 * t) * t) * env(t, 0.03, 0.14) * 0.3 + Math.sin(TAU * 1391 * t) * env(t, 0.05, 0.16) * 0.3;
+    };
+  }),
+  tick: def(0.3, 0.42, 0.02, 0.25, () => (t, n) => Math.sin(TAU * 2100 * t) * env(t, 0.0005, 0.012) + Math.sin(TAU * 523 * t) * env(t, 0.001, 0.07) * 0.8 + n() * env(t, 0.0005, 0.004)),
   hookBite: def(0.5, 0.5, 0.05, 0.3, () => {
     const b = bell(620, 0.09);
     return (t, n) => b(t) + n() * env(t, 0.0005, 0.014) + sweep(t, 90, 320, 6) * env(t, 0.02, 0.12) * 0.35;

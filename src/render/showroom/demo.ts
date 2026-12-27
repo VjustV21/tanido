@@ -2,6 +2,7 @@ import { Act, type ActionName, type InputFrame } from '../../input/actions';
 import { ticks } from '../../core/time';
 import { clamp, lerpAngle, v3, wrapAngle, type Vec3 } from '../../core/math';
 import { COUNTER_MS } from '../../sim/combat/defense';
+import type { WeaponId } from '../../sim/combat/types';
 import type { Player } from '../../sim/player/player';
 import type { Combo } from '../../ui/moves';
 
@@ -25,7 +26,7 @@ export class Demo {
   private still = 0;
   done = false;
 
-  constructor(private readonly p: Player, private readonly combo: Combo | null, private readonly onParry: (pos: Vec3) => void) {
+  constructor(private readonly p: Player, private readonly combo: Combo | null, private readonly from: WeaponId, private readonly onParry: (pos: Vec3) => void) {
     this.serial = p.attackSerial;
     if (!combo) this.phase = 'acaba';
   }
@@ -47,6 +48,7 @@ export class Demo {
     switch (this.phase) {
       case 'gira':
         p.yaw = wrapAngle(lerpAngle(p.yaw, DEMO_YAW, 0.3));
+        if (p.weapon !== this.from) f.pressed = Act.swap;
         if (this.t >= TURN && p.state === 'suelo') this.go(combo!.air ? 'salta' : 'toca');
         break;
       case 'salta':
@@ -84,8 +86,8 @@ export class Demo {
   private play(f: InputFrame, seq: readonly ActionName[]): void {
     const { p } = this;
     if (this.combo!.hold && this.i > 0) {
-      // Suelta cuando la carga está llena.
-      if (p.charge >= 1 || (!p.attack && this.t > 12)) {
+      // Suelta cuando la carga está llena o la nota ya se ha oído bien.
+      if (p.charge >= 1 || p.sustained > ticks(1300) || (!p.attack && this.t > 12)) {
         this.held = 0;
         this.go('acaba');
       }
@@ -103,6 +105,7 @@ export class Demo {
   /** ¿Toca ya la siguiente pulsación? */
   private ready(last: ActionName): boolean {
     const { p } = this;
+    if (last === 'swap') return p.weapon !== this.from;
     if (last === 'dodge') return p.state === 'esquiva' && p.fsm.t >= ticks(110);
     if (last === 'parry') {
       if (p.state !== 'parada' || p.fsm.t < 5) return false;
