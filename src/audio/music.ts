@@ -6,9 +6,9 @@ const VOICES: Record<Voice, { sound: SoundName; gain: number }> = {
   parche: { sound: 'mParche', gain: 0.4 },
   bajo: { sound: 'mBajo', gain: 0.5 },
   chapa: { sound: 'mChapa', gain: 0.13 },
-  cuerda: { sound: 'mCuerda', gain: 0.2 },
-  coro: { sound: 'mCoro', gain: 0.17 },
-  campana: { sound: 'mCampana', gain: 0.24 },
+  cuerda: { sound: 'mCuerda', gain: 0.34 },
+  coro: { sound: 'mCoro', gain: 0.12 },
+  campana: { sound: 'mCampana', gain: 0.36 },
   toque: { sound: 'mToque', gain: 0.5 },
 };
 /** Se programa con esta antelación: el reloj del audio no depende de los cuadros. */

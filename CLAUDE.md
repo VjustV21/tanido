@@ -8,6 +8,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 
 - `npm run dev` — desarrollo
 - `npm test` — Vitest: datos de combate, simulación completa sin navegador y bots de equilibrio
+- `VER=1 npx vitest run tests/waves.test.ts --disable-console-intercept` — partidas enteras de oleadas con tres maneras de jugar
 - `npm run build` — comprueba tipos y genera `dist/`
 - `npm run build:single` — un único HTML autocontenido en `dist-single/`
 - `npm run e2e [-- caso...]` — Playwright contra `dist/` (compila antes). Capturas en `e2e/out/`: hay que mirarlas
@@ -18,15 +19,17 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 ## Arquitectura
 
 - `src/sim/` — el juego. 60 Hz fijos, determinista, sin Three.js, DOM ni `Math.random` (usa `Rng`).
-  - `combat/badajo.ts` — ataques como datos. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests.
+  - `combat/badajo.ts`, `cuerdas.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests.
   - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
+  - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
   - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo.
   - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
   - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa.
+  - `ropes.ts` — látigos y gancho: cada tramo sigue a la mano con retraso. `anim/whipClips.ts` — poses de las Cuerdas.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
-- `src/audio/` — sonido sintetizado al arrancar. `src/ui/` — menús, HUD y panel debug.
+- `src/audio/` — sonido sintetizado al arrancar. `score.ts` — partitura como datos; `music.ts` la toca y sube o baja capas. `src/ui/` — menús, HUD y panel debug.
 - `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
 
 ## Convenciones
@@ -39,7 +42,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 
 ## Depurar
 
-F1 abre el panel (generador, volúmenes, invencible, congelar IA, cámara lenta, avanzar un tick).
+F1 abre el panel (generador por tipo, subir rango, llenar Repique, volúmenes, invencible, congelar IA, cámara lenta, avanzar un tick).
 Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido.advance(n)` avanzan ticks exactos.
 
 ## Decisiones
@@ -59,4 +62,14 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - El Pábilo tiene 135 de vida para sobrevivir a un combo aéreo. Con 85, veinte morían en 10 s sin llegar a atacar.
 - La dificultad cambia daño recibido, turnos y pausas; nunca la vida enemiga ni las ventanas de parada.
 - Si el equipo no da abasto, baja la resolución; si aun así no llega, el juego se ralentiza en vez de saltar ticks.
-- En la fase 1 solo se guardan opciones y controles.
+- Cuerdas y Badajo comparten entradas. Cada ataque lleva `step`: al cambiar de arma, la otra continúa desde ahí.
+- `pull` en un golpe sustituye a `push` y `lift`: arrastra a la víctima a esa distancia y a tu altura.
+- Resonancia: cuenta lo fresco entre los últimos ocho movimientos (1, ½, casi nada; a la tercera resta). Golpear a cinco no son cinco estilos. Los rangos altos se vacían solos: con drenaje suave, los bots vivían en Gloria.
+- El Repique dura en proporción a la carga (ocho segundos solo lleno) y se puede cerrar para guardar el resto.
+- Guardia: el Celador solo cubre el frente y su escudo no vuelve; el Sacristán cubre todo y se recompone. Una parada desgasta 75, no rompe siempre.
+- Destello frío = se puede parar. Destello coral = solo esquivar o saltar. Los proyectiles también destellan a 360 ms de llegar.
+- Quien se cruza entre la cámara y la Tañedora se dibuja en trama: con Polillas, si no, se tapaba el combate.
+- Las capas de música corren siempre a la vez y comparten armonía; el rango solo mueve faders. Con Resonancia, cada golpe suena en el acorde del momento.
+- Frenesí hace 2,2 veces el daño: con 1,6 y dos armas ni siquiera quien machaca un botón corría peligro.
+- Morir no reinicia la oleada.
+- De momento solo se guardan opciones y controles.

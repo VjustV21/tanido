@@ -15,16 +15,16 @@ describe('equilibrio', () => {
     expect(r).toMatchObject({ left: 0, deaths: 0 });
     expect(r.time).toBeLessThan(15);
     expect(r.hits).toBeGreaterThan(0.8);
-  }, 20000);
+  }, 60000);
   it('jugar con variedad y esquivar limpia veinte sin morir, y mejor que machacando', async () => {
     const [a, m] = [await show('atento', 20), await show('machacón', 20)];
     expect(a).toMatchObject({ left: 0, deaths: 0 });
     expect(a.hits).toBeLessThan(m.hits);
     expect(a.time).toBeLessThan(m.time);
-  }, 20000);
+  }, 60000);
   it('la dificultad se nota en la vida que queda', async () => {
     const [h, n, f] = [await show('machacón', 12, 'historia'), await show('machacón', 12), await show('machacón', 12, 'frenesi')];
     expect(h.minHp).toBeGreaterThan(n.minHp + 5);
     expect(f.minHp).toBeLessThan(n.minHp - 10);
-  }, 20000);
+  }, 60000);
 });

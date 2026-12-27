@@ -296,7 +296,7 @@ export class EnemyRigs {
   readonly drawn = new Map<number, Vector3>();
 
   constructor(scene: Scene) {
-    this.parts = new Batches(scene, buildParts(), stylized({ instanced: true, rim: 0.8 }), 72);
+    this.parts = new Batches(scene, buildParts(), stylized({ instanced: true, rim: 0.8, veil: true }), 72);
   }
 
   private look(e: Enemy): Look {

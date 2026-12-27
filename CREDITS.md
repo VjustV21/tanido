@@ -2,7 +2,7 @@
 
 ## Creado para este proyecto
 
-Modelos, animaciones, escenario, partículas, interfaz, textos, efectos de sonido y ambiente son
+Modelos, animaciones, escenario, partículas, interfaz, textos, efectos de sonido y música son
 originales y se generan por código en `src/`. No hay archivos de arte ni de audio externos.
 
 ## Dependencias incluidas en el juego

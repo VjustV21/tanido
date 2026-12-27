@@ -11,7 +11,7 @@ import { EnemyRigs } from './render/enemyRig';
 import { Effects } from './render/fx/effects';
 import { Scarf } from './render/fx/scarf';
 import { Trail } from './render/fx/trail';
-import { stylized } from './render/materials';
+import { focus, stylized } from './render/materials';
 import { PlayerRig } from './render/playerRig';
 import { Scenery } from './render/scenery';
 import { View } from './render/view';
@@ -253,6 +253,7 @@ export class Game {
     const { rank } = sim.style;
     const ringing = sim.repique.active;
     rig.heat = damp(rig.heat, rank * 0.22 + (ringing ? 1.8 : 0), 5, dt);
+    focus.value.copy(rig.root).setY(rig.root.y + 1.2);
     this.fx.rank = rank;
     this.fx.repique = ringing;
     this.audio.setCombat(rank, sim.hostiles > 0, ringing);

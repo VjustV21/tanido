@@ -133,7 +133,7 @@ export class Hud {
     const text = repique.active ? 'Repique' : repique.ready ? `Repique: ${key}` : '';
     if (this.call.textContent !== text) this.call.textContent = text;
     this.call.classList.toggle('lleno', repique.charge >= 1);
-    this.goldK = damp(this.goldK, repique.active ? 0.3 : 0, 5, dt);
+    this.goldK = damp(this.goldK, repique.active ? 0.55 : 0, 5, dt);
     this.gold.style.opacity = (this.goldK * (0.3 + 0.7 * this.s.flash)).toFixed(3);
 
     const { rank } = style;

@@ -16,6 +16,8 @@ const FRESH = [1, 0.5, 0.12] as const;
 const MEMORY = 8;
 const REPEAT_COST = 16;
 const GRACE = ticks(2200);
+/** Lo que se escapa por segundo en cada rango: arriba no basta con seguir pegando, hay que lucirse. */
+const DRAIN = [0, 2, 6, 14, 26, 42] as const;
 
 /**
  * Medidor de estilo. Premia variar: lo que cuenta no es golpear mucho, sino no repetirse.
@@ -55,7 +57,7 @@ export class Resonance {
       this.fresh = this.note(id);
       if (this.fresh === 0) this.add(-REPEAT_COST);
     }
-    const share = this.credit === 0 ? 1 : this.credit < 5 ? 0.3 : 0;
+    const share = this.credit === 0 ? 1 : this.credit < 5 ? 0.2 : 0;
     this.credit++;
     this.add(BASE[power] * this.fresh * share);
   }
@@ -79,7 +81,7 @@ export class Resonance {
   tick(held = false): void {
     if (held) return;
     this.idle++;
-    const drain = this.rank * 2.2 + (this.idle > GRACE ? 16 + this.rank * 12 : 0);
+    const drain = DRAIN[this.rank]! + (this.idle > GRACE ? 16 + this.rank * 12 : 0);
     this.value = Math.max(0, this.value - drain * DT);
   }
 

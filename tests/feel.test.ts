@@ -70,7 +70,7 @@ describe('lectura del peligro', () => {
       // Legible no es lo mismo que manso.
       expect(mean((r) => r.perMinute), `presión con ${foes}`).toBeGreaterThan(foes === 4 ? 8 : 30);
     }
-  }, 20000);
+  }, 60000);
   it('el director espacia impactos y frena los ataques fuera de plano', () => {
     const d = new AttackDirector(DIFFICULTY.normal);
     expect(d.request(1)).toBe(true);

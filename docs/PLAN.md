@@ -1,6 +1,6 @@
 # TAÑIDO — plan por fases
 
-Estado: **fase 1 construida y con una ronda de afinado del combate (lectura del peligro, cámara, vibración), pendiente de que una persona juzgue la sensación**.
+Estado: **fase 2 construida y verificada en navegador, pendiente de que una persona juzgue la sensación**. La fase 3 no ha empezado.
 
 La regla: si hay que recortar, se recorta contenido, nunca la sensación de combate.
 
@@ -11,6 +11,16 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
 | 3. Porción vertical | Una región, El Campanero Hueco, menús, audio, guardado de partida | Se juega de principio a fin sin ayuda |
 | 4. Contenido | Nodo central, dos regiones más, dos jefes, habilidades y reliquias | Juego completable |
 | 5. Pulido | Equilibrio, rendimiento, accesibilidad, errores | 60 fps a 1080p con 20 enemigos en portátil medio |
+
+## Lo que cierra la fase 2
+
+- **Cuerdas**: 19 ataques con las mismas entradas que el Badajo y otra función (juntan, traen y elevan; rompen poca guardia).
+- **Relevo**: cambiar de arma en mitad de combo sigue desde el mismo paso y corta la recuperación.
+- **Gancho**: un toque trae a los ligeros; mantenido, o contra pesados y argollas, vas tú.
+- **Resonancia** y **Repique**: `src/sim/combat/resonance.ts`.
+- **Mudos**: Pábilo (masilla), Celador (escudo), Goterón (tirador), Polilla (volador) y Sacristán (élite).
+- **Oleadas**: seis, en `src/sim/waves.ts`; la última junta a veinte de los cinco tipos.
+- **Música**: siete capas en `src/audio/score.ts`.
 
 ## Reparto de lo que el encargo no asigna a una fase
 

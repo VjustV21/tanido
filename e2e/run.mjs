@@ -245,6 +245,149 @@ const cases = {
     await shot('18-fuera-de-plano');
   },
 
+  async armas({ page, shot }) {
+    // Relevo en mitad de cadena y gancho, con teclas de verdad.
+    await enter(page, 'g.sim.player.respawnAt(8, 0.05, 4, Math.PI / 2); g.camera.snap({ x: 8, y: 0, z: 4 }, Math.PI / 2 + 0.7);');
+    await page.mouse.move(400, 300);
+    await click(page);
+    await until(page, `g.sim.events.some((e) => e.type === 'hit')`, 40);
+    await page.keyboard.press('KeyR');
+    await click(page);
+    await until(page, `g.sim.player.attack?.id === 'c2'`, 40);
+    await until(page, `g.sim.events.some((e) => e.type === 'hit')`, 40);
+    await shot('19-relevo');
+    assert.equal(await st(page, `document.querySelector('#vida .armas .activa').textContent`), 'Cuerdas');
+    await advance(page, 60);
+    // Gancho a un Pábilo lejano: viene.
+    await page.evaluate(() => {
+      const g = window.tanido;
+      g.sim.debug.freezeAi = true;
+      g.sim.player.respawnAt(0, 0.05, 6, Math.PI);
+      g.camera.snap({ x: 0, y: 0, z: 6 }, Math.PI);
+      g.foe = g.sim.spawn('pabilo', { x: 0.5, y: 0.05, z: -4 }, 0);
+    });
+    await advance(page, 50);
+    await page.keyboard.press('KeyC');
+    await until(page, `g.foe.state === 'arrastrado'`, 30);
+    await advance(page, 3);
+    await shot('20-gancho-trae');
+    await until(page, `Math.hypot(g.foe.pos.x - g.sim.player.pos.x, g.foe.pos.z - g.sim.player.pos.z) < 2.6`, 30);
+    // A una argolla: sale despedida.
+    await page.evaluate(() => {
+      const g = window.tanido;
+      g.sim.clearHostiles();
+      g.sim.player.respawnAt(9, 0.05, 4, Math.PI);
+      g.camera.snap({ x: 9, y: 0, z: 4 }, Math.PI + 0.24);
+      g.camera.pitch = -0.2;
+    });
+    await page.keyboard.press('Space');
+    await advance(page, 12);
+    await page.keyboard.press('KeyC');
+    await until(page, `g.sim.player.hook?.mode === 'ir' && g.sim.player.hook.anchor`, 30);
+    await advance(page, 3);
+    await shot('21-argolla');
+    await until(page, 'g.sim.player.pos.y > 8.5', 90);
+  },
+
+  async mudos({ page, shot }) {
+    // Las campanas nuevas llaman a quien dicen, y cada uno enseña su anuncio.
+    await enter(page, 'g.sim.debug.invincible = true;');
+    await page.mouse.move(400, 300);
+    for (const [id, x, z, attack] of [['celador', -15, 2, 0], ['goteron', -15.5, -1.8, 0], ['polilla', -15, -5.6, 0], ['sacristan', -12.6, -9.2, 1]]) {
+      await page.evaluate(([bx, bz]) => {
+        const g = window.tanido;
+        g.sim.clearHostiles();
+        g.sim.player.respawnAt(bx + 1.9, 0.05, bz, -Math.PI / 2);
+        g.camera.snap({ x: bx + 1.9, y: 0, z: bz }, -Math.PI / 2);
+      }, [x, z]);
+      await advance(page, 10);
+      if (id === 'celador') await shot('22-campanas');
+      await click(page);
+      await until(page, `g.sim.enemies.some((e) => e.def.id === '${id}')`, 60);
+      await page.evaluate(([k, i]) => {
+        const g = window.tanido;
+        g.sim.player.respawnAt(0, 0.05, 6, Math.PI);
+        g.camera.snap({ x: 0, y: 0, z: 6 }, Math.PI + 0.35);
+        g.foe = g.sim.enemies.find((e) => e.def.id === k);
+        g.foe.pos.x = 0.6;
+        g.foe.pos.z = k === 'goteron' ? -4 : k === 'polilla' ? 0.5 : 2.8;
+        g.foe.chooseAttack = () => g.foe.def.attacks[i];
+      }, [id, attack]);
+      await until(page, `g.sim.events.some((e) => e.type === 'glint')`, 900);
+      await advance(page, 5);
+      await shot(`23-${id}`);
+    }
+  },
+
+  async resonancia({ page, shot }) {
+    await enter(page, 'g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 4, Math.PI); g.camera.snap({ x: 0, y: 0, z: 4 }, Math.PI); g.sim.summon({ pabilo: 8, sacristan: 1 });');
+    await page.mouse.move(400, 300);
+    await advance(page, 50);
+    assert.equal(await st(page, 'g.audio.layers.filter(Boolean).length'), 1, 'con enemigos suena la base');
+    // Jugar variado de verdad sube rangos; cada rango abre una capa.
+    const moves = ['L', 'L', 'R', 'KeyR', 'L', 'R', 'KeyE', 'L', 'L', 'KeyR', 'L', 'R', 'KeyR', 'R', 'R', 'L', 'KeyC'];
+    let best = 0;
+    for (let i = 0; i < 110 && best < 4; i++) {
+      const m = moves[i % moves.length];
+      if (m === 'L') await click(page);
+      else if (m === 'R') await click(page, 'right');
+      else await page.keyboard.press(m);
+      await advance(page, 11);
+      best = Math.max(best, await st(page, 'g.sim.style.rank'));
+      const [rank, layers, text] = await st(page, `[g.sim.style.rank, g.audio.layers.filter(Boolean).length, document.querySelector('#resonancia b').textContent]`);
+      assert.equal(layers, rank + 1, 'una capa por rango');
+      assert.equal(text, ['Silencio', 'Murmullo', 'Eco', 'Canto', 'Clamor', 'Gloria'][rank]);
+      if (await st(page, 'g.sim.hostiles') < 4) await page.evaluate(() => window.tanido.sim.callEnemies(5));
+    }
+    assert.ok(best >= 4, `rango alcanzado: ${best}`);
+    await shot('24-clamor');
+    // Repique con su tecla.
+    await page.evaluate(() => (window.tanido.sim.repique.charge = 1));
+    await page.keyboard.press('KeyV');
+    await advance(page, 6);
+    assert.equal(await st(page, 'g.sim.repique.active'), true);
+    assert.equal(await st(page, 'g.audio.layers.filter(Boolean).length'), 7);
+    await shot('25-repique');
+    for (let i = 0; i < 4; i++) {
+      await click(page, i === 2 ? 'right' : 'left');
+      await advance(page, 12);
+    }
+    await shot('26-repique-golpes');
+    const n = await until(page, '!g.sim.repique.active', 600);
+    assert.ok(n > 380, 'dura unos ocho segundos');
+  },
+
+  async oleadas({ page, shot }) {
+    await enter(page, 'g.sim.player.respawnAt(2, 0.05, -15, Math.PI); g.camera.snap({ x: 2, y: 0, z: -15 }, Math.PI);');
+    await page.mouse.move(400, 300);
+    await click(page);
+    await until(page, 'g.sim.waves.active', 60);
+    await advance(page, 40);
+    assert.match(await page.locator('#oleada').textContent(), /Oleada 1 de 6/);
+    await shot('27-oleada');
+    for (let i = 1; i < 6; i++) {
+      await page.evaluate(() => window.tanido.sim.enemies.filter((e) => e.def.brain === 'acoso').forEach((e) => e.die(0)));
+      await until(page, `g.sim.waves.index === ${i}`, 200);
+      await advance(page, 5);
+    }
+    assert.equal(await st(page, 'g.sim.hostiles'), 20);
+    await page.evaluate(() => { const g = window.tanido; g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 6, Math.PI); g.camera.snap({ x: 0, y: 0, z: 6 }, Math.PI); });
+    await advance(page, 150);
+    await shot('28-ultima-oleada');
+    const ms = await page.evaluate(() => {
+      const g = window.tanido;
+      const t = performance.now();
+      for (let i = 0; i < 300; i++) g.frame(1 / 60 + 1e-9);
+      return (performance.now() - t) / 300;
+    });
+    console.log(`    CPU por cuadro con los veinte mezclados: ${ms.toFixed(2)} ms`);
+    assert.ok(ms < 8);
+    await page.evaluate(() => window.tanido.sim.enemies.filter((e) => e.def.brain === 'acoso').forEach((e) => e.die(0)));
+    await until(page, '!g.sim.waves.active', 100);
+    assert.match(await page.locator('#aviso').textContent(), /Los Mudos callan/);
+    await shot('29-fin');
+  },
+
   async menus({ page, shot }) {
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');

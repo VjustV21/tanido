@@ -46,6 +46,21 @@ export const keyName = (code: string): string =>
 const PAD_NAMES = ['A / ✕', 'B / ○', 'X / □', 'Y / △', 'LB / L1', 'RB / R1', 'LT / L2', 'RT / R2', 'Select', 'Start', 'L3', 'R3', 'Cruceta ↑', 'Cruceta ↓', 'Cruceta ←', 'Cruceta →'];
 export const padName = (i: number): string => (i < 0 ? '—' : (PAD_NAMES[i] ?? `Botón ${i}`));
 
+const SPARE_KEYS = ['KeyR', 'KeyC', 'KeyV', 'KeyG', 'Tab', 'ControlLeft', 'KeyT', 'KeyY'];
+const SPARE_PADS = [7, 6, 10, 12, 13];
+
+/** Une lo guardado con lo de fábrica. Una acción nueva nunca pisa una tecla que ya se hubiera elegido. */
+export function mergeBindings(saved: Partial<Bindings>): Bindings {
+  const out = { ...structuredClone(DEFAULT_BINDINGS), ...saved };
+  for (const c of Object.keys(DEFAULT_BINDINGS) as Control[]) {
+    if (saved[c]) continue;
+    const others = (Object.keys(out) as Control[]).filter((o) => o !== c).map((o) => out[o]);
+    if (others.some((o) => o.key === out[c].key)) out[c].key = SPARE_KEYS.find((k) => !others.some((o) => o.key === k)) ?? '';
+    if (out[c].pad >= 0 && others.some((o) => o.pad === out[c].pad)) out[c].pad = SPARE_PADS.find((k) => !others.some((o) => o.pad === k)) ?? out[c].pad;
+  }
+  return out;
+}
+
 /** Asigna sin duplicar: si otra acción usaba esa entrada, se intercambian. */
 export function rebind(b: Bindings, control: Control, device: 'key' | 'pad', value: string | number): void {
   const old = b[control][device];

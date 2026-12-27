@@ -163,7 +163,7 @@ export class Simulation {
     if (mine && !bell) {
       const p = this.player;
       this.style.hit(p.attack!.id, p.attackSerial, hit.power);
-      this.repique.gain((hit.power === 'ligero' ? 0.009 : hit.power === 'pesado' ? 0.018 : 0.06) * (1 + this.style.rank * 0.12));
+      this.repique.gain((hit.power === 'ligero' ? 0.005 : hit.power === 'pesado' ? 0.01 : 0.04) * (1 + this.style.rank * 0.12));
       if (this.repique.active) this.echoes.push({ at: this.tick + ECHO_DELAY + Math.ceil((hit.hitstop * 60) / 1000), target: e, damage: res.damage * ECHO_SHARE, yaw });
     }
     if (res.reaction === 'rotura') this.style.bonus(26);
@@ -185,7 +185,7 @@ export class Simulation {
     if (hit.power === 'devastador') this.slow(0.3, 9);
     if (lethal) {
       this.style.bonus(8);
-      this.repique.gain(0.02);
+      this.repique.gain(0.012);
       e.die(yaw);
     }
   }

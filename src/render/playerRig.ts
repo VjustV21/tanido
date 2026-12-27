@@ -228,8 +228,10 @@ export class PlayerRig {
     }
     // Al contacto la cuerda se estira: la punta tiene que estar donde está el golpe.
     const ph = p.attack ? attackPhase(p.attack, p.fsm.t) : 0;
-    const snap = p.attack?.hits[0]!.shape.kind === 'box' ? 1 : 0.72;
-    const lag = 1 - snap * clamp((ph - 0.7) / 0.25, 0, 1) * clamp((2 - ph) / 0.4, 0, 1);
+    const straight = p.attack?.hits[0]!.shape.kind === 'box';
+    // En los barridos, tras el contacto vuelve a curvarse.
+    const snap = straight ? 1 : 1 - 0.45 * clamp((ph - 1.1) / 0.3, 0, 1);
+    const lag = 1 - snap * clamp((ph - 0.7) / 0.2, 0, 1) * clamp((2 - ph) / 0.4, 0, 1);
     const reach = p.attack ? reachOf(p.attack) - 0.35 : 1.3;
     this.whips.forEach((w, i) => {
       const az = (i === 0 ? o.az : o.laz) * RAD;

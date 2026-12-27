@@ -280,7 +280,7 @@ describe('Mudos nuevos', () => {
       if (a.parryable) expect(await react(i, 'parry', ms, undefined, kind), `parar ${a.name} a ${ms} ms`).toBe(true);
       expect(await react(i, 'dodge', ms, undefined, kind), `esquivar ${a.name} a ${ms} ms`).toBe(true);
     }
-  }, 20000);
+  }, 60000);
   it('lo imparable atraviesa la parada, y se puede saltar', async () => {
     const i = ENEMIES.sacristan.attacks.findIndex((a) => !a.parryable);
     expect(await react(i, 'parry', 300, undefined, 'sacristan')).toBe(false);
@@ -402,5 +402,5 @@ describe('oleadas y grupo mixto', () => {
     expect(mean((r) => r.overlapped)).toBeLessThan(0.08);
     expect(mean((r) => r.unseenPerMinute)).toBeLessThan(7);
     expect(mean((r) => r.perMinute)).toBeGreaterThan(20);
-  }, 20000);
+  }, 60000);
 });

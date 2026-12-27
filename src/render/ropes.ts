@@ -31,6 +31,8 @@ export class Whip {
       this.past.unshift({ t: this.t, dir: dir.clone() });
       while (this.past.length > 2 && this.past[this.past.length - 2]!.t < this.t - LAG * 1.5) this.past.pop();
     }
+    // Congelada, la mano sigue mandando: el parón debe pillar la cuerda ya en el blanco.
+    if (dt <= 0) this.past[0]!.dir.copy(dir);
     const step = length / (ROPE_POINTS - 1);
     this.points[0]!.copy(hand);
     for (let i = 1; i < ROPE_POINTS; i++) {

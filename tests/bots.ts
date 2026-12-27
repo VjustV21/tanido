@@ -31,7 +31,7 @@ export async function fight(style: Style, foes: number, difficulty: Difficulty =
       // Reacciona al destello con ~180 ms de retraso, como una persona atenta, y falla uno de cada cuatro.
       const threat = d.sim.enemies.find((e) => {
         const s = e.state === 'ataque' ? e.attack?.strikes[0] : undefined;
-        return s && Math.round(e.fsm.t) === ticks(s.from) - 5 && distXZ(e.pos, p.pos) < 4;
+        return s && Math.round(e.fsm.t) === ticks(s.from) - 5 && distXZ(e.pos, p.pos) < 7;
       });
       if (threat && threat.seed > 0.25) press.splice(0, 9, 'dodge');
     }
@@ -51,5 +51,73 @@ export async function average(style: Style, foes: number, difficulty: Difficulty
   return {
     time: mean((r) => r.time), hits: mean((r) => r.hits), minHp: mean((r) => r.minHp),
     deaths: mean((r) => r.deaths), perfect: mean((r) => r.perfect), left: mean((r) => r.left),
+  };
+}
+
+export type Hand = 'machacón' | 'badajo' | 'dos armas';
+/** Se repiten con botones distintos por estilo; el de dos armas alterna y usa el gancho. */
+const PLANS: Record<Hand, ActionName[]> = {
+  machacón: ['light'],
+  badajo: ['light', 'light', 'heavy', 'light', 'light', 'light', 'light', 'heavy', 'heavy', 'launcher', 'light', 'light', 'light', 'heavy'],
+  'dos armas': ['light', 'light', 'heavy', 'swap', 'light', 'heavy', 'launcher', 'light', 'swap', 'light', 'light', 'heavy', 'swap', 'heavy', 'heavy', 'swap', 'light', 'heavy', 'hook', 'light', 'launcher', 'light', 'light', 'swap', 'light', 'heavy'],
+};
+
+/** Una partida entera de oleadas. */
+export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', seed = 7, limit = 900) {
+  const d = await Driver.create(FLAT, seed);
+  d.sim.setDifficulty(difficulty);
+  d.sim.waves.start();
+  const p = d.sim.player;
+  const plan = PLANS[hand];
+  const inRank = [0, 0, 0, 0, 0, 0];
+  let next = 0;
+  let wait = 0;
+  let minHp = 100;
+  let last = 0;
+  let deaths = 0;
+  let n = 0;
+  for (; n < limit * 60 && d.sim.waves.active; n++) {
+    inRank[d.sim.style.rank]!++;
+    const near = d.sim.enemies.filter((e) => e.alive).sort((a, b) => distXZ(a.pos, p.pos) - distXZ(b.pos, p.pos));
+    // Va a por quien puede alcanzar; a por los que vuelan, solo si no queda otro.
+    const foe = near.find((e) => e.pos.y < p.pos.y + 2) ?? near[0];
+    const press: ActionName[] = [];
+    d.move = { x: 0, z: 0 };
+    if (foe) {
+      const y = yawTo(p.pos, foe.pos);
+      const dist = distXZ(p.pos, foe.pos);
+      d.camYaw = y;
+      if (dist > 2) d.move = { x: Math.sin(y), z: Math.cos(y) };
+      const reach = p.weapon === 'cuerdas' ? 6 : 4;
+      if (--wait <= 0) {
+        if (dist < reach && foe.pos.y < p.pos.y + 2) {
+          press.push(plan[next++ % plan.length]!);
+          wait = 9;
+        } else if (hand === 'dos armas' && dist < 15) {
+          press.push('hook');
+          wait = 30;
+        } else if (dist < 3) {
+          // Tiene encima a una Polilla: salta y golpea.
+          press.push(p.grounded ? 'jump' : 'light');
+          wait = 9;
+        }
+      }
+      if (d.sim.repique.charge >= 1 && hand !== 'machacón') press.push('burst');
+    }
+    // Reacción al destello, con un fallo de cada cuatro. Quien machaca no mira.
+    if (hand !== 'machacón') {
+      for (const e of d.log.slice(-40)) if (e.type === 'glint' && d.sim.tick - e.tick === 17 && Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 7 && d.sim.rng.next() > 0.25) press.splice(0, 9, 'dodge');
+    }
+    d.tick(...press);
+    minHp = Math.min(minHp, p.hp);
+    for (const e of d.sim.events) {
+      if (e.type === 'playerDeath') deaths++;
+      if (e.type === 'wave') last = n;
+    }
+  }
+  const total = inRank.reduce((a, b) => a + b, 0);
+  return {
+    done: !d.sim.waves.active, wave: d.sim.waves.index, time: n / 60, finale: (n - last) / 60, minHp, deaths, hits: d.count('playerHit'), peak: d.sim.style.peak,
+    repiques: d.log.filter((e) => e.type === 'repique' && e.on).length, ranks: inRank.map((r) => Math.round((r / total) * 100)),
   };
 }

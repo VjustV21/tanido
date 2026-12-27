@@ -20,7 +20,7 @@ export interface DifficultyDef {
 export const DIFFICULTY: Record<Difficulty, DifficultyDef> = {
   historia: { name: 'Historia', hint: 'Dos atacantes, golpes suaves.', enemyDamage: 0.4, maxAttackers: 2, attackGap: 900, landingGap: 700, patience: 1.6 },
   normal: { name: 'Normal', hint: 'Tres atacantes a la vez.', enemyDamage: 1, maxAttackers: 3, attackGap: 140, landingGap: 360, patience: 1 },
-  frenesi: { name: 'Frenesí', hint: 'Tres atacantes, sin respiro.', enemyDamage: 1.6, maxAttackers: 3, attackGap: 50, landingGap: 220, patience: 0.45 },
+  frenesi: { name: 'Frenesí', hint: 'Tres atacantes, sin respiro.', enemyDamage: 2.2, maxAttackers: 3, attackGap: 50, landingGap: 220, patience: 0.45 },
 };
 
 /** Con la guardia en pie solo pasa una parte del daño. */

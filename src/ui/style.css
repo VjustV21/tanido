@@ -18,7 +18,7 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 .velo { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
 #velo-dano { background: radial-gradient(ellipse at center, transparent 45%, rgba(194, 40, 52, .72)); }
 #velo-frio { background: radial-gradient(ellipse at center, transparent 40%, rgba(130, 200, 255, .5)); }
-#velo-oro { background: radial-gradient(ellipse at center, transparent 48%, rgba(255, 180, 84, .6)); }
+#velo-oro { background: radial-gradient(ellipse at center, transparent 52%, rgba(255, 170, 74, .34)); }
 #velo-muerte { background: #0a0b1f; transition: opacity .5s; display: grid; place-items: center; font: 400 34px var(--titulo); color: var(--bruma); }
 
 #vida { position: fixed; left: 34px; bottom: 34px; width: 330px; pointer-events: none; }

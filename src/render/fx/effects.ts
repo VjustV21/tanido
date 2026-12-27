@@ -32,6 +32,8 @@ export class Effects {
   private readonly p = new Vector3();
   private ambientClock = 0;
   private auraClock = 0;
+  /** Golpes ya dibujados en este cuadro. */
+  private crowd = 0;
   /** Resonancia (0..5) y Repique, que visten los golpes. */
   rank = 0;
   repique = false;
@@ -66,8 +68,10 @@ export class Effects {
         p.set(e.pos.x, e.pos.y, e.pos.z);
         const big = e.power !== 'ligero';
         const blocked = e.reaction === 'guardia';
-        star(big ? 2.7 : 1.8, blocked ? COLD : HOT, big ? 0.17 : 0.12, 0.3 + Math.random() * 1.2);
-        fx.sparks(p, e.yaw, big ? 20 : 11, big ? 17 : 12, big ? 2.1 : 1.3, blocked ? COLD : big ? HOT : CORAL);
+        // Diez golpes en el mismo instante no pueden ser diez fogonazos.
+        const k = 1 / (1 + Math.max(0, this.crowd++ - 1) * 0.5);
+        star((big ? 2.7 : 1.8) * k, blocked ? COLD : HOT, big ? 0.17 : 0.12, 0.3 + Math.random() * 1.2);
+        fx.sparks(p, e.yaw, Math.ceil((big ? 20 : 11) * k), big ? 17 : 12, big ? 2.1 : 1.3, blocked ? COLD : big ? HOT : CORAL);
         if (big) fx.puffs(p, 4, 0.2, 2, DUST, 0.5, 0.2);
         // Cada rango viste el golpe: más chispa, luego anillo, luego destello largo.
         if (!blocked && this.rank >= 2) fx.sparks(p, e.yaw, this.rank * 2, 10 + this.rank, 2.4, RANK_COLOR[this.rank]!, 0.05, 0.6);
@@ -205,10 +209,10 @@ export class Effects {
           fx.add('ring', p, { color: GOLD, size: 3, max: 0.5, alpha: 0.4 });
           break;
         }
-        for (const [size, max, alpha] of [[14, 0.7, 0.6], [9, 0.5, 0.8], [5, 0.34, 0.8]] as const) fx.add('ring', p, { color: GOLD, size, max, alpha });
+        for (const [size, max, alpha] of [[14, 0.7, 0.4], [9, 0.5, 0.3]] as const) fx.add('ring', p, { color: GOLD, size, max, alpha });
         p.y += 1;
-        fx.sparks(p, 0, 60, 20, 6.28, GOLD, 0.07, 0.7);
-        this.flare(p, GOLD, 60, 0.5);
+        fx.sparks(p, 0, 40, 20, 6.28, GOLD, 0.05, 0.7);
+        this.flare(p, GOLD, 26, 0.4);
         feel.shake(0.6);
         feel.kick(-9);
         feel.screenFlash('repique', 1);
@@ -278,6 +282,7 @@ export class Effects {
   }
 
   update(dt: number, camera: Camera, focus: Vector3): void {
+    this.crowd = 0;
     this.aura(dt, focus);
     this.ambientClock -= dt;
     if (this.ambientClock <= 0) {

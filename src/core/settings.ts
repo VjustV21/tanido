@@ -1,4 +1,4 @@
-import { DEFAULT_BINDINGS, type Bindings } from '../input/bindings';
+import { DEFAULT_BINDINGS, mergeBindings, type Bindings } from '../input/bindings';
 import type { Difficulty } from '../sim/combat/damage';
 
 export type Quality = 'alta' | 'media' | 'baja';
@@ -33,7 +33,7 @@ export function loadSettings(): Settings {
   const base = defaults();
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
-    const out = { ...base, ...raw, bindings: { ...base.bindings, ...(raw.bindings ?? {}) } };
+    const out = { ...base, ...raw, bindings: mergeBindings(raw.bindings ?? {}) };
     for (const k of Object.keys(base) as (keyof Settings)[]) {
       if (typeof out[k] !== typeof base[k]) (out as Record<string, unknown>)[k] = base[k];
     }

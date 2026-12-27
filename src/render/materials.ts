@@ -23,11 +23,14 @@ vec3 atmosphere(vec3 dir){
   return c;
 }`;
 
+/** Pecho de la Tañedora en el mundo. */
+export const focus = { value: new Vector3() };
+
 /**
  * Material único del juego: colores por vértice, brillo propio por vértice (`glow`), destello por
  * instancia (`iFlash`), luz de contorno para que las siluetas se lean y niebla con altura.
  */
-export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number }): MeshStandardMaterial {
+export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number; veil?: boolean }): MeshStandardMaterial {
   const m = new MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -40,7 +43,7 @@ export function stylized(opts: { instanced: boolean; roughness?: number; metalne
   /** Fracción de niebla: el horizonte usa menos para que el hito se recorte. */
   const haze = opts.haze ?? 1;
   m.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {
-    Object.assign(s.uniforms, fogUniforms);
+    Object.assign(s.uniforms, fogUniforms, { uFocus: focus });
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -65,6 +68,7 @@ ${opts.instanced ? 'vFlash = iFlash;' : ''}`,
         `#include <common>
 varying float vGlow; varying vec3 vWorld;
 ${opts.instanced ? 'varying vec4 vFlash;' : ''}
+${opts.veil ? 'uniform vec3 uFocus;' : ''}
 ${ATMOSPHERE_GLSL}
 // Trama 4x4: lo que se pega a la cámara se desvanece en vez de tapar el combate.
 float bayer(vec2 p){ vec2 a = mod(floor(p), 4.0); vec2 b = floor(a * 0.5); vec2 c = mod(a, 2.0);
@@ -73,7 +77,13 @@ float bayer(vec2 p){ vec2 a = mod(floor(p), 4.0); vec2 b = floor(a * 0.5); vec2 
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
-${opts.instanced ? 'if (smoothstep(1.1, 3.4, length(vWorld - cameraPosition)) < bayer(gl_FragCoord.xy)) discard;' : ''}`,
+${opts.instanced ? `float keep = smoothstep(${opts.veil ? '1.6, 4.4' : '1.1, 3.4'}, length(vWorld - cameraPosition));` : ''}
+${opts.veil ? `// Quien se cruza entre la cámara y la Tañedora se vuelve trama: nunca la tapa.
+vec3 sight = uFocus - cameraPosition; float far = length(sight); sight /= far;
+float along = dot(vWorld - cameraPosition, sight);
+float off = length(vWorld - cameraPosition - sight * along);
+keep = min(keep, max(smoothstep(far - 1.6, far - 0.7, along), smoothstep(0.7, 1.7, off) + 0.22));` : ''}
+${opts.instanced ? 'if (keep < bayer(gl_FragCoord.xy)) discard;' : ''}`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -95,7 +105,7 @@ ${opts.instanced ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,
 }`,
       );
   };
-  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}`;
+  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}-${opts.veil ?? false}`;
   return m;
 }
 
