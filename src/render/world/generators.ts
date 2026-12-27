@@ -66,7 +66,7 @@ export function rock(rng: Rng, bevel: number, flat = 0.75): BufferGeometry {
 export function ruin(rng: Rng, [w, h, d]: readonly [number, number, number], bevel: number, damage: number): BufferGeometry {
   const half = new Vector3(w, h, d).multiplyScalar(0.5);
   let f = brick(half.x, half.y, half.z);
-  const b = Math.min(bevel, h * 0.3, d * 0.3);
+  const b = Math.min(bevel, w * 0.3, h * 0.3, d * 0.3);
   for (const [i, j] of [[0, 1], [1, 2], [0, 2]] as const) for (const s of [-1, 1]) for (const t of [-1, 1]) {
     const n = new Vector3().setComponent(i, s).setComponent(j, t).normalize();
     f = cut(f, n, (half.getComponent(i) + half.getComponent(j) - b * rng.range(0.7, 1.5)) / Math.SQRT2);
@@ -75,6 +75,36 @@ export function ruin(rng: Rng, [w, h, d]: readonly [number, number, number], bev
     if (rng.next() > damage) continue;
     const n = new Vector3(x * rng.range(0.4, 1), y * rng.range(0.4, 1), z * rng.range(0.4, 1)).normalize();
     f = cut(f, n, n.x * x * half.x * x * x + n.y * half.y * y + n.z * half.z * z - Math.min(w, d) * rng.range(0.05, 0.2));
+  }
+  return build(f);
+}
+
+/** Losa en cuña: de ancho `w0` a `w1` a lo largo de Z, que empieza en 0. */
+export function wedge(rng: Rng, w0: number, w1: number, h: number, d: number, bevel: number, damage: number): BufferGeometry {
+  const wide = ruin(rng, [Math.max(w0, w1), h, d], bevel, damage);
+  const p = wide.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const k = p.getZ(i) / d + 0.5;
+    p.setX(i, (p.getX(i) / Math.max(w0, w1)) * (w0 + (w1 - w0) * k));
+    p.setZ(i, p.getZ(i) + d / 2);
+  }
+  wide.computeVertexNormals();
+  return wide;
+}
+
+/** Tambor de columna de esas medidas, facetado y con mordiscos. */
+export function drum(rng: Rng, r: number, h: number, bevel: number, damage: number, sides = 11): BufferGeometry {
+  let f = brick(r, h / 2, r);
+  for (let i = 0; i < sides; i++) {
+    const a = (i / sides) * Math.PI * 2;
+    const n = new Vector3(Math.sin(a), 0, Math.cos(a));
+    f = cut(f, n, r * 0.97);
+    for (const s of [-1, 1]) f = cut(f, n.clone().setY(s).normalize(), (r * 0.97 + h / 2 - bevel) / Math.SQRT2);
+  }
+  for (let i = 0; i < 3; i++) if (rng.next() < damage) {
+    const a = rng.range(0, 6.3);
+    const s = rng.sign();
+    f = cut(f, new Vector3(Math.sin(a), s, Math.cos(a)).normalize(), (r + h / 2 - r * rng.range(0.15, 0.4)) / Math.SQRT2);
   }
   return build(f);
 }

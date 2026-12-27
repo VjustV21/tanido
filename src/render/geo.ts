@@ -15,15 +15,38 @@ import {
   Vector3,
 } from 'three';
 
+import { Rng } from '../core/rng';
 import { PAL } from './palette';
+import { ruin } from './world/generators';
 import { LAYER } from './world/looks';
 
 /** Qué material del mundo le toca a cada color de la paleta. Los demás (telas, cera, luces) se quedan lisos. */
 const KIND = new Map<Color, number>([
-  ...[PAL.stone, PAL.stoneDark, PAL.stoneLight, PAL.indigo, PAL.indigoMid].map((c) => [c, LAYER.stone] as const),
+  ...[PAL.stone, PAL.stoneDark, PAL.stoneLight, PAL.indigo, PAL.indigoMid, PAL.mist].map((c) => [c, LAYER.stone] as const),
   ...[PAL.bronze, PAL.bronzeDark, PAL.patina].map((c) => [c, LAYER.bronze] as const),
   [PAL.wood, LAYER.wood],
 ]);
+/** Los tonos mezclados toman el material del color de la paleta más parecido. */
+function kindOf(c: Color): number {
+  const known = KIND.get(c);
+  if (known !== undefined) return known;
+  const far = (p: Color): number => (p.r - c.r) ** 2 + (p.g - c.g) ** 2 + (p.b - c.b) ** 2;
+  // El azul del abrigo se parece demasiado a la piedra: quien quiera tela, que use su color tal cual.
+  const near = Object.values(PAL).filter((p) => p !== PAL.coat && p !== PAL.coatLight).reduce<Color>((a, b) => (far(b) < far(a) ? b : a), PAL.stone);
+  const k = KIND.get(near) ?? -1;
+  KIND.set(c, k);
+  return k;
+}
+
+/** Acabado de las primitivas: canto rebajado (m), roturas 0..1 y cuánto aclara el uso los cantos. */
+export interface Finish {
+  bevel: number;
+  damage?: number;
+  wear?: number;
+  seed?: number;
+  /** Guarda también la versión sencilla, para verla de lejos. */
+  lod?: boolean;
+}
 
 export interface Place {
   at?: readonly [number, number, number];
@@ -49,16 +72,30 @@ export class Geo {
   private readonly sof: number[] = [];
   private loose = false;
   private seed = 11;
+  /** La misma pieza sin rebajes. */
+  readonly lite: Geo | null;
+  private readonly rng: Rng;
+
+  constructor(private readonly finish?: Finish) {
+    this.lite = finish?.lod ? new Geo() : null;
+    this.rng = new Rng(finish?.seed ?? 1);
+  }
 
   private rand(): number {
     this.seed = (this.seed * 16807) % 2147483647;
     return this.seed / 2147483647;
   }
 
-  add(src: BufferGeometry, color: Color, p: Place = {}): this {
+  /** `lite`: qué se ve de lejos; `null`, nada. */
+  add(src: BufferGeometry, color: Color, p: Place = {}, lite: BufferGeometry | null = src): this {
+    if (this.lite && lite) this.lite.add(lite === src ? src.clone() : lite, color, p);
+    const wear = p.glow ? 0 : (this.finish?.wear ?? 0);
     const g = src.index ? src.toNonIndexed() : src;
     const s = p.scale ?? 1;
     const [sx, sy, sz] = typeof s === 'number' ? [s, s, s] : s;
+    // Un canto rebajado no mira a ningún eje: es lo que el uso pule.
+    if (wear) g.computeVertexNormals();
+    const own = wear ? g.getAttribute('normal').clone() : null;
     g.applyMatrix4(
       new Matrix4().compose(
         new Vector3(...(p.at ?? [0, 0, 0])),
@@ -70,13 +107,17 @@ export class Geo {
     const a = g.getAttribute('position');
     const n = g.getAttribute('normal');
     let k = 1;
+    const kind = kindOf(color);
     for (let i = 0; i < a.count; i++) {
-      if (i % 3 === 0) k = 1 + (this.rand() - 0.5) * 2 * (p.vary ?? 0.1);
+      if (i % 3 === 0) {
+        k = 1 + (this.rand() - 0.5) * 2 * (p.vary ?? 0.1);
+        if (own && src.userData['edged'] && Math.max(Math.abs(own.getX(i)), Math.abs(own.getY(i)), Math.abs(own.getZ(i))) < 0.97) k *= 1 + wear;
+      }
       this.pos.push(a.getX(i), a.getY(i), a.getZ(i));
       this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
       this.col.push(color.r * k, color.g * k, color.b * k);
       this.glo.push(p.glow ?? 0);
-      this.kin.push(p.glow ? -1 : (KIND.get(color) ?? -1));
+      this.kin.push(p.glow ? -1 : kind);
       const [w, ox, oz] = p.soft?.(a.getX(i), a.getY(i), a.getZ(i)) ?? [0, 0, 0];
       this.sof.push(w, ox * w, oz * w);
       this.loose ||= w > 0;
@@ -85,23 +126,40 @@ export class Geo {
   }
 
   box(w: number, h: number, d: number, c: Color, p?: Place): this {
-    return this.add(new BoxGeometry(w, h, d), c, p);
+    const f = this.finish;
+    const plain = new BoxGeometry(w, h, d);
+    const least = Math.min(w, h, d);
+    if (!f || p?.glow || least < 0.012) return this.add(plain, c, p);
+    const g = ruin(this.rng, [w, h, d], Math.min(f.bevel, least * 0.28), least > 0.1 ? (f.damage ?? 0) : 0);
+    g.userData['edged'] = true;
+    return this.add(g, c, p, plain);
   }
   cyl(rTop: number, rBottom: number, h: number, seg: number, c: Color, p?: Place): this {
-    return this.add(new CylinderGeometry(rTop, rBottom, h, seg), c, p);
+    const f = this.finish;
+    const plain = new CylinderGeometry(rTop, rBottom, h, seg);
+    const b = f ? Math.min(f.bevel, h * 0.2, Math.max(rTop, rBottom) * 0.3) : 0;
+    if (!f || p?.glow || b < 0.003) return this.add(plain, c, p);
+    // Con canto y una pizca de panza: nada torneado a mano sale recto.
+    const lip = (r: number): number => Math.max(0, r - b);
+    const mid = ((rTop + rBottom) / 2) * 1.025;
+    const prof: [number, number][] = [[0, -h / 2], [lip(rBottom), -h / 2], [rBottom, -h / 2 + b], [mid, 0], [rTop, h / 2 - b], [lip(rTop), h / 2], [0, h / 2]];
+    return this.add(new LatheGeometry(prof.map(([r, y]) => new Vector2(r, y)), Math.round(seg * 1.4)), c, p, plain);
   }
   cone(r: number, h: number, seg: number, c: Color, p?: Place): this {
-    return this.add(new ConeGeometry(r, h, seg), c, p);
+    const plain = new ConeGeometry(r, h, seg);
+    return this.finish && !p?.glow ? this.add(new ConeGeometry(r, h, Math.round(seg * 1.4), 3), c, p, plain) : this.add(plain, c, p);
   }
   ico(r: number, detail: number, c: Color, p?: Place): this {
     return this.add(new IcosahedronGeometry(r, detail), c, p);
   }
   torus(r: number, tube: number, seg: number, c: Color, p?: Place): this {
-    return this.add(new TorusGeometry(r, tube, 5, seg), c, p);
+    const plain = new TorusGeometry(r, tube, 5, seg);
+    return this.finish ? this.add(new TorusGeometry(r, tube, 7, Math.round(seg * 1.4)), c, p, plain) : this.add(plain, c, p);
   }
   /** Revolución de un perfil [radio, altura]. */
   lathe(profile: readonly (readonly [number, number])[], seg: number, c: Color, p?: Place): this {
-    return this.add(new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), seg), c, p);
+    const turn = (n: number): LatheGeometry => new LatheGeometry(profile.map(([r, y]) => new Vector2(r, y)), n);
+    return this.finish ? this.add(turn(Math.round(seg * 1.5)), c, p, turn(seg)) : this.add(turn(seg), c, p);
   }
 
   /** `kinds`: con la capa de material de cada vértice, para `worldMaterial`. */

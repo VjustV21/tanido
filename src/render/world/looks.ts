@@ -38,11 +38,46 @@ const FOUNDRY: WorldLook = {
   density: { rocks: 0.9, ruins: 0.22, bronze: 0.14 },
 };
 
+/** Misma obra, otro barrio: solo lo que cambia. */
+const vary = (base: number, seed: number, o: { [K in keyof WorldLook]?: Partial<WorldLook[K]> } = {}): WorldLook => ({
+  ...FOUNDRY, seed, patina: (o.patina as Color) ?? FOUNDRY.patina, scale: (o.scale as number) ?? FOUNDRY.scale, relief: (o.relief as number) ?? FOUNDRY.relief,
+  tint: { ...FOUNDRY.tint, ...o.tint },
+  earth: { ...FOUNDRY.earth, base, ...o.earth },
+  env: { ...FOUNDRY.env, ...o.env },
+  mist: { ...FOUNDRY.mist, base, ...o.mist },
+  shape: { ...FOUNDRY.shape, ...o.shape },
+  density: { ...FOUNDRY.density, ...o.density },
+});
+const ALL = Infinity;
+
 export interface WorldZone {
   id: string;
   /** Rectángulo en planta: x0, z0, x1, z1. */
   area: readonly [number, number, number, number];
   look: WorldLook;
 }
-export const ZONES: readonly WorldZone[] = [{ id: 'patio', area: [-22, -64, 22, -34], look: FOUNDRY }];
-export const zoneAt = (x: number, z: number): WorldZone | undefined => ZONES.find(({ area: [x0, z0, x1, z1] }) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+/** Gana la primera que contenga el punto; la última lo contiene todo. */
+export const ZONES: readonly [WorldZone, ...WorldZone[]] = [
+  { id: 'calle', area: [-ALL, -34, ALL, ALL], look: vary(0, 12, { density: { rocks: 0.5, bronze: 0.06 }, shape: { damage: 0.25 } }) },
+  { id: 'patio', area: [-22, -64, 22, -34], look: FOUNDRY },
+  // Gradas: lo que se soltó; roca viva y casi sin polvo.
+  { id: 'gradas', area: [-ALL, -84, 15, -34], look: vary(2, 23, { shape: { damage: 0.6 }, earth: { amount: 0.3 } }) },
+  // Corro: hundido y verde de óxido.
+  { id: 'corro', area: [15, -106, ALL, -34], look: vary(3, 47, { tint: { stone: c('#dfe9f2'), earth: c('#cfe6d8') }, patina: c('#57a08c'), earth: { amount: 0.75 }, density: { rocks: 1.1, ruins: 0.35 } }) },
+  // Taller de cera: piedra tibia, hollín y poca niebla.
+  { id: 'cera', area: [-ALL, -140, -24.5, -84], look: vary(8, 58, { tint: { stone: c('#ffe9df'), earth: c('#fff0d2') }, env: { horizon: c('#6a4a72') }, earth: { amount: 0.6 } }) },
+  // Tendederos: altos y limpios, piedra violeta.
+  { id: 'telas', area: [24.5, -140, ALL, -106], look: vary(14, 69, { tint: { stone: c('#eedfff') }, earth: { amount: 0.3 }, shape: { damage: 0.2 }, mist: { density: 0.012 } }) },
+  { id: 'plaza', area: [-24.5, -140, 24.5, -84], look: vary(8, 71, { shape: { damage: 0.22 }, density: { ruins: 0.1 }, earth: { amount: 0.4 } }) },
+  { id: 'atrio', area: [-ALL, -188, ALL, -140], look: vary(10, 83, { tint: { stone: c('#ffffff') }, density: { ruins: 0.3, bronze: 0.2 } }) },
+  // Campanario: sillares oscuros y mucho bronce caído.
+  { id: 'torre', area: [-ALL, -ALL, ALL, ALL], look: vary(20, 97, { tint: { stone: c('#dcd8f6'), bronze: c('#ffcf9c') }, density: { rocks: 0.6, bronze: 0.3 }, mist: { density: 0.01 } }) },
+];
+export const zoneAt = (x: number, z: number): WorldZone => ZONES.find(({ area: [x0, z0, x1, z1] }) => x >= x0 && x <= x1 && z >= z0 && z <= z1) ?? ZONES[0];
+
+export const ROOM = vary(0, 7, { density: { ruins: 0.15 } });
+/** Piezas que se mueven: sin tierra ni niebla propia. La textura va pegada a ellas. */
+export const LOOSE = vary(-1e4, 5, { scale: 2, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
+/** La Campana y las agujas: la misma textura a escala de montaña. */
+export const HORIZON = vary(-1e4, 5, { scale: 46, relief: 0.7, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
+export const FINISH = { bevel: 0.05, damage: 0.12, wear: 0.18 };

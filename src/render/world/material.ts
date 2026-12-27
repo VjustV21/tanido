@@ -8,8 +8,10 @@ import { environment, surfaceMaps } from './textures';
  * triplanares, tierra según altura e inclinación, óxido, entorno y niebla posada.
  * Un solo programa para todas las zonas: solo cambian los uniformes. `kind` dice la capa de cada vértice; -1, ninguna.
  */
-export function worldMaterial(look: WorldLook): MeshStandardMaterial {
-  const m = stylized({ instanced: false, rim: 0.1 });
+export function worldMaterial(look: WorldLook, opts: Partial<Parameters<typeof stylized>[0]> & { local?: boolean } = {}): MeshStandardMaterial {
+  const { local = false, ...rest } = opts;
+  const m = stylized({ instanced: false, rim: 0.1, ...rest });
+  const inner = m.customProgramCacheKey();
   m.envMap = environment(look.env);
   m.addEventListener('dispose', () => m.envMap?.dispose());
   m.envMapIntensity = look.env.intensity;
@@ -27,16 +29,16 @@ export function worldMaterial(look: WorldLook): MeshStandardMaterial {
     base(s, r);
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
-      .replace('attribute float glow;', 'attribute float glow; attribute float kind; varying float vKind; varying vec3 vTri;')
+      .replace('attribute float glow;', 'attribute float glow; attribute float kind; varying float vKind; varying vec3 vTri; varying mat3 vTurn;')
       .replace('vGlow = glow;', 'vGlow = glow; vKind = kind;')
       // Lo que se mueve lleva la textura pegada: por eso no son coordenadas del mundo.
-      .replace('vWorld = (modelMatrix * wp).xyz;', 'vTri = wp.xyz; vWorld = (modelMatrix * wp).xyz;');
+      .replace('vWorld = (modelMatrix * wp).xyz;', `${local ? 'vTri = position; vTurn = mat3(modelMatrix) * mat3(instanceMatrix);' : 'vTri = wp.xyz; vTurn = mat3(modelMatrix);'} vWorld = (modelMatrix * wp).xyz;`);
     s.fragmentShader = s.fragmentShader
       .replace(
         'varying float vGlow;',
         `precision highp sampler2DArray;
 uniform sampler2DArray uMaps; uniform vec3 uTint[4]; uniform vec3 uPatina; uniform vec2 uTexel; uniform vec4 uEarth; uniform vec3 uMist;
-varying float vKind; varying vec3 vTri; varying float vGlow;
+varying float vKind; varying vec3 vTri; varying mat3 vTurn; varying float vGlow;
 // Tres proyecciones en una: xyz es cuánto se inclina la normal; rough y alto van aparte.
 vec3 triplanar(float layer, vec3 p, vec3 w, vec3 dx, vec3 dy, out vec2 ra){
   vec4 a = textureGrad(uMaps, vec3(p.zy, layer), dx.zy, dy.zy);
@@ -55,7 +57,8 @@ if (vKind > -0.5) {
   vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float layer = floor(vKind + 0.5);
   vec3 p = vTri * uTexel.x, dx = dFdx(p), dy = dFdy(p);
-  vec3 w = pow(abs(faceN), vec3(5.0)); w /= w.x + w.y + w.z;
+  vec3 ownN = normalize(cross(dFdx(vTri), dFdy(vTri)));
+  vec3 w = pow(abs(ownN), vec3(5.0)); w /= w.x + w.y + w.z;
   vec2 ra; bend = triplanar(layer, p, w, dx, dy, ra);
   vec3 tone = diffuseColor.rgb * uTint[int(layer)] * mix(0.62, 1.32, ra.y);
   worldRough = ra.x; worldMetal = 0.04;
@@ -82,7 +85,7 @@ if (vKind > -0.5) {
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = worldRough;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = worldMetal;')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * bend);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * (vTurn * bend));')
       .replace(
         '  gl_FragColor.rgb = mix(gl_FragColor.rgb, atmosphere(ray / d),',
         `  float drop = (vWorld.y - cameraPosition.y) / uMist.y;
@@ -91,6 +94,6 @@ if (vKind > -0.5) {
   gl_FragColor.rgb = mix(gl_FragColor.rgb, atmosphere(ray / d),`,
       );
   };
-  m.customProgramCacheKey = () => 'world';
+  m.customProgramCacheKey = () => `world-${local}-${inner}`;
   return m;
 }

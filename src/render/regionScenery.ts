@@ -1,4 +1,4 @@
-import { Color, Euler, Group, Matrix4, Mesh, Quaternion, Vector3, type DirectionalLight, type MeshStandardMaterial, type Object3D, type PointLight } from 'three';
+import { type Box3, Color, Euler, Group, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry, type DirectionalLight, type MeshStandardMaterial, type Object3D, type PointLight } from 'three';
 import { clamp, damp } from '../core/math';
 import { Rng } from '../core/rng';
 import type { SimEvent } from '../sim/events';
@@ -8,17 +8,16 @@ import type { Simulation } from '../sim/sim';
 import { Batches, type Flash } from './batch';
 import { disposeScene } from './dispose';
 import { Geo } from './geo';
-import { fogUniforms, stylized } from './materials';
-import { WorldKit } from './world/kit';
-import { ZONES, zoneAt } from './world/looks';
+import { fogUniforms } from './materials';
+import { FAR, WorldKit } from './world/kit';
+import { FINISH, HORIZON, LOOSE, ZONES, zoneAt } from './world/looks';
 import { worldMaterial } from './world/material';
 import { PAL } from './palette';
 import { drawProp } from './props';
-import { followSun, greatBell, hookRing, lighting, masonry, pillar, rockGeos, skyDome, spire, SURFACE, trapezoid, type Stage } from './scenery';
+import { followSun, greatBell, hookRing, lighting, rockGeos, skyDome, spire, type Stage } from './scenery';
 
 /** Lado de los trozos en que se parte lo estático: lo que queda fuera de plano no se dibuja. */
 const CELL = 34;
-const TILE = 2.4;
 const FALL = 17;
 
 interface Rock {
@@ -53,6 +52,9 @@ export class RegionScenery implements Stage {
   private readonly shards: Shard[] = [];
   private readonly parts: Batches<'a' | 'b' | 'c' | 'slab' | 'plate' | 'mark' | 'lit' | 'echo' | 'mote'>;
   private readonly floor: Mesh;
+  /** Cada trozo, con y sin rebajes. */
+  private readonly lods: { mesh: Mesh; box: Box3; near: BufferGeometry; far: BufferGeometry }[] = [];
+  private readonly kits: WorldKit[] = [];
   private readonly bell: Mesh;
   private readonly bellTop: number;
   /** Cuánto ha bajado, 0..1, y cuánto se balancea. */
@@ -77,59 +79,56 @@ export class RegionScenery implements Stage {
     const { root } = this;
     parent.add(root);
     const rng = new Rng(77);
-    const mat = stylized({ instanced: false, rim: 0.12, roughness: 0.88 });
 
     // --- Lo que no se mueve, por trozos.
     const cells = new Map<string, Geo>();
     const cell = (x: number, z: number): Geo => {
-      const key = `${zoneAt(x, z)?.id ?? ''}:${Math.round(x / CELL)},${Math.round(z / CELL)}`;
-      const g = cells.get(key) ?? new Geo();
+      const key = `${zoneAt(x, z).id}:${Math.round(x / CELL)},${Math.round(z / CELL)}`;
+      const g = cells.get(key) ?? new Geo({ ...FINISH, lod: true, seed: cells.size + 1 });
       cells.set(key, g);
       return g;
     };
-    // Zonas con aspecto propio: mismo código para todas, solo cambian sus datos.
+    // Cada zona, su aspecto: mismo código para todas, solo cambian sus datos.
     const worlds = new Map(ZONES.map((z) => [z.id, { mat: worldMaterial(z.look), kit: new WorldKit(z.look) }]));
-    const worldAt = (x: number, z: number) => worlds.get(zoneAt(x, z)?.id ?? '');
-    const walk = def.goals.flatMap((g) => g.path);
+    const worldAt = (x: number, z: number) => worlds.get(zoneAt(x, z).id)!;
+    const walk = def.goals.flatMap((g) => [...g.path, ...(g.alt ?? [])]);
     const clear = (x: number, y: number, z: number): boolean => !walk.some((q) => Math.abs(q.y - y) < 3 && Math.hypot(q.x - x, q.z - z) < 4.5) && !def.movers.some(({ solid: m }) => Math.abs(m.c[0] - x) < m.h[0] + 1.5 && Math.abs(m.c[2] - z) < m.h[2] + 2.5);
-    for (const s of level.solids) {
-      const kit = s.kind === 'box' && s.surface !== 'madera' ? worldAt(s.c[0], s.c[2])?.kit : undefined;
-      const g = cell(s.c[0], s.c[2]);
-      // Lo de antes se sigue echando a suertes, aunque no se use, para que el resto de la región no cambie.
-      this.solid(kit ? new Geo() : g, s, rng);
-      if (!kit || s.kind !== 'box') continue;
-      if (s.surface === 'losa' || s.surface === 'roca') {
-        kit.deck(g, s);
-        kit.litter(s, clear);
-      } else kit.wall(g, s);
-    }
+    for (const s of level.solids) this.solid(cell(s.c[0], s.c[2]), s, rng, worldAt(s.c[0], s.c[2]).kit, clear);
     for (const p of def.props) if (p.kind !== 'campana') drawProp(cell(p.x, p.z), p, rng);
     for (const a of level.anchors ?? []) hookRing(cell(a.x, a.z), a);
     this.clues(cell);
-    for (const [key, g] of cells) this.mesh(g, worlds.get(key.split(':')[0]!)?.mat ?? mat);
-    for (const { mat: m, kit } of worlds.values()) kit.mount(root, m);
+    for (const [key, g] of cells) {
+      const mesh = this.mesh(g, worlds.get(key.split(':')[0]!)!.mat);
+      mesh.geometry.computeBoundingBox();
+      this.lods.push({ mesh, box: mesh.geometry.boundingBox!, near: mesh.geometry, far: g.lite!.build(true) });
+    }
+    for (const { mat: m, kit } of worlds.values()) {
+      kit.mount(root, m);
+      this.kits.push(kit);
+    }
 
     // --- Lo que se mueve: puertas y trozos de barrio.
     for (const d of def.movers) {
-      const g = new Geo();
+      const { mat, kit } = worldAt(d.solid.c[0], d.solid.c[2]);
+      const g = new Geo(FINISH);
       const local: BoxSolid = { ...d.solid, c: [0, 0, 0] };
       if (d.look === 'puerta') door(g, local);
       else {
-        slabs(g, local, rng);
-        roots(g, local, rng);
+        kit.bake(g, () => kit.deck(g, local));
         edge(g, local);
       }
-      this.movers.push({ mesh: this.mesh(g, worldAt(d.solid.c[0], d.solid.c[2])?.mat ?? mat), tilt: new Vector3(rng.range(-0.5, 0.5), rng.range(-0.6, 0.6), rng.range(-0.5, 0.5)) });
+      this.movers.push({ mesh: this.mesh(g, mat), tilt: new Vector3(rng.range(-0.5, 0.5), rng.range(-0.6, 0.6), rng.range(-0.5, 0.5)) });
     }
-    const f = new Geo();
-    for (const s of def.boss.floor) bossFloor(f, s, rng);
-    this.floor = this.mesh(f, mat);
+    const f = new Geo(FINISH);
+    const summit = worldAt(def.boss.zones[0]!.x, def.boss.zones[0]!.z);
+    for (const s of def.boss.floor) bossFloor(f, s, rng, summit.kit);
+    this.floor = this.mesh(f, summit.mat);
 
     // La última campana cuelga sobre el duelo: baja con el suelo y se rompe con él.
     const last = def.props.find((p) => p.kind === 'campana')!;
-    const b = new Geo();
+    const b = new Geo(FINISH);
     drawProp(b, { ...last, x: 0, y: 0, z: 0 }, rng);
-    this.bell = this.mesh(b, mat);
+    this.bell = this.mesh(b, summit.mat);
     this.bell.position.set(last.x, last.y, last.z);
     this.bellTop = last.y;
 
@@ -144,7 +143,7 @@ export class RegionScenery implements Stage {
       if (z < -80 && Math.abs(x) < 58) continue;
       spire(h, rng, x, z);
     }
-    this.far = new Mesh(h.build(), stylized({ instanced: false, rim: 0.05, roughness: 0.95, haze: 0.2 }));
+    this.far = new Mesh(h.build(true), worldMaterial(HORIZON, { rim: 0.05, haze: 0.2 }));
     this.far.frustumCulled = false;
     root.add(this.far, skyDome());
 
@@ -152,15 +151,15 @@ export class RegionScenery implements Stage {
     this.parts = new Batches(
       root,
       {
-        ...rockGeos(),
-        slab: new Geo().box(1, 0.16, 1, PAL.stone, { vary: 0.25 }).build(),
-        plate: new Geo().lathe([[0.9, 0.6], [1.05, 0], [1.4, -0.6]], 4, PAL.bronze, { at: [0, 0, -1], scale: [1, 1, 0.9], vary: 0.25 }).build(),
+        ...rockGeos(FINISH),
+        slab: new Geo(FINISH).box(1, 0.16, 1, PAL.stone, { vary: 0.25 }).build(true),
+        plate: new Geo().lathe([[0.9, 0.6], [1.05, 0], [1.4, -0.6]], 4, PAL.bronze, { at: [0, 0, -1], scale: [1, 1, 0.9], vary: 0.25 }).build(true),
         mark: this.beacon(0.25),
         lit: this.beacon(1.5),
-        echo: new Geo().ico(0.2, 0, PAL.coralHot, { scale: [0.7, 1.5, 0.5], glow: 1.7 }).box(0.03, 0.9, 0.03, PAL.coral, { rot: [0, 0, 0.5], glow: 1.4 }).build(),
-        mote: new Geo().ico(0.07, 0, PAL.coral, { glow: 1.6 }).build(),
+        echo: new Geo().ico(0.2, 0, PAL.coralHot, { scale: [0.7, 1.5, 0.5], glow: 1.7 }).box(0.03, 0.9, 0.03, PAL.coral, { rot: [0, 0, 0.5], glow: 1.4 }).build(true),
+        mote: new Geo().ico(0.07, 0, PAL.coral, { glow: 1.6 }).build(true),
       },
-      stylized({ instanced: true, rim: 0.3 }),
+      worldMaterial(LOOSE, { instanced: true, rim: 0.3, local: true }),
       200,
     );
     const path = def.goals.flatMap((g) => g.path);
@@ -197,7 +196,7 @@ export class RegionScenery implements Stage {
   }
 
   private mesh(g: Geo, mat: MeshStandardMaterial): Mesh {
-    const m = new Mesh(g.build(mat.envMap !== null), mat);
+    const m = new Mesh(g.build(true), mat);
     m.castShadow = m.receiveShadow = true;
     this.root.add(m);
     return m;
@@ -209,18 +208,18 @@ export class RegionScenery implements Stage {
     });
   }
 
-  private solid(g: Geo, s: Solid, rng: Rng): void {
+  private solid(g: Geo, s: Solid, rng: Rng, kit: WorldKit, clear: (x: number, y: number, z: number) => boolean): void {
     if (s.kind === 'cyl') {
       if (s.bare) return;
-      if (s.r > 10) return plaza(g, s.c[0], s.c[1] + s.hh, s.c[2], s.r, rng);
-      if (s.hh > 1) return pillar(g, s);
-      g.cyl(s.r * 0.96, s.r, s.hh * 2, 14, SURFACE[s.surface], { at: [...s.c], vary: 0.18 });
+      if (s.r > 10) return plaza(g, s.c[0], s.c[1] + s.hh, s.c[2], s.r, rng, kit);
+      kit.pillar(g, s);
+      if (s.hh > 1) return;
       g.torus(s.r * 0.98, 0.07, 14, PAL.bronze, { at: [s.c[0], s.c[1] + s.hh - 0.05, s.c[2]], rot: [Math.PI / 2, 0, 0], vary: 0.2 });
       return;
     }
     if (s.surface === 'losa' || s.surface === 'roca') {
-      slabs(g, s, rng);
-      if (s.h[0] * s.h[2] > 2) roots(g, s, rng);
+      kit.deck(g, s);
+      if (s.h[0] * s.h[2] > 12) kit.litter(s, clear);
       return;
     }
     if (s.surface === 'madera') {
@@ -232,10 +231,7 @@ export class RegionScenery implements Stage {
       }
       return;
     }
-    masonry(g, s);
-    // Azotea: sin ella, cornisa y bloque comparten plano y parpadean.
-    const [hx, hy, hz] = s.h;
-    if (Math.min(hx, hz) > 1) g.box(hx * 2 + 0.24, 0.05, hz * 2 + 0.24, PAL.stoneDark, { at: [s.c[0], s.c[1] + hy, s.c[2]], rot: [0, s.ry ?? 0, 0], vary: 0.1 });
+    kit.wall(g, s);
   }
 
   /** Grieta coral por el camino: siempre lleva a la siguiente cosa que hacer. */
@@ -275,10 +271,12 @@ export class RegionScenery implements Stage {
       .torus(0.8, 0.03, 20, PAL.gold, { at: [0, 0.05, 0], rot: [Math.PI / 2, 0, 0], glow })
       .box(0.14, 0.5, 0.05, PAL.gold, { at: [0, 3.15, 0], rot: [0, 0, 0.3], glow })
       .box(0.1, 0.36, 0.05, PAL.gold, { at: [0.13, 2.87, 0], rot: [0, 0, -0.35], glow })
-      .build();
+      .build(true);
   }
 
   dispose(): void {
+    for (const l of this.lods) (l.near.dispose(), l.far.dispose());
+    for (const k of this.kits) k.dispose();
     disposeScene(this.root);
     this.root.removeFromParent();
     fogUniforms.uFogFar.value.copy(this.fog.far);
@@ -320,6 +318,8 @@ export class RegionScenery implements Stage {
   }
 
   update(focus: Vector3, now: number, sim: Simulation, alpha: number, dt: number): void {
+    for (const l of this.lods) l.mesh.geometry = l.box.distanceToPoint(focus) > FAR ? l.far : l.near;
+    for (const k of this.kits) k.focus(focus);
     const { parts, m, q, v, one, flash } = this;
     const run = sim.region;
     if (!run) return;
@@ -419,33 +419,6 @@ export class RegionScenery implements Stage {
 }
 const UP = new Vector3(0, 1, 0);
 
-/** Losas encima y bloque debajo, sin salirse del sólido. */
-function slabs(g: Geo, s: BoxSolid, rng: Rng): void {
-  const [cx, cy, cz] = s.c;
-  const [hx, hy, hz] = s.h;
-  const rough = s.surface === 'roca';
-  const base = rough ? PAL.indigoMid : PAL.stoneDark;
-  g.box(hx * 2, hy * 2 - 0.12, hz * 2, base, { at: [cx, cy - 0.06, cz], vary: 0.14 });
-  const nx = Math.max(1, Math.round((hx * 2) / TILE));
-  const nz = Math.max(1, Math.round((hz * 2) / TILE));
-  const [w, d] = [(hx * 2) / nx, (hz * 2) / nz];
-  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-    const tone = PAL.stoneDark.clone().lerp(rough ? PAL.indigoMid : PAL.stone, rng.range(0.1, 0.75));
-    g.box(w - 0.08, 0.16, d - 0.08, tone, { at: [cx - hx + (i + 0.5) * w, cy + hy - 0.08 - rng.range(0, 0.035), cz - hz + (j + 0.5) * d], vary: 0.05 });
-  }
-}
-/** Raíz de roca por debajo: nada flota liso. */
-function roots(g: Geo, s: BoxSolid, rng: Rng): void {
-  const [hx, hy, hz] = s.h;
-  const n = Math.max(1, Math.round((hx * hz) / 26));
-  for (let i = 0; i < n; i++) {
-    const r = Math.min(hx, hz) * rng.range(0.5, 0.85);
-    const h = r * rng.range(1.2, 2.4);
-    const x = s.c[0] + (hx - r * 0.8) * rng.range(-1, 1);
-    const z = s.c[2] + (hz - r * 0.8) * rng.range(-1, 1);
-    g.cone(r, h, 6, PAL.indigo, { at: [x, s.c[1] - hy - h / 2 + 0.2, z], rot: [Math.PI, rng.range(0, 3), 0], vary: 0.3 });
-  }
-}
 /** Canto encendido de lo que se soltó. */
 function edge(g: Geo, s: BoxSolid): void {
   const [hx, hy, hz] = s.h;
@@ -466,8 +439,8 @@ function door(g: Geo, s: BoxSolid): void {
   for (const f of [-1, 1]) g.torus(Math.min(0.9, span * 0.5), 0.09, 14, PAL.coral, { at: wide ? [0, 0, f * (hz + 0.03)] : [f * (hx + 0.03), 0, 0], rot: wide ? [0, 0, 0] : [0, Math.PI / 2, 0], glow: 0.9 });
 }
 /** Suelo bajo la última campana: grietas que avisan de que no va a aguantar. */
-function bossFloor(g: Geo, s: BoxSolid, rng: Rng): void {
-  slabs(g, s, rng);
+function bossFloor(g: Geo, s: BoxSolid, rng: Rng, kit: WorldKit): void {
+  kit.bake(g, () => kit.deck(g, s));
   const y = s.c[1] + s.h[1] + 0.012;
   for (const r of [5, 9.5]) g.torus(r, 0.07, 40, PAL.bronze, { at: [s.c[0], y - 0.03, s.c[2]], rot: [Math.PI / 2, 0, 0], vary: 0.2 });
   for (let i = 0; i < 9; i++) {
@@ -482,18 +455,9 @@ function bossFloor(g: Geo, s: BoxSolid, rng: Rng): void {
   }
 }
 /** Plaza redonda de losas en anillos. */
-function plaza(g: Geo, x: number, y: number, z: number, R: number, rng: Rng): void {
-  const rings = [0, 3.4, 7, 11, 15, 19, R];
+function plaza(g: Geo, x: number, y: number, z: number, R: number, rng: Rng, kit: WorldKit): void {
+  kit.disc(g, x, y, z, [0, 3.4, 7, 11, 15, 19, R], (k) => 5 + k * 6);
   g.cyl(R, R * 0.88, 3, 40, PAL.indigo, { at: [x, y - 1.6, z], vary: 0.2 });
-  for (let k = 1; k < rings.length; k++) {
-    const [r0, r1] = [rings[k - 1]!, rings[k]!];
-    const n = 5 + k * 6;
-    for (let i = 0; i < n; i++) {
-      const a = ((i + (k % 2) * 0.5) / n) * Math.PI * 2;
-      const w = (r: number): number => Math.max(0.02, 2 * r * Math.tan(Math.PI / n) - 0.07);
-      g.add(trapezoid(w(r0), w(r1), r1 - r0 - 0.07), PAL.stoneDark.clone().lerp(PAL.stone, rng.range(0.05, 0.75)), { at: [x + Math.sin(a) * r0, y - rng.range(0, 0.03), z + Math.cos(a) * r0], rot: [0, a, 0], vary: 0.04 });
-    }
-  }
   for (let h = 0; h < 12; h++) {
     const a = (h / 12) * Math.PI * 2;
     g.box(h % 3 ? 0.26 : 0.55, 0.03, h % 3 ? 1.3 : 2.2, PAL.bronze, { at: [x + Math.sin(a) * 13, y + 0.012, z + Math.cos(a) * 13], rot: [0, a, 0], vary: 0.2 });

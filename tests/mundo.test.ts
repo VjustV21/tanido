@@ -25,6 +25,9 @@ const make = {
   bronce: (s: number) => bronze(new Rng(s), 0.07, 0.35),
 };
 
+const r = CAIDA.region!;
+const walk = [...r.goals.flatMap((g) => [...g.path, ...(g.alt ?? [])]), ...r.checkpoints, ...r.echoes, ...r.encounters.map((e) => e.entry), ...r.chimes];
+
 describe('piezas del mundo', () => {
   it.each(Object.entries(make))('%s: cerrada, con las caras hacia fuera, repetible y distinta por semilla', (_, f) => {
     for (let s = 1; s < 25; s++) {
@@ -51,10 +54,12 @@ describe('piezas del mundo', () => {
         else kit.wall(new Geo(), s);
         kit.mount(root, null as never);
         const all = boxes(root);
+        // Las rocas que cuelgan no pueden asomar por donde se pasa más abajo.
+        for (const q of walk) expect(all.some((b) => b.clone().expandByScalar(-0.2).containsPoint(new Vector3(q.x, q.y + 1, q.z))), `${zone.id} ${JSON.stringify(q)}`).toBe(false);
         expect(all.length).toBeGreaterThan(3);
         for (const b of all) {
           expect(b.max.y).toBeLessThan(top(s) + 0.05);
-          if (floor) continue;
+          if (floor || s.ry) continue;
           for (const [a, k] of [['x', 0], ['z', 2]] as const) {
             expect(b.max[a]).toBeLessThan(s.c[k] + s.h[k] + 0.2);
             expect(b.min[a]).toBeGreaterThan(s.c[k] - s.h[k] - 0.2);

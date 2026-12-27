@@ -1,7 +1,5 @@
 import {
   BackSide,
-  BufferAttribute,
-  BufferGeometry,
   DirectionalLight,
   Euler,
   Group,
@@ -16,16 +14,18 @@ import {
   type Object3D,
 } from 'three';
 import { Rng } from '../core/rng';
-import type { BoxSolid, CylinderSolid, LevelDef, Surface } from '../sim/level/types';
+import type { LevelDef } from '../sim/level/types';
 import type { SimEvent } from '../sim/events';
 import type { Simulation } from '../sim/sim';
 import { Batches } from './batch';
 import { disposeScene } from './dispose';
-import { Geo } from './geo';
-import { ATMOSPHERE_GLSL, fogUniforms, stylized } from './materials';
+import { Geo, type Finish } from './geo';
+import { ATMOSPHERE_GLSL, fogUniforms } from './materials';
+import { rock } from './world/generators';
+import { WorldKit } from './world/kit';
+import { FINISH, HORIZON, LOOSE, ROOM } from './world/looks';
+import { worldMaterial } from './world/material';
 import { PAL } from './palette';
-
-export const SURFACE = { losa: PAL.stoneDark, muro: PAL.stone, columna: PAL.stoneLight, bronce: PAL.bronze, roca: PAL.indigoMid, madera: PAL.wood, teja: PAL.clothLight } satisfies Record<Surface, unknown>;
 
 /** El decorado de un nivel. La partida solo conoce esto: hay uno para la sala y otro para la región. */
 export interface Stage {
@@ -33,36 +33,6 @@ export interface Stage {
   onEvent(e: SimEvent): void;
   update(focus: Vector3, now: number, sim: Simulation, alpha: number, dt: number): void;
   dispose(): void;
-}
-
-/** Bloque de sillares: hiladas y cornisa; las paredes corribles llevan una banda coral que las delata. */
-export function masonry(g: Geo, s: BoxSolid): void {
-  const col = SURFACE[s.surface];
-  const [hx, hy, hz] = s.h;
-  const ry = s.ry ?? 0;
-  g.box(hx * 2, hy * 2, hz * 2, col, { at: [...s.c], rot: [0, ry, 0], vary: 0.12 });
-  if (hy <= 1) return;
-  const put = (x: number, y: number, z: number): [number, number, number] => [
-    s.c[0] + x * Math.cos(ry) + z * Math.sin(ry), s.c[1] + y, s.c[2] - x * Math.sin(ry) + z * Math.cos(ry),
-  ];
-  g.box(hx * 2 + 0.22, 0.24, hz * 2 + 0.22, PAL.stoneLight, { at: put(0, hy - 0.12, 0), rot: [0, ry, 0], vary: 0.1 });
-  for (let y = -hy + 1.1; y < hy - 0.6; y += 1.25) {
-    g.box(hx * 2 + 0.07, 0.07, hz * 2 + 0.07, PAL.stoneDark, { at: put(0, y, 0), rot: [0, ry, 0] });
-  }
-  if (s.runnable) {
-    for (const y of [-hy * 0.1, hy * 0.18]) {
-      g.box(hx * 2 + 0.1, 0.09, hz * 2 + 0.1, PAL.coral, { at: put(0, y, 0), rot: [0, ry, 0], glow: 0.75 });
-    }
-  }
-}
-
-/** Columna con remate quebrado y anillos de bronce. */
-export function pillar(g: Geo, s: CylinderSolid): void {
-  const col = SURFACE[s.surface];
-  g.cyl(s.r * 0.94, s.r, s.hh * 2, 9, col, { at: [...s.c], vary: 0.18 });
-  if (s.hh <= 1) return;
-  g.cone(s.r * 0.8, 0.9, 5, col, { at: [s.c[0] + 0.15, s.c[1] + s.hh + 0.25, s.c[2]], rot: [0.25, 1, 0.2], vary: 0.2 });
-  g.torus(s.r * 0.99, 0.09, 9, PAL.bronzeDark, { at: [s.c[0], s.c[1] + s.hh * 0.62, s.c[2]], rot: [Math.PI / 2, 0, 0], vary: 0.25 });
 }
 
 /** Argolla de bronce colgada de una cadena que se pierde en la niebla. */
@@ -137,10 +107,10 @@ export function followSun(sun: DirectionalLight, focus: Vector3): void {
 }
 
 /** Cascotes detenidos en el aire. */
-export const rockGeos = () => ({
-  a: new Geo().ico(0.6, 0, PAL.stone, { scale: [1, 0.7, 1.2], vary: 0.2 }).build(),
-  b: new Geo().cyl(0.7, 0.75, 1.5, 8, PAL.stoneLight, { vary: 0.2 }).build(),
-  c: new Geo().lathe([[1.3, 0], [1.5, -0.8], [1.9, -1.4]], 5, PAL.bronze, { vary: 0.25 }).build(),
+export const rockGeos = (f: Finish) => ({
+  a: new Geo(f).add(rock(new Rng(9), 0.09), PAL.stone, { scale: [0.62, 0.55, 0.75], vary: 0.1 }).build(true),
+  b: new Geo(f).cyl(0.7, 0.75, 1.5, 8, PAL.stoneLight, { vary: 0.2 }).build(true),
+  c: new Geo(f).lathe([[1.3, 0], [1.5, -0.8], [1.9, -1.4]], 5, PAL.bronze, { vary: 0.25 }).build(true),
 });
 
 /** La Sala de pruebas: geometría estática fundida en pocas mallas, cielo, luces y el hito del horizonte. */
@@ -150,33 +120,36 @@ export class Scenery implements Stage {
   private readonly rocks: Batches<'a' | 'b' | 'c'>;
   private readonly glowLight: PointLight;
 
+  private readonly kit: WorldKit;
   private readonly scene = new Group();
 
   constructor(parent: Object3D, level: LevelDef) {
     const { scene } = this;
     parent.add(scene);
     const rng = new Rng(42);
-    const mat = stylized({ instanced: false, rim: 0.12, roughness: 0.88 });
-    const g = new Geo();
+    const mat = worldMaterial(ROOM);
+    const kit = (this.kit = new WorldKit(ROOM));
+    const g = new Geo(FINISH);
 
     for (const s of level.solids) {
-      if (s.kind === 'box') masonry(g, s);
-      else if (s.r > 10) this.plaza(g, s.r, rng);
-      else pillar(g, s);
+      if (s.kind === 'box') kit.wall(g, s);
+      else if (s.r > 10) this.plaza(g, s.r, rng, kit);
+      else kit.pillar(g, s);
     }
     for (const a of level.anchors ?? []) hookRing(g, a);
-    const ground = new Mesh(g.build(), mat);
+    const ground = new Mesh(g.build(true), mat);
+    kit.mount(scene, mat);
     ground.receiveShadow = true;
     ground.castShadow = true;
     scene.add(ground);
 
-    const far = new Mesh(this.horizon(rng), stylized({ instanced: false, rim: 0.05, roughness: 0.95, haze: 0.34 }));
+    const far = new Mesh(this.horizon(rng), worldMaterial(HORIZON, { rim: 0.05, haze: 0.34 }));
     far.frustumCulled = false;
     scene.add(far);
     scene.add(skyDome());
 
     // Cascotes detenidos en plena caída: el instante congelado de esta región.
-    this.rocks = new Batches(scene, rockGeos(), stylized({ instanced: true, rim: 0.3 }), 60);
+    this.rocks = new Batches(scene, rockGeos(FINISH), worldMaterial(LOOSE, { instanced: true, rim: 0.3, local: true }), 60);
     for (let i = 0; i < 46; i++) {
       const a = rng.range(0, Math.PI * 2);
       const r = rng.range(17, 44);
@@ -194,27 +167,16 @@ export class Scenery implements Stage {
   }
 
   dispose(): void {
+    this.kit.dispose();
     disposeScene(this.scene);
     this.scene.removeFromParent();
   }
   onEvent(): void {}
 
   /** Suelo de losas en anillos, como la esfera de un reloj partido. */
-  private plaza(g: Geo, R: number, rng: Rng): void {
+  private plaza(g: Geo, R: number, rng: Rng, kit: WorldKit): void {
     const rings = [0, 3.2, 7, 11.5, 16, 20.5, 24, R];
-    for (let k = 0; k < rings.length - 1; k++) {
-      const r0 = rings[k]!;
-      const r1 = rings[k + 1]!;
-      const n = k === 0 ? 1 : 6 + k * 6;
-      for (let i = 0; i < n; i++) {
-        const gap = 0.05 / Math.max(r0, 1);
-        const a0 = (i / n) * Math.PI * 2 + gap + k * 0.13;
-        const a1 = ((i + 1) / n) * Math.PI * 2 - gap + k * 0.13;
-        const seg = k === 0 ? 24 : 3;
-        const shade = PAL.stoneDark.clone().lerp(PAL.stone, rng.range(0.05, 0.6));
-        this.slab(g, r0 + 0.05, r1 - 0.05, a0, a1, seg, shade, -rng.range(0, 0.035));
-      }
-    }
+    kit.disc(g, 0, 0, 0, rings, (k) => 4 + k * 6);
     g.cyl(R, R * 0.86, 3, 48, PAL.indigo, { at: [0, -1.62, 0], vary: 0.2 });
     g.cone(R * 0.86, 22, 11, PAL.indigo, { at: [0, -14, 0], rot: [Math.PI, 0, 0], vary: 0.3 });
     // Horas marcadas en bronce y grieta coral que apunta a la campana.
@@ -236,19 +198,6 @@ export class Scenery implements Stage {
     }
   }
 
-  private slab(g: Geo, r0: number, r1: number, a0: number, a1: number, seg: number, c: typeof PAL.stone, y: number): void {
-    for (let i = 0; i < seg; i++) {
-      const t0 = a0 + ((a1 - a0) * i) / seg;
-      const t1 = a0 + ((a1 - a0) * (i + 1)) / seg;
-      const mid = (t0 + t1) / 2;
-      const depth = r1 - r0;
-      const w0 = 2 * r0 * Math.tan((t1 - t0) / 2);
-      const w1 = 2 * r1 * Math.tan((t1 - t0) / 2);
-      // Trapecio plano: caja de 4 lados con distinto ancho por dentro y por fuera.
-      g.add(trapezoid(w0, w1, depth), c, { at: [Math.sin(mid) * r0, y, Math.cos(mid) * r0], rot: [0, mid, 0], vary: 0.02 });
-    }
-  }
-
   /** Hito: la campana partida, visible desde cualquier punto. Detrás, agujas del campanario. */
   private horizon(rng: Rng) {
     const g = new Geo();
@@ -261,7 +210,7 @@ export class Scenery implements Stage {
       if (pz < -30 && Math.abs(px) < 46) continue;
       spire(g, rng, px, pz);
     }
-    return g.build();
+    return g.build(true);
   }
 
   update(focus: Vector3, now: number): void {
@@ -270,22 +219,6 @@ export class Scenery implements Stage {
     for (const f of this.floaters) this.rocks.push(f.k, f.m);
     this.rocks.flush();
   }
-}
-
-export function trapezoid(w0: number, w1: number, d: number): BufferGeometry {
-  const a = w0 / 2;
-  const b = w1 / 2;
-  const h = -0.3;
-  const v = [
-    [-a, 0, 0], [-b, 0, d], [b, 0, d], [-a, 0, 0], [b, 0, d], [a, 0, 0],
-    [-b, 0, d], [-b, h, d], [b, h, d], [-b, 0, d], [b, h, d], [b, 0, d],
-    [-a, 0, 0], [-a, h, 0], [-b, h, d], [-a, 0, 0], [-b, h, d], [-b, 0, d],
-    [b, 0, d], [b, h, d], [a, h, 0], [b, 0, d], [a, h, 0], [a, 0, 0],
-  ].flat();
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3));
-  g.setAttribute('normal', new BufferAttribute(new Float32Array(v.length), 3));
-  return g;
 }
 
 /** Bóveda del cielo con la atmósfera común. */
