@@ -117,7 +117,7 @@ Manda el arma equipada, aunque Meridiana esté guardada a la espalda.
 | mcontra Contratiempo | 155 | 110 | 390 | 655 | 390 | 150 | 999 | 180 | 18 |
 | mrel Cadencia | 220 | 120 | 315 | 655 | 395 | 39 | 58.5 | 140 | 8 |
 | ma1 Cuarto | 125 | 90 | 275 | 490 | 250 | 18 | 14.4 | 80 | 1 |
-| ma2 Media | 145 | 180 | 285 | 610 | 355 | 23 | 18.400000000000002 | 80 | 0.5 |
+| ma2 Media | 145 | 180 | 285 | 610 | 355 | 23 | 18.4 | 80 | 0.5 |
 | ma3 Tres cuartos | 210 | 100 | 340 | 650 | 430 | 47 | 70.5 | 180 | 5 |
 | mrelift Contraluz | 135 | 100 | 290 | 525 | 270 | 21 | 16.8 | 80 | 0.5 |
 | marel Cadencia en vuelo | 170 | 110 | 280 | 560 | 305 | 31 | 46.5 | 140 | 1 |
