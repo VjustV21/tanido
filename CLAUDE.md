@@ -64,7 +64,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Si el equipo no da abasto, baja la resolución; si aun así no llega, el juego se ralentiza en vez de saltar ticks.
 - Cuerdas y Badajo comparten entradas. Cada ataque lleva `step`: al cambiar de arma, la otra continúa desde ahí.
 - `pull` en un golpe sustituye a `push` y `lift`: arrastra a la víctima a esa distancia y a tu altura.
-- Resonancia: cuenta lo fresco entre los últimos ocho movimientos (1, ½, casi nada; a la tercera resta). Golpear a cinco no son cinco estilos. Los rangos altos se vacían solos: con drenaje suave, los bots vivían en Gloria.
+- Resonancia: cuenta lo fresco entre los últimos ocho movimientos (1, ½, casi nada; a la cuarta resta). Golpear a cinco no son cinco estilos. Los rangos altos se vacían solos: con drenaje suave, los bots vivían en Gloria.
 - El Repique dura en proporción a la carga (ocho segundos solo lleno) y se puede cerrar para guardar el resto.
 - Guardia: el Celador solo cubre el frente y su escudo no vuelve; el Sacristán cubre todo y se recompone. Una parada desgasta 75, no rompe siempre.
 - Destello frío = se puede parar. Destello coral = solo esquivar o saltar. Los proyectiles también destellan a 360 ms de llegar.

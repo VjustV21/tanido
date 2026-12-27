@@ -60,7 +60,7 @@ export const MOVES: readonly { title: string; moves: readonly Move[] }[] = [
   {
     title: 'Resonancia',
     moves: [
-      { name: 'Subirla', input: () => 'varía', note: 'Cada movimiento distinto suma; repetirlo suma la mitad, y a la tercera resta. Parar, esquivar en el último instante, romper guardias y relevar armas suman mucho.' },
+      { name: 'Subirla', input: () => 'varía', note: 'Cada movimiento distinto suma; repetirlo suma cada vez menos, y a la cuarta resta. Parar, esquivar en el último instante, romper guardias y relevar armas suman mucho.' },
       { name: 'Perderla', input: () => 'no te dejes dar', note: 'Un golpe recibido cuesta más de un rango. Dejar de pelear la vacía.' },
       { name: 'Qué da', input: () => 'cinco rangos', note: 'Cada uno añade un 8 % de daño, viste los golpes y suma una capa de música. También llena antes el Repique.' },
     ],
