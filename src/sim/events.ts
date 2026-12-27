@@ -1,6 +1,7 @@
 import type { Vec3 } from '../core/math';
 import type { Reaction } from './combat/damage';
-import type { Power } from './combat/types';
+import type { EnemyId } from './enemies/defs';
+import type { Power, WeaponId } from './combat/types';
 
 /**
  * La simulación no dibuja ni suena: anuncia lo que pasa. Render, audio e interfaz escuchan.
@@ -19,7 +20,21 @@ export type SimEvent =
       lethal: boolean;
       bell: boolean;
     }
-  | { type: 'swing'; attack: string; power: Power }
+  | { type: 'swing'; attack: string; weapon: WeaponId; power: Power }
+  /** Cambio de arma. `combo`: en mitad de un ataque que ha conectado. */
+  | { type: 'swap'; weapon: WeaponId; combo: boolean }
+  | { type: 'hookCast'; target: Vec3 | null }
+  /** El gancho muerde: `traer` arrastra a la víctima; `ir` lleva a la Tañedora. */
+  | { type: 'hookGrab'; pos: Vec3; mode: 'traer' | 'ir' }
+  | { type: 'rank'; rank: number; up: boolean }
+  | { type: 'repique'; on: boolean; pos: Vec3 }
+  | { type: 'echo'; pos: Vec3 }
+  | { type: 'shot'; pos: Vec3 }
+  | { type: 'reflect'; pos: Vec3 }
+  | { type: 'splash'; pos: Vec3 }
+  | { type: 'enemyShock'; pos: Vec3; radius: number }
+  | { type: 'wave'; index: number; total: number }
+  | { type: 'wavesClear'; seconds: number; peak: number; hits: number }
   | { type: 'shock'; pos: Vec3; radius: number; power: Power }
   | { type: 'charge'; full: boolean }
   | { type: 'dodge'; pos: Vec3; yaw: number; air: boolean }
@@ -37,6 +52,6 @@ export type SimEvent =
   | { type: 'enemySwing'; pos: Vec3 }
   | { type: 'crash'; pos: Vec3 }
   | { type: 'guardBreak'; pos: Vec3 }
-  | { type: 'death'; enemyId: number; pos: Vec3; yaw: number; last: boolean }
+  | { type: 'death'; enemyId: number; kind: EnemyId; pos: Vec3; yaw: number; last: boolean }
   | { type: 'spawn'; pos: Vec3 }
   | { type: 'bell'; pos: Vec3; calls: number };

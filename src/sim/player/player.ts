@@ -14,7 +14,7 @@ import {
 import { DT, ticks } from '../../core/time';
 import { Act, NO_INPUT, type ActionName, type InputFrame } from '../../input/actions';
 import { InputBuffer } from '../../input/buffer';
-import { attackById } from '../combat/badajo';
+import { attackById, otherWeapon } from '../combat/arsenal';
 import { canCancel, nextAttackId, type AttackButton } from '../combat/cancel';
 import { healFor } from '../combat/damage';
 import {
@@ -25,15 +25,16 @@ import {
   SLOW_MS,
   parryActive,
   resolveIncoming,
+  type Incoming,
 } from '../combat/defense';
 import { overlaps, type Hurtbox } from '../combat/shapes';
-import { attackLength, type AttackDef, type HitWindow } from '../combat/types';
+import { attackLength, type AttackDef, type HitWindow, type WeaponId } from '../combat/types';
 import type { Enemy } from '../enemies/enemy';
 import type { CharacterBody } from '../physics';
 import type { Simulation } from '../sim';
-import { LOCK_BREAK, cycleTarget, lockCandidate, softTarget } from './targeting';
+import { LOCK_BREAK, cycleTarget, hookCandidate, lockCandidate, softTarget } from './targeting';
 
-export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'muerta';
+export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'muerta';
 
 /** Sensación de movimiento. Metros y segundos. */
 export const MOVE = {
@@ -64,6 +65,23 @@ const COMBO_MEMORY = ticks(320);
 /** Distancia que deja al objetivo al terminar un avance: el martillo pega con la cabeza. */
 const STANDOFF = 1.25;
 
+/** Gancho: tiempo que tarda la cuerda en llegar. Al morder decide si atrae o si vuelas. */
+const HOOK_CAST = ticks(150);
+const HOOK_FAIL = ticks(300);
+const HOOK_SPEED = 34;
+const HOOK_MAX = ticks(800);
+const HOOK_REST = ticks(260);
+const HOOK_HIT: HitWindow = {
+  shape: { kind: 'sphere', radius: 0, offset: [0, 0, 0] }, damage: 6, guardDamage: 0, hitstop: 40, power: 'ligero', push: 0, lift: 0, pull: 1.6,
+};
+
+export interface Hook {
+  enemy: Enemy | null;
+  /** Argolla del escenario, si no es un enemigo. */
+  anchor: Vec3 | null;
+  mode: 'lanzar' | 'ir' | 'fallo';
+}
+
 export class Player implements Hurtbox {
   readonly pos: Vec3;
   readonly prevPos: Vec3;
@@ -84,6 +102,11 @@ export class Player implements Hurtbox {
   readonly buffer = new InputBuffer();
   readonly fsm: StateMachine<Player, PlayerState>;
 
+  weapon: WeaponId = 'badajo';
+  /** Ha cambiado de arma durante el ataque en curso: la recuperación se puede cortar. */
+  private swapped = false;
+  hook: Hook | null = null;
+  private hookRest = 0;
   attack: AttackDef | null = null;
   attackButton: AttackButton = 'light';
   /** Número de ataque: cambia en cada arranque para que el dibujo sepa que empieza otro. */
@@ -105,6 +128,8 @@ export class Player implements Hurtbox {
   private airLauncher = false;
   private airT = 0;
   private fallSpeed = 0;
+  /** Metros recorridos de verdad en el último tick. */
+  private moved = 0;
   wallSide: 1 | -1 = 1;
   private readonly wallN = v3();
   private wallCooldown = 0;
@@ -148,6 +173,9 @@ export class Player implements Hurtbox {
     this.prevYaw = this.yaw;
     this.buffer.press(input.pressed);
     this.updateLock(input);
+    // Ni el arma ni el Repique esperan turno: salen incluso en pleno hitstop.
+    if (this.alive && input.pressed & Act.swap) this.swapWeapon();
+    if (this.alive && input.pressed & Act.burst) this.sim.toggleRepique();
     if (this.freeze > 0) {
       // La esquiva manda incluso sobre el hitstop: se nota el golpe, pero no roba el control.
       if (this.buffer.has('dodge') && this.freeze <= ticks(60)) this.freeze = 0;
@@ -157,6 +185,7 @@ export class Player implements Hurtbox {
     if (this.invuln > 0) this.invuln--;
     if (this.counter > 0 && this.state !== 'ataque') this.counter--;
     if (this.wallCooldown > 0) this.wallCooldown--;
+    if (this.hookRest > 0) this.hookRest--;
     if (this.memory && this.state !== 'ataque' && --this.memory.ttl <= 0) this.memory = null;
     this.dodgeAge++;
     this.fsm.update(1);
@@ -172,6 +201,7 @@ export class Player implements Hurtbox {
     this.pos.x += m.dx;
     this.pos.y += m.dy;
     this.pos.z += m.dz;
+    this.moved = Math.hypot(m.dx, m.dy, m.dz);
     // Techo: sin esto se queda pegada hasta que la gravedad vence al impulso.
     if (this.vel.y > 1 && m.dy < this.vel.y * DT * 0.2) this.vel.y = 0;
     const was = this.grounded;
@@ -294,12 +324,14 @@ export class Player implements Hurtbox {
     const a = this.buffer.take((n) => {
       if (!allowed(n)) return false;
       if (n === 'jump') return this.canJump();
+      if (n === 'hook') return this.hookRest <= 0;
       if (n === 'light' || n === 'heavy' || n === 'launcher') return this.chain(n) !== null;
       return true;
     });
     if (!a) return false;
     if (a === 'dodge') this.fsm.go('esquiva');
     else if (a === 'parry') this.fsm.go('parada');
+    else if (a === 'hook') this.fsm.go('gancho');
     else if (a === 'jump') this.jump();
     else if (a === 'light' || a === 'heavy' || a === 'launcher') {
       this.attackButton = a;
@@ -311,6 +343,7 @@ export class Player implements Hurtbox {
   private chain(button: AttackButton): string | null {
     return nextAttackId(button, {
       airborne: !this.grounded,
+      weapon: this.weapon,
       current: this.state === 'ataque' ? this.attack : (this.memory?.def ?? null),
       counterReady: this.counter > 0,
       fromDodge: this.state === 'esquiva' || this.dodgeAge < ticks(130),
@@ -324,21 +357,22 @@ export class Player implements Hurtbox {
     this.attackSerial++;
     this.memory = null;
     this.connected = false;
+    this.swapped = false;
     this.charge = this.chargeT = 0;
     this.sprint = false;
     this.hitSets.length = 0;
     for (let i = 0; i < def.hits.length; i++) this.hitSets.push(new Set());
-    if (id === 'relift') this.airLauncher = true;
+    if (def.selfLift) this.airLauncher = true;
 
     const steering = this.stick > 0.25;
     const aim = steering ? Math.atan2(this.input.mx, this.input.mz) : this.yaw;
-    if (id === 'contra' && this.parriedBy?.alive) this.target = this.parriedBy;
+    if (this.counter > 0 && this.parriedBy?.alive) this.target = this.parriedBy;
     else if (this.lock && distXZ(this.pos, this.lock.pos) < 14) this.target = this.lock;
     else this.target = softTarget(this.pos, aim, steering, !this.grounded, this.sim.enemies, this.target);
     this.aimYaw = this.target ? yawTo(this.pos, this.target.pos) : aim;
     this.counter = 0;
     this.fsm.go('ataque');
-    this.sim.emit({ type: 'swing', attack: id, power: def.hits[0]!.power });
+    this.sim.emit({ type: 'swing', attack: id, weapon: def.weapon, power: def.hits[0]!.power });
   }
 
   updateAttack(): void {
@@ -371,7 +405,13 @@ export class Player implements Hurtbox {
     if (def.plunge && this.grounded && t > t0) return this.startAttack(def.plunge.onLand);
     if (def.aerial && !def.plunge && this.grounded && t > 2) return this.endAttack();
 
-    if (this.act((a) => canCancel(def, t, a === 'light' || a === 'heavy' || a === 'launcher' ? 'attack' : (a as 'jump' | 'dodge' | 'parry'), this.connected))) return;
+    // Cambiar de arma corta la recuperación: el relevo entra en cuanto termina el golpe.
+    const relay = this.swapped && !def.plunge && t >= ticks(def.startup + def.active);
+    const allowed = (a: ActionName): boolean => {
+      if (a === 'dodge' || a === 'jump' || a === 'parry') return canCancel(def, t, a, this.connected);
+      return relay || canCancel(def, t, 'attack', this.connected);
+    };
+    if (this.act(allowed)) return;
     if (this.stick > 0.5 && this.grounded && canCancel(def, t, 'move', this.connected)) return this.endAttack();
     if (t >= ticks(attackLength(def))) this.endAttack();
   }
@@ -444,24 +484,140 @@ export class Player implements Hurtbox {
 
   private strike(def: AttackDef, h: HitWindow, done: Set<number>, reach: number): void {
     const first = done.size === 0;
+    this.batProjectiles(h, reach);
     for (const e of this.sim.enemies) {
       if (!e.alive || done.has(e.id) || !overlaps(h.shape, this.pos, this.yaw, e, reach)) continue;
       const out = distXZ(this.pos, e.pos) > 0.3 ? yawTo(this.pos, e.pos) : this.yaw;
-      const yaw = lerpAngle(this.yaw, out, h.shape.kind === 'arc' && h.shape.halfAngle >= 180 ? 1 : 0.5);
+      const round = h.pull !== undefined || (h.shape.kind === 'arc' && h.shape.halfAngle >= 180);
+      const yaw = lerpAngle(this.yaw, out, round ? 1 : 0.5);
       if (e.def.brain !== 'campana') this.heal(healFor(h.power, done.size));
       done.add(e.id);
       this.connected = true;
-      this.sim.hitEnemy(e, h, yaw, { charge: this.charge, chargeMul: def.charge?.damageMul });
+      this.sim.hitEnemy(e, h, yaw, {
+        charge: this.charge,
+        chargeMul: def.charge?.damageMul,
+        source: 'ataque',
+        ...(h.pull !== undefined && { pullTo: this.pullPoint(e, out, h.pull) }),
+      });
     }
     if (first && done.size > 0) this.freeze = Math.max(this.freeze, ticks(h.hitstop));
   }
 
+  /** Dónde acaba lo que arrastras: delante, y a tu altura si estás en el aire. */
+  private pullPoint(e: Enemy, yaw: number, dist: number): Vec3 {
+    const d = Math.min(dist + e.radius, distXZ(this.pos, e.pos));
+    const y = this.grounded && !e.airborne && !e.flying ? e.pos.y : this.pos.y + 0.15;
+    return v3(this.pos.x + Math.sin(yaw) * d, y, this.pos.z + Math.cos(yaw) * d);
+  }
+
+  /** Un proyectil golpeado vuelve a quien lo lanzó. */
+  private batProjectiles(h: HitWindow, reach: number): void {
+    for (const p of this.sim.projectiles.items) {
+      if (p.friendly || !overlaps(h.shape, this.pos, this.yaw, { pos: { x: p.pos.x, y: p.pos.y - p.radius, z: p.pos.z }, radius: p.radius + 0.25, height: p.radius * 2 }, reach)) continue;
+      this.sim.projectiles.reflect(p);
+      this.sim.style.feat('devolver', 22);
+      this.freeze = Math.max(this.freeze, ticks(50));
+    }
+  }
+
   private heal(n: number): void {
-    this.hp = Math.min(this.maxHp, this.hp + n);
+    this.hp = Math.min(this.maxHp, this.hp + n * (this.sim.repique.active ? 2 : 1));
   }
 
   endAttack(): void {
     this.memory = this.attack ? { def: this.attack, ttl: COMBO_MEMORY } : null;
+    this.fsm.go(this.grounded ? 'suelo' : 'aire');
+  }
+
+  // --- Armas y gancho -----------------------------------------------------
+
+  private swapWeapon(): void {
+    this.weapon = otherWeapon(this.weapon);
+    const combo = this.state === 'ataque' && this.connected && !this.swapped;
+    if (this.state === 'ataque') this.swapped = true;
+    if (combo) this.sim.style.feat('relevo', 14);
+    this.sim.emit({ type: 'swap', weapon: this.weapon, combo });
+  }
+
+  startHook(): void {
+    this.hook = { ...hookCandidate(this.sim, this), mode: 'lanzar' };
+    this.memory = null;
+    const at = this.hookPoint();
+    if (at && distXZ(this.pos, at) > 0.4) this.yaw = yawTo(this.pos, at);
+    this.sim.emit({ type: 'hookCast', target: at });
+  }
+
+  /** Punto donde muerde la cuerda, o `null` si no hay a qué. */
+  hookPoint(): Vec3 | null {
+    const h = this.hook;
+    if (h?.anchor) return h.anchor;
+    if (h?.enemy?.alive) return v3(h.enemy.pos.x, h.enemy.pos.y + h.enemy.height * 0.55, h.enemy.pos.z);
+    return null;
+  }
+
+  updateHook(): void {
+    const h = this.hook!;
+    const t = this.fsm.t;
+    const at = this.hookPoint();
+    if (h.mode !== 'ir') {
+      this.brake(this.grounded ? 40 : 6);
+      if (!this.grounded) this.fall(0.25);
+      if (this.act((a) => a === 'dodge' || a === 'jump')) return;
+      if (t < HOOK_CAST) return;
+      if (h.mode === 'lanzar') {
+        if (!at) h.mode = 'fallo';
+        else this.bite(at);
+        return;
+      }
+      if (this.act((a) => a !== 'hook') || t >= HOOK_FAIL) this.endHook();
+      return;
+    }
+
+    // En vuelo hacia el blanco. Todo lo puede cortar; un ataque, ya a tiro.
+    const d = at ? Math.hypot(at.x - this.pos.x, at.y - this.pos.y - 0.9, at.z - this.pos.z) : 0;
+    if (at && d > 0.01) {
+      this.vel.x = ((at.x - this.pos.x) / d) * HOOK_SPEED;
+      this.vel.y = ((at.y - this.pos.y - 0.9) / d) * HOOK_SPEED;
+      this.vel.z = ((at.z - this.pos.z) / d) * HOOK_SPEED;
+      this.yaw = yawTo(this.pos, at);
+    }
+    this.grounded = false;
+    if (this.act((a) => a === 'dodge' || a === 'jump' || (a !== 'hook' && d < 4.2))) return;
+    const near = 1.5 + (h.enemy?.radius ?? 0);
+    // Sin avanzar pese a la velocidad: hay un muro de por medio.
+    const stuck = t > HOOK_CAST + 3 && this.moved < HOOK_SPEED * DT * 0.2;
+    if (at && d > near && !stuck && t < HOOK_CAST + HOOK_MAX) return;
+    const k = h.anchor ? 0.32 : 0.1;
+    this.vel.x *= k;
+    this.vel.z *= k;
+    // La argolla te catapulta; el enemigo te deja encima, lista para golpear.
+    this.vel.y = h.anchor ? 14.5 : 5.5;
+    this.airT = 999;
+    this.refreshAir();
+    this.endHook();
+  }
+
+  private bite(at: Vec3): void {
+    const h = this.hook!;
+    const e = h.enemy;
+    this.hookRest = HOOK_REST;
+    const heavy = !e || e.def.anchored || e.guard > 0 || (e.def.mass ?? 1) >= 3;
+    if (heavy || this.input.held & Act.hook) {
+      h.mode = 'ir';
+      this.grounded = false;
+      this.sim.emit({ type: 'hookGrab', pos: v3(at.x, at.y, at.z), mode: 'ir' });
+      return;
+    }
+    const out = yawTo(this.pos, e.pos);
+    this.sim.emit({ type: 'hookGrab', pos: v3(at.x, at.y, at.z), mode: 'traer' });
+    this.sim.hitEnemy(e, HOOK_HIT, out, { source: 'gancho', pullTo: this.pullPoint(e, out, HOOK_HIT.pull!) });
+    if (!this.grounded) this.vel.y = 4.5;
+    this.target = e;
+    this.endHook();
+  }
+
+  private endHook(): void {
+    if (this.hook?.enemy && this.hook.mode !== 'fallo') this.sim.style.feat('gancho', 12);
     this.fsm.go(this.grounded ? 'suelo' : 'aire');
   }
 
@@ -493,7 +649,7 @@ export class Player implements Hurtbox {
       this.act((a) => {
         if (a === 'jump') return t >= ticks(80);
         if (a === 'parry') return t >= ticks(120);
-        return a !== 'dodge' && t >= ticks(130);
+        return a !== 'dodge' && t >= ticks(a === 'hook' ? 60 : 130);
       })
     ) {
       return;
@@ -514,8 +670,8 @@ export class Player implements Hurtbox {
   }
 
   /** Un ataque enemigo alcanza a la Tañedora. */
-  receive(from: Enemy, damage: number, push: number, parryable: boolean): void {
-    if (!this.alive) return;
+  receive(from: Enemy, damage: number, push: number, parryable: boolean, dir = yawTo(from.pos, this.pos)): Incoming {
+    if (!this.alive) return 'evitado';
     const outcome = resolveIncoming(
       {
         dodgeT: this.state === 'esquiva' ? this.fsm.t : null,
@@ -527,9 +683,9 @@ export class Player implements Hurtbox {
     const mid = v3(this.pos.x, this.pos.y + 1.1, this.pos.z);
 
     if (outcome === 'parada') {
-      this.yaw = yawTo(this.pos, from.pos);
-      from.parried(this.yaw);
-      from.freeze = ticks(130);
+      this.yaw = wrapAngle(dir + Math.PI);
+      this.sim.style.feat('parada', 45);
+      this.sim.repique.gain(0.08);
       this.freeze = ticks(110);
       this.counter = ticks(COUNTER_MS);
       this.invuln = ticks(350);
@@ -537,28 +693,34 @@ export class Player implements Hurtbox {
       this.sim.slow(0.45, 8);
       this.sim.emit({ type: 'parry', pos: v3(mid.x + Math.sin(this.yaw) * 0.8, mid.y + 0.2, mid.z + Math.cos(this.yaw) * 0.8) });
       this.fsm.go(this.grounded ? 'suelo' : 'aire');
-      return;
+      return outcome;
     }
     if (outcome === 'perfecta') {
+      if (this.sim.enemySlow < ticks(SLOW_MS) - 12) {
+        this.sim.style.feat('perfecta', 45);
+        this.sim.repique.gain(0.06);
+      }
       this.sim.slowEnemies(ticks(SLOW_MS));
       this.sim.emit({ type: 'perfect', pos: mid });
-      return;
+      return outcome;
     }
-    if (outcome === 'evitado' || this.sim.debug.invincible) return;
+    if (outcome === 'evitado' || this.sim.debug.invincible) return 'evitado';
 
     const taken = damage * this.sim.difficulty.enemyDamage;
     this.hp -= taken;
     this.invuln = ticks(500);
-    const yaw = yawTo(from.pos, this.pos);
+    this.sim.style.hurt();
+    this.sim.waves.noteHurt();
+    const yaw = dir;
     // Los golpes pesados aguantan: el daño entra, pero el martillo no se detiene.
-    const armored = this.state === 'ataque' && this.attack?.armor === true;
+    const armored = this.state === 'ataque' && (this.attack?.armor === true || this.sim.repique.active);
     this.sim.emit({ type: 'playerHit', pos: mid, yaw, damage: taken, staggered: !armored });
     if (this.hp <= 0) {
       this.hp = 0;
       this.fsm.go('muerta');
-      return;
+      return outcome;
     }
-    if (armored) return;
+    if (armored) return outcome;
     this.freeze = ticks(60);
     this.vel.x = Math.sin(yaw) * push;
     this.vel.z = Math.cos(yaw) * push;
@@ -566,6 +728,7 @@ export class Player implements Hurtbox {
     this.yaw = wrapAngle(yaw + Math.PI);
     this.memory = null;
     this.fsm.go('herida');
+    return outcome;
   }
 
   respawnAt(x: number, y: number, z: number, yaw: number): void {
@@ -693,6 +856,11 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
       if (p.fsm.t >= HURT_ESCAPE && p.act((a) => a === 'dodge' || a === 'parry' || a === 'jump')) return;
       if (p.fsm.t >= HURT) p.fsm.go(p.grounded ? 'suelo' : 'aire');
     },
+  },
+  gancho: {
+    enter: (p) => p.startHook(),
+    update: (p) => p.updateHook(),
+    exit: (p) => (p.hook = null),
   },
   pared: {
     enter: (p) => p.startWall(),

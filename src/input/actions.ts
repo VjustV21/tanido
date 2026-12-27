@@ -9,6 +9,9 @@ export const Act = {
   lock: 64,
   targetPrev: 128,
   targetNext: 256,
+  swap: 512,
+  hook: 1024,
+  burst: 2048,
 } as const;
 export type ActionName = keyof typeof Act;
 

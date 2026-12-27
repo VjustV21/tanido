@@ -1,5 +1,6 @@
 import { ticks } from '../../core/time';
-import type { AttackDef, CancelKind } from './types';
+import { WEAPONS } from './arsenal';
+import type { AttackDef, CancelKind, WeaponId } from './types';
 
 /**
  * ¿Puede `kind` cortar el ataque en el tick `t`? La esquiva siempre puede: es una promesa del
@@ -16,26 +17,35 @@ export type AttackButton = 'light' | 'heavy' | 'launcher';
 
 export interface ChainContext {
   airborne: boolean;
-  /** Ataque en curso o recién terminado (memoria de combo). */
+  weapon?: WeaponId;
+  /** Ataque en curso o recién terminado (memoria de combo). Puede ser de la otra arma. */
   current: AttackDef | null;
   counterReady: boolean;
   fromDodge: boolean;
   airLauncherUsed: boolean;
 }
 
-/** Decide qué ataque sale al pulsar un botón. `null` = el botón no hace nada en este contexto. */
+/**
+ * Decide qué ataque sale al pulsar un botón. `null` = el botón no hace nada en este contexto.
+ * Si el arma ha cambiado a mitad de combo, la nueva continúa desde el mismo paso de la cadena.
+ */
 export function nextAttackId(button: AttackButton, c: ChainContext): string | null {
-  if (c.counterReady && button !== 'launcher' && !c.airborne) return 'contra';
+  const w = WEAPONS[c.weapon ?? 'badajo'];
+  const r = w.roots;
+  const cur = c.current;
+  const same = cur?.weapon === w.id;
+  if (c.counterReady && button !== 'launcher' && !c.airborne) return r.counter;
   if (c.airborne) {
-    if (button === 'launcher') return c.airLauncherUsed ? null : 'relift';
-    if (button === 'heavy') return 'plunge';
-    return (c.current?.aerial && c.current.next.light) || 'a1';
+    if (button === 'launcher') return c.airLauncherUsed ? null : r.airLauncher;
+    if (button === 'heavy') return r.airHeavy;
+    if (!cur?.aerial) return r.airLight;
+    return (same ? cur.next.light : w.air[cur.step]) ?? r.airLight;
   }
-  if (button === 'launcher') return 'launcher';
-  if (c.fromDodge && button === 'light') return 'estela';
-  if (c.current && !c.current.aerial) {
-    const chained = c.current.next[button];
+  if (button === 'launcher') return r.launcher;
+  if (c.fromDodge && button === 'light') return r.dodgeLight;
+  if (cur && !cur.aerial) {
+    const chained = same ? cur.next[button] : (button === 'light' ? w.ground : w.finish)[cur.step];
     if (chained) return chained;
   }
-  return button === 'light' ? 'l1' : 'h1';
+  return button === 'light' ? r.light : r.heavy;
 }

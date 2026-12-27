@@ -4,7 +4,7 @@ import { Act, type ActionName } from './actions';
 export const BUFFER_MS = 150;
 
 /** A igualdad de antigüedad gana lo defensivo. */
-const PRIORITY: readonly ActionName[] = ['dodge', 'parry', 'jump', 'launcher', 'heavy', 'light'];
+const PRIORITY: readonly ActionName[] = ['dodge', 'parry', 'hook', 'jump', 'launcher', 'heavy', 'light'];
 
 /**
  * Recuerda cada pulsación 150 ms. Al consumir una acción se olvidan las pulsadas antes o a la vez:

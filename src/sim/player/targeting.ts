@@ -1,5 +1,7 @@
 import { distXZ, wrapAngle, yawTo, type Vec3 } from '../../core/math';
 import type { Enemy } from '../enemies/enemy';
+import type { Simulation } from '../sim';
+import type { Player } from './player';
 
 const SOFT_RANGE = 9;
 const LOCK_RANGE = 26;
@@ -49,6 +51,46 @@ export function lockCandidate(pos: Vec3, camYaw: number, enemies: readonly Enemy
     }
   }
   return best;
+}
+
+export const HOOK_RANGE = 16;
+
+/** A qué se agarra el gancho: el fijado manda; si no, lo que mejor quede en la dirección pedida. */
+export function hookCandidate(sim: Simulation, p: Player): { enemy: Enemy | null; anchor: Vec3 | null } {
+  const steering = Math.hypot(p.input.mx, p.input.mz) > 0.3;
+  const aim = steering ? Math.atan2(p.input.mx, p.input.mz) : p.input.camYaw;
+  const from = { x: p.pos.x, y: p.pos.y + 1.2, z: p.pos.z };
+  const reach = (q: Vec3, lift: number): number | null => {
+    const dx = q.x - from.x;
+    const dy = q.y + lift - from.y;
+    const dz = q.z - from.z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d > HOOK_RANGE || d < 0.5) return null;
+    const wall = sim.physics.raycast(from.x, from.y, from.z, dx / d, dy / d, dz / d, d - 0.3);
+    return wall ? null : d;
+  };
+  if (p.lock?.alive && reach(p.lock.pos, p.lock.height * 0.55) !== null) return { enemy: p.lock, anchor: null };
+
+  let enemy: Enemy | null = null;
+  let anchor: Vec3 | null = null;
+  let best = Infinity;
+  const consider = (q: Vec3, lift: number, extra: number, take: () => void): void => {
+    const off = Math.abs(wrapAngle(yawTo(p.pos, q) - aim));
+    if (off > 0.95) return;
+    const d = reach(q, lift);
+    if (d === null) return;
+    const score = off * 9 + d * 0.35 + extra;
+    if (score >= best) return;
+    best = score;
+    take();
+  };
+  for (const e of sim.enemies) {
+    if (!e.alive || e.def.brain === 'campana') continue;
+    consider(e.pos, e.height * 0.55, 0, () => ((enemy = e), (anchor = null)));
+  }
+  // En el aire, la argolla gana; desde el suelo cede ante un enemigo a tiro.
+  for (const a of sim.level.anchors ?? []) consider(a, 0, p.grounded ? 3 : -3, () => ((anchor = a), (enemy = null)));
+  return { enemy, anchor };
 }
 
 /** Siguiente objetivo a un lado del actual, visto desde la cámara. side: +1 derecha, -1 izquierda. */

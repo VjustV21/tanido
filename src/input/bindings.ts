@@ -19,6 +19,9 @@ export const DEFAULT_BINDINGS: Bindings = {
   jump: { key: 'Space', pad: 0 },
   dodge: { key: 'ShiftLeft', pad: 1 },
   parry: { key: 'KeyQ', pad: 4 },
+  swap: { key: 'KeyR', pad: 7 },
+  hook: { key: 'KeyC', pad: 6 },
+  burst: { key: 'KeyV', pad: 10 },
   lock: { key: 'KeyF', pad: 11 },
   targetPrev: { key: 'KeyZ', pad: 14 },
   targetNext: { key: 'KeyX', pad: 15 },
@@ -27,7 +30,7 @@ export const DEFAULT_BINDINGS: Bindings = {
 export const CONTROL_NAMES: Record<Control, string> = {
   up: 'Avanzar', down: 'Retroceder', left: 'Izquierda', right: 'Derecha',
   light: 'Ataque ligero', heavy: 'Ataque pesado', launcher: 'Lanzador', jump: 'Saltar', dodge: 'Esquivar',
-  parry: 'Parar', lock: 'Fijar objetivo', targetPrev: 'Objetivo anterior', targetNext: 'Objetivo siguiente',
+  parry: 'Parar', swap: 'Cambiar de arma', hook: 'Gancho', burst: 'Repique', lock: 'Fijar objetivo', targetPrev: 'Objetivo anterior', targetNext: 'Objetivo siguiente',
 };
 
 const KEY_NAMES: Record<string, string> = {

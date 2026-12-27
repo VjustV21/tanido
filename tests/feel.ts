@@ -3,19 +3,22 @@ import { distXZ, wrapAngle, yawTo } from '../src/core/math';
 import { DT } from '../src/core/time';
 import type { ActionName } from '../src/input/actions';
 import { FollowCamera } from '../src/render/camera';
+import type { WeaponId } from '../src/sim/combat/types';
+import { ENEMIES, type HostileId, type Squad } from '../src/sim/enemies/defs';
 import type { Enemy } from '../src/sim/enemies/enemy';
 import { Driver, FLAT } from './helpers';
 
 /** Mediciones de sensación: lo que se puede contar antes de que una persona coja el mando. */
 
 /** Juega una ruta de botones machacando cada `every` ticks y dice qué ataques conectan. */
-export async function route(buttons: readonly ActionName[], dist: number, off = 0, opts: { steer?: boolean; every?: number; hold?: boolean } = {}) {
+export async function route(buttons: readonly ActionName[], dist: number, off = 0, opts: { steer?: boolean; every?: number; hold?: boolean; weapon?: WeaponId } = {}) {
   const d = await Driver.create();
   d.sim.debug.freezeAi = true;
   const e = d.enemy('pabilo', Math.sin(off) * dist, Math.cos(off) * dist, off + Math.PI);
   d.run(50);
   e.hp = 9999;
   const p = d.sim.player;
+  p.weapon = opts.weapon ?? 'badajo';
   const out: { id: string; hit: boolean }[] = [];
   let i = 0;
   let idle = 0;
@@ -24,6 +27,12 @@ export async function route(buttons: readonly ActionName[], dist: number, off = 
     d.move = opts.steer ? { x: Math.sin(y), z: Math.cos(y) } : { x: 0, z: 0 };
     if (opts.steer && p.state !== 'ataque') d.move = { x: 0, z: 0 };
     const b = buttons[i];
+    if (b === 'swap') {
+      // Cambia en cuanto puede y sigue con el siguiente botón.
+      d.tick('swap');
+      i++;
+      continue;
+    }
     if (b === 'launcher' && opts.hold !== false) d.hold('launcher');
     const serial = p.attackSerial;
     d.tick(...(b && n % (opts.every ?? 7) === 0 ? [b] : []));
@@ -39,10 +48,11 @@ export async function route(buttons: readonly ActionName[], dist: number, off = 
 }
 
 /** Defensa a ciegas: responde al destello con un retraso fijo, como haría una persona. */
-export async function react(attack: number, button: 'parry' | 'dodge', delayMs: number, at?: number) {
+export async function react(attack: number, button: 'parry' | 'dodge', delayMs: number, at?: number, kind: HostileId = 'pabilo') {
   const d = await Driver.create();
-  const gap = at ?? [2, 2, 5.5][attack]!;
-  const e = d.enemy('pabilo', 0, gap, Math.PI);
+  const def = ENEMIES[kind].attacks[attack]!;
+  const gap = at ?? (def.shot ? 10 : def.minRange ? def.minRange + 1.9 : ENEMIES[kind].fly ? 5 : 2);
+  const e = d.enemy(kind, 0, gap, Math.PI);
   // Fuerza el ataque pedido.
   (e as unknown as { chooseAttack: () => unknown }).chooseAttack = () => e.def.attacks[attack];
   const due: number[] = [];
@@ -73,10 +83,11 @@ export interface GroupReport {
 }
 
 /** Pelea en grupo con cámara de verdad: de dónde y cómo de juntos llegan los golpes. */
-export async function group(foes: number, seconds = 60, lock = false, seed = 7): Promise<GroupReport> {
+export async function group(foes: number | Squad, seconds = 60, lock = false, seed = 7): Promise<GroupReport> {
   const d = await Driver.create(FLAT, seed);
   d.sim.debug.invincible = true;
-  d.sim.callEnemies(foes);
+  d.sim.summon(typeof foes === 'number' ? { pabilo: foes } : foes);
+  const count = d.sim.hostiles;
   const p = d.sim.player;
   const cam = new FollowCamera(16 / 9, 0);
   const root = new Vector3();
@@ -93,13 +104,14 @@ export async function group(foes: number, seconds = 60, lock = false, seed = 7):
     // Ritmo de quien se concede respiros: ataca dos tercios del tiempo.
     d.tick(...(n % 10 === 0 && n % 180 < 120 ? (['light'] as const) : []));
     root.set(p.pos.x, p.pos.y, p.pos.z);
-    cam.update(DT, root, p.vel, p.lock ? new Vector3(p.lock.pos.x, p.lock.pos.y, p.lock.pos.z) : null, 0, d.sim.physics, null, foes);
+    cam.update(DT, root, p.vel, p.lock ? new Vector3(p.lock.pos.x, p.lock.pos.y, p.lock.pos.z) : null, 0, d.sim.physics, null, count);
     d.camYaw = cam.yaw;
     cam.cam.updateMatrixWorld();
     for (const e of d.sim.enemies) {
       if (e.state !== 'ataque' || !e.attack) continue;
       v.set(e.pos.x, e.pos.y + 1, e.pos.z).project(cam.cam);
       if (v.z < 1 && Math.abs(v.x) < 0.97 && Math.abs(v.y) < 0.97) seenAt.set(e.id, (seenAt.get(e.id) ?? 0) + 1);
+      if (e.attack.shot) continue;
       for (const s of e.attack.strikes) {
         const at = Math.floor((s.from / 1000) * 60) + 1;
         if (Math.floor(e.fsm.t) === at) {

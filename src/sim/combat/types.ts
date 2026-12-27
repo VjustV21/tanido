@@ -13,6 +13,7 @@ export type HitShape =
       offset: readonly [number, number, number];
     };
 
+export type WeaponId = 'badajo' | 'cuerdas';
 export type Power = 'ligero' | 'pesado' | 'devastador';
 
 export interface HitWindow {
@@ -27,6 +28,8 @@ export interface HitWindow {
   power: Power;
   /** Empuje horizontal; negativo atrae. */
   push: number;
+  /** Arrastra a la víctima hasta esta distancia, a la altura de la Tañedora. Sustituye a `push` y `lift`. */
+  pull?: number;
   /** Impulso vertical. Solo despega a quien pueda ser lanzado. */
   lift: number;
   /** Estrella contra el suelo a quien esté en el aire. */
@@ -40,7 +43,9 @@ export type CancelKind = 'attack' | 'jump' | 'dodge' | 'parry' | 'move';
 export interface AttackDef {
   id: string;
   name: string;
-  weapon: 'badajo';
+  weapon: WeaponId;
+  /** Cuántos golpes de cadena equivalen a este: al cambiar de arma, la otra sigue desde ahí. */
+  step: number;
   startup: number;
   active: number;
   recovery: number;
@@ -72,5 +77,9 @@ export interface AttackDef {
   /** Cae a esta velocidad hasta tocar suelo y encadena `onLand`. */
   plunge?: { speed: number; onLand: string };
 }
+
+/** Alcance horizontal máximo de un ataque: hasta dónde se dibujan las cuerdas. */
+export const reachOf = (d: AttackDef): number =>
+  Math.max(...d.hits.map(({ shape: s }) => (s.kind === 'arc' ? s.radius : s.offset[2] + (s.kind === 'sphere' ? s.radius : s.half[2]))));
 
 export const attackLength = (d: AttackDef): number => d.startup + d.active + d.recovery;

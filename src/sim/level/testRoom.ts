@@ -45,8 +45,21 @@ export const TEST_ROOM: LevelDef = {
     { id: 'muneco', x: 10, y: 0, z: 4, yaw: -Math.PI / 2 },
     { id: 'muneco_blindado', x: 14, y: 0, z: -2, yaw: -Math.PI / 2 },
     { id: 'metronomo', x: 11, y: 0, z: -9.5, yaw: -Math.PI / 2 },
-    { id: 'campanilla', x: -8, y: 0, z: 10, yaw: Math.PI / 2, calls: 1 },
-    { id: 'campanilla', x: -12, y: 0, z: 6, yaw: Math.PI / 2, calls: 4 },
-    { id: 'campanilla', x: -7.4, y: 6.4, z: -20.6, yaw: 0, calls: 12 },
+    { id: 'campanilla', x: -8, y: 0, z: 10, yaw: Math.PI / 2, calls: { pabilo: 1 } },
+    { id: 'campanilla', x: -12, y: 0, z: 6, yaw: Math.PI / 2, calls: { pabilo: 4 } },
+    { id: 'campanilla', x: -7.4, y: 6.4, z: -20.6, yaw: 0, calls: { pabilo: 12 } },
+    // Una campana por cada Mudo nuevo, para conocerlos de uno en uno.
+    { id: 'campanilla', x: -15, y: 0, z: 2, yaw: Math.PI / 2, calls: { celador: 1 } },
+    { id: 'campanilla', x: -15.5, y: 0, z: -1.8, yaw: Math.PI / 2, calls: { goteron: 1 } },
+    { id: 'campanilla', x: -15, y: 0, z: -5.6, yaw: Math.PI / 2, calls: { polilla: 1 } },
+    { id: 'campanilla', x: -12.6, y: 0, z: -9.2, yaw: Math.PI / 3, calls: { sacristan: 1 } },
+    { id: 'campanilla', x: 2, y: 0, z: -17, yaw: 0, waves: true },
+  ],
+  // Cruzan la sala por lo alto y acaban sobre la repisa de la campana mayor.
+  anchors: [
+    { x: 15, y: 6.5, z: 9 },
+    { x: 7, y: 8, z: -4 },
+    { x: 0.5, y: 9.5, z: -14 },
+    { x: -16, y: 8.5, z: 8 },
   ],
 };

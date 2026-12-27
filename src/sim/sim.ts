@@ -3,18 +3,33 @@ import { Rng } from '../core/rng';
 import { ticks } from '../core/time';
 import type { InputFrame } from '../input/actions';
 import { DIFFICULTY, type Difficulty, type DifficultyDef, type HitModifiers } from './combat/damage';
+import { Repique, Resonance } from './combat/resonance';
 import { SLOW_SCALE } from './combat/defense';
 import type { HitWindow } from './combat/types';
 import { DebrisField } from './debris';
-import { ENEMIES, type EnemyId } from './enemies/defs';
+import { ENEMIES, type EnemyId, type HostileId, type Squad } from './enemies/defs';
 import { AttackDirector } from './enemies/director';
 import { Enemy } from './enemies/enemy';
 import type { SimEvent } from './events';
 import type { LevelDef } from './level/types';
 import { Physics } from './physics';
 import { Player } from './player/player';
+import { ProjectileField } from './projectiles';
+import { WaveRunner } from './waves';
 
 export const MAX_ENEMIES = 24;
+
+/** Durante el Repique cada golpe suena dos veces: este es el segundo. */
+const ECHO_DELAY = 7;
+const ECHO_SHARE = 0.4;
+const echoHit = (damage: number): HitWindow => ({
+  shape: { kind: 'sphere', radius: 0, offset: [0, 0, 0] }, damage, guardDamage: damage * 0.6, hitstop: 0, power: 'ligero', push: 2.5, lift: 3,
+});
+/** Onda al abrir el Repique: despeja sitio. */
+const OPENING: HitWindow = {
+  shape: { kind: 'sphere', radius: 0, offset: [0, 0, 0] }, damage: 22, guardDamage: 40, hitstop: 90, power: 'pesado', push: 9, lift: 8,
+};
+const OPENING_RADIUS = 6.5;
 
 /** Estado completo del juego. Determinista: misma semilla y mismas entradas, mismo resultado. */
 export class Simulation {
@@ -25,6 +40,12 @@ export class Simulation {
   readonly director: AttackDirector;
   readonly debris: DebrisField;
   events: SimEvent[] = [];
+  readonly style = new Resonance();
+  readonly repique = new Repique();
+  readonly projectiles: ProjectileField;
+  readonly waves: WaveRunner;
+  private lastRank = 0;
+  private readonly echoes: { at: number; target: Enemy; damage: number; yaw: number }[] = [];
   readonly debug = { invincible: false, freezeAi: false };
   difficulty: DifficultyDef = DIFFICULTY.normal;
   /** Ticks restantes de la ralentización por esquiva perfecta. */
@@ -47,8 +68,10 @@ export class Simulation {
     this.rng = new Rng(seed);
     this.director = new AttackDirector(this.difficulty);
     this.debris = new DebrisField(physics, this.rng);
+    this.projectiles = new ProjectileField(this);
+    this.waves = new WaveRunner(this);
     this.player = new Player(this, physics.addCharacter(0.4, 1.75));
-    for (const r of level.residents) this.spawn(r.id, v3(r.x, r.y, r.z), r.yaw, r.calls);
+    for (const r of level.residents) this.spawn(r.id, v3(r.x, r.y, r.z), r.yaw, r.calls, r.waves);
   }
 
   setDifficulty(d: Difficulty): void {
@@ -70,7 +93,11 @@ export class Simulation {
     const scale = this.enemySlow > 0 ? SLOW_SCALE : 1;
     // Copia: un golpe puede añadir enemigos (campana) mientras se recorre la lista.
     for (const e of [...this.enemies]) e.step(scale);
+    this.projectiles.step(scale);
+    this.ringEchoes();
     this.separate();
+    this.waves.tick();
+    this.tickStyle();
     this.director.tick(scale);
     this.debris.tick();
     this.physics.step();
@@ -82,10 +109,64 @@ export class Simulation {
     }
   }
 
+  get hostiles(): number {
+    let n = 0;
+    for (const e of this.enemies) if (e.alive && e.def.brain === 'acoso') n++;
+    return n;
+  }
+
+  // --- Resonancia y Repique ------------------------------------------------
+
+  private tickStyle(): void {
+    this.style.tick(this.repique.active);
+    const { rank } = this.style;
+    if (rank !== this.lastRank) this.emit({ type: 'rank', rank, up: rank > this.lastRank });
+    this.lastRank = rank;
+    if (this.repique.tick()) this.emit({ type: 'repique', on: false, pos: this.player.pos });
+  }
+
+  toggleRepique(): void {
+    const p = this.player;
+    if (this.repique.active) {
+      // Cerrarlo a tiempo guarda lo que quede.
+      this.repique.stop();
+      this.emit({ type: 'repique', on: false, pos: v3(p.pos.x, p.pos.y, p.pos.z) });
+      return;
+    }
+    if (!this.repique.start()) return;
+    this.emit({ type: 'repique', on: true, pos: v3(p.pos.x, p.pos.y, p.pos.z) });
+    p.invuln = Math.max(p.invuln, ticks(500));
+    this.slow(0.35, 8);
+    for (const e of [...this.enemies]) {
+      if (e.alive && e.def.brain !== 'campana' && distXZ(e.pos, p.pos) < OPENING_RADIUS && Math.abs(e.pos.y - p.pos.y) < 5) {
+        this.hitEnemy(e, OPENING, yawTo(p.pos, e.pos), { source: 'repique' });
+      }
+    }
+  }
+
+  private ringEchoes(): void {
+    while (this.echoes.length && this.echoes[0]!.at <= this.tick) {
+      const { target, damage, yaw } = this.echoes.shift()!;
+      if (!target.alive) continue;
+      this.emit({ type: 'echo', pos: v3(target.pos.x, target.pos.y + target.height * 0.55, target.pos.z) });
+      this.hitEnemy(target, echoHit(damage), yaw, { source: 'eco' });
+    }
+  }
+
   // --- Combate --------------------------------------------------------------
 
   hitEnemy(e: Enemy, hit: HitWindow, yaw: number, mod: HitModifiers): void {
-    const res = e.takeHit(hit, yaw, mod);
+    const mine = mod.source === 'ataque';
+    const bell = e.def.brain === 'campana';
+    const boost = this.style.damage * (this.repique.active ? 1.2 : 1);
+    const res = e.takeHit(hit, yaw, mod.source === 'eco' ? mod : { ...mod, mul: (mod.mul ?? 1) * boost });
+    if (mine && !bell) {
+      const p = this.player;
+      this.style.hit(p.attack!.id, p.attackSerial, hit.power);
+      this.repique.gain((hit.power === 'ligero' ? 0.009 : hit.power === 'pesado' ? 0.018 : 0.06) * (1 + this.style.rank * 0.12));
+      if (this.repique.active) this.echoes.push({ at: this.tick + ECHO_DELAY + Math.ceil((hit.hitstop * 60) / 1000), target: e, damage: res.damage * ECHO_SHARE, yaw });
+    }
+    if (res.reaction === 'rotura') this.style.bonus(26);
     const lethal = e.hp <= 0;
     const back = e.radius * 0.7;
     this.emit({
@@ -102,13 +183,17 @@ export class Simulation {
     });
     if (e.def.brain === 'campana') e.toll();
     if (hit.power === 'devastador') this.slow(0.3, 9);
-    if (lethal) e.die(yaw);
+    if (lethal) {
+      this.style.bonus(8);
+      this.repique.gain(0.02);
+      e.die(yaw);
+    }
   }
 
   onEnemyDeath(e: Enemy, yaw: number): void {
     const last = !this.enemies.some((o) => o !== e && o.alive && o.def.brain === 'acoso');
     this.debris.burst(e.pos, yaw, 5 + Math.hypot(e.vel.x, e.vel.z) * 0.7);
-    this.emit({ type: 'death', enemyId: e.id, pos: v3(e.pos.x, e.pos.y, e.pos.z), yaw, last });
+    this.emit({ type: 'death', enemyId: e.id, kind: e.def.id, pos: v3(e.pos.x, e.pos.y, e.pos.z), yaw, last });
     if (last) this.slow(0.28, 10);
   }
 
@@ -125,6 +210,7 @@ export class Simulation {
     this.player.respawnAt(s.x, s.y, s.z, s.yaw);
     this.player.invuln = ticks(1200);
     if (died) this.player.hp = this.player.maxHp;
+    this.projectiles.items.length = 0;
     this.emit({ type: 'respawn', pos: v3(s.x, s.y, s.z) });
   }
 
@@ -140,24 +226,34 @@ export class Simulation {
 
   // --- Población ------------------------------------------------------------
 
-  spawn(id: EnemyId, p: Vec3, yaw: number, calls = 0): Enemy | null {
+  spawn(id: EnemyId, p: Vec3, yaw: number, squad: Squad | null = null, waves = false): Enemy | null {
     if (this.enemies.length >= MAX_ENEMIES + this.level.residents.length) return null;
     const { radius, height } = ENEMIES[id];
-    const enemy = new Enemy(this, this.nextId++, id, p, yaw, this.physics.addCharacter(radius, height), calls);
+    const enemy = new Enemy(this, this.nextId++, id, p, yaw, this.physics.addCharacter(radius, height), squad, waves);
     enemy.body.teleport(p);
     this.enemies.push(enemy);
     return enemy;
   }
 
-  /** Hace aparecer Pábilos alrededor de la Tañedora, siempre sobre el suelo de la arena. */
   callEnemies(n: number): void {
-    const hostile = this.enemies.filter((e) => e.def.brain === 'acoso').length;
-    const count = Math.min(n, MAX_ENEMIES - hostile);
+    this.summon({ pabilo: n });
+  }
+
+  /** Hace aparecer Mudos alrededor de la Tañedora, siempre sobre el suelo de la arena. */
+  summon(squad: Squad): void {
+    // Repartidos: que no salgan todos los escudos juntos.
+    const kinds: HostileId[] = [];
+    const left = { ...squad };
+    while (Object.values(left).some((n) => n > 0)) {
+      for (const k of Object.keys(left) as HostileId[]) if (left[k]! > 0 && left[k]!--) kinds.push(k);
+    }
+    const count = Math.min(kinds.length, MAX_ENEMIES - this.hostiles);
     const c = this.player.pos;
     const base = this.rng.range(0, Math.PI * 2);
     for (let i = 0; i < count; i++) {
       const a = base + (i / count) * Math.PI * 2;
-      const r = this.rng.range(6, 10);
+      const kind = kinds[i]!;
+      const r = ENEMIES[kind].ranged ? this.rng.range(10, 13) : this.rng.range(6, 10);
       let x = c.x + Math.sin(a) * r;
       let z = c.z + Math.cos(a) * r;
       const far = Math.hypot(x, z);
@@ -168,13 +264,15 @@ export class Simulation {
       }
       const ground = this.physics.raycast(x, 3, z, 0, -1, 0, 6);
       const p = v3(x, ground ? 3 - ground.dist + 0.05 : 0.05, z);
-      this.spawn('pabilo', p, yawTo(p, c));
+      this.spawn(kind, p, yawTo(p, c));
       this.emit({ type: 'spawn', pos: p });
     }
   }
 
   /** Quita a los enemigos invocados; los residentes de la sala se quedan. */
   clearHostiles(): void {
+    this.waves.stop();
+    this.projectiles.items.length = 0;
     for (const e of this.enemies) if (e.def.brain === 'acoso') e.die(e.yaw);
   }
 

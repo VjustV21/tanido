@@ -1,6 +1,9 @@
 import type { HitShape } from '../combat/types';
 
-export type EnemyId = 'pabilo' | 'muneco' | 'muneco_blindado' | 'metronomo' | 'campanilla';
+export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan';
+/** Cuántos de cada. */
+export type Squad = Partial<Record<HostileId, number>>;
+export type EnemyId = HostileId | 'muneco' | 'muneco_blindado' | 'metronomo' | 'campanilla';
 
 export interface EnemyAttackDef {
   id: string;
@@ -13,10 +16,19 @@ export interface EnemyAttackDef {
   recovery: number;
   /** Distancia máxima al jugador para empezarlo. */
   range: number;
+  /** Solo desde más lejos que esto. Son los ataques preferidos cuando se cumplen. */
+  minRange?: number;
+  /** Peso al elegir entre los de cerca. */
+  weight?: number;
   /** Deja de girar hacia el jugador en este ms: a partir de ahí se puede rodear. */
   trackUntil: number;
   /** `timed`: ajusta la velocidad para llegar siempre en `to`, esté cerca o lejos. */
-  lunge?: { from: number; to: number; dist: number; timed?: boolean };
+  lunge?: { from: number; to: number; dist: number; timed?: boolean; dive?: boolean };
+  /** Dispara en vez de golpear: el proyectil lleva el daño del primer golpe. */
+  shot?: { speed: number; radius: number };
+  /** Onda en el suelo al golpear, con este radio. */
+  shock?: number;
+  /** `false`: el destello es coral y solo vale esquivar. */
   parryable: boolean;
 }
 
@@ -35,6 +47,16 @@ export interface EnemyDef {
   immortal: boolean;
   /** Guardia que hay que romper para poder lanzarlo. 0 = ligero. */
   guard: number;
+  /** La guardia solo cubre el frente: por la espalda entra todo. */
+  frontal?: boolean;
+  /** Divide el empuje que recibe. */
+  mass?: number;
+  /** Distancia a la que ronda sin turno. */
+  ring?: readonly [number, number];
+  /** Altura de vuelo. */
+  fly?: number;
+  /** Pelea de lejos: busca línea de tiro y retrocede si te acercas. */
+  ranged?: boolean;
   walk: number;
   run: number;
   attacks: readonly EnemyAttackDef[];
@@ -87,6 +109,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
         ],
         recovery: 680,
         range: 2.5,
+        weight: 0.55,
         trackUntil: 1080,
         lunge: { from: 640, to: 1240, dist: 2.6 },
         parryable: true,
@@ -100,9 +123,73 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
         strikes: [{ from: 760, to: 1000, shape: claw(1.6, 80), damage: 12, push: 9 }],
         recovery: 780,
         range: 6.5,
+        minRange: 3.6,
         trackUntil: 640,
         lunge: { from: 740, to: 980, dist: 6, timed: true },
         parryable: true,
+      },
+    ],
+  },
+  /** Escudo. Media campana por delante: el Badajo la rompe, las Cuerdas y el gancho lo rodean. */
+  celador: {
+    id: 'celador', name: 'Celador', brain: 'acoso', hp: 200, radius: 0.62, height: 1.95,
+    anchored: false, immortal: false, guard: 95, frontal: true, mass: 1.7, ring: [3.2, 5.5], walk: 2.2, run: 5.2,
+    attacks: [
+      {
+        id: 'empellon', name: 'Empellón', windup: 640,
+        strikes: [{ from: 640, to: 780, shape: claw(2.1, 60), damage: 10, push: 12 }],
+        recovery: 760, range: 3, trackUntil: 560, lunge: { from: 570, to: 740, dist: 2.4 }, parryable: true,
+      },
+      {
+        id: 'badajazo', name: 'Golpe de aldaba', windup: 880,
+        strikes: [{ from: 880, to: 980, shape: claw(2.7, 70), damage: 14, push: 8 }],
+        recovery: 820, range: 2.6, weight: 0.6, trackUntil: 760, lunge: { from: 820, to: 920, dist: 0.8 }, parryable: true,
+      },
+    ],
+  },
+  /** Tirador. Lanza cera ardiendo; parada o golpeada, vuelve a él. */
+  goteron: {
+    id: 'goteron', name: 'Goterón', brain: 'acoso', hp: 90, radius: 0.45, height: 2,
+    anchored: false, immortal: false, guard: 0, ranged: true, ring: [8, 11.5], walk: 2.8, run: 6,
+    attacks: [
+      {
+        id: 'gota', name: 'Gota ardiente', windup: 820,
+        strikes: [{ from: 820, to: 880, shape: claw(0, 0), damage: 10, push: 5 }],
+        recovery: 700, range: 17, trackUntil: 800, shot: { speed: 15, radius: 0.34 }, parryable: true,
+      },
+    ],
+  },
+  /** Volador. Fuera del alcance del martillo hasta que pica; entonces se queda abajo un momento. */
+  polilla: {
+    id: 'polilla', name: 'Polilla', brain: 'acoso', hp: 75, radius: 0.5, height: 1.2,
+    anchored: false, immortal: false, guard: 0, fly: 3.3, ring: [4, 7], walk: 3.6, run: 7.5,
+    attacks: [
+      {
+        id: 'picado', name: 'Picado', windup: 740, glint: 185,
+        strikes: [{ from: 760, to: 1000, shape: { kind: 'arc', radius: 1.5, halfAngle: 180, y0: -0.8, y1: 1.6 }, damage: 9, push: 7 }],
+        recovery: 1100, range: 8, trackUntil: 640, lunge: { from: 740, to: 980, dist: 8, timed: true, dive: true }, parryable: true,
+      },
+    ],
+  },
+  /** Élite. Nada lo mueve hasta romperle la guardia; una parada se la deja temblando. */
+  sacristan: {
+    id: 'sacristan', name: 'Sacristán', brain: 'acoso', hp: 680, radius: 0.8, height: 2.7,
+    anchored: false, immortal: false, guard: 190, mass: 3, ring: [3.5, 5], walk: 2.6, run: 5.6,
+    attacks: [
+      {
+        id: 'barrido', name: 'Barrido', windup: 820,
+        strikes: [{ from: 820, to: 960, shape: claw(3.5, 110), damage: 16, push: 12 }],
+        recovery: 760, range: 3.6, trackUntil: 700, lunge: { from: 760, to: 880, dist: 1.4 }, parryable: true,
+      },
+      {
+        id: 'mazazo', name: 'Doblar a muerto', windup: 1050,
+        strikes: [{ from: 1050, to: 1130, shape: { kind: 'arc', radius: 4.8, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 20, push: 10 }],
+        recovery: 980, range: 4, weight: 0.7, trackUntil: 800, shock: 4.8, parryable: false,
+      },
+      {
+        id: 'carga', name: 'Procesión', windup: 900, glint: 160,
+        strikes: [{ from: 920, to: 1240, shape: claw(1.9, 75), damage: 15, push: 14 }],
+        recovery: 900, range: 9.5, minRange: 4.6, trackUntil: 820, lunge: { from: 900, to: 1200, dist: 9, timed: true }, parryable: true,
       },
     ],
   },

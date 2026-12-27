@@ -6,7 +6,7 @@ import { overlaps, type Hurtbox } from '../combat/shapes';
 import type { HitWindow } from '../combat/types';
 import type { CharacterBody } from '../physics';
 import type { Simulation } from '../sim';
-import { ENEMIES, enemyAttackLength, glintAt, type EnemyAttackDef, type EnemyDef, type EnemyId } from './defs';
+import { ENEMIES, enemyAttackLength, glintAt, type EnemyAttackDef, type EnemyDef, type EnemyId, type Squad } from './defs';
 
 export type EnemyState =
   | 'aparecer'
@@ -14,6 +14,7 @@ export type EnemyState =
   | 'ataque'
   | 'retroceso'
   | 'aire'
+  | 'arrastrado'
   | 'caido'
   | 'levanta'
   | 'aturdido'
@@ -23,6 +24,12 @@ const GRAVITY = 27;
 const FLOAT_GRAVITY = 0.32;
 const STUN_PARRIED = ticks(1500);
 const STUN_BROKEN = ticks(3600);
+/** Una parada a quien conserva guardia: abre hueco, pero corto. */
+const STUN_SHAKEN = ticks(1100);
+/** Desgaste de guardia de una parada. */
+const PARRY_WEAR = 75;
+const DRAG = ticks(230);
+const GUARD_BACK = ticks(4000);
 const HURT_LIGHT = ticks(420);
 const HURT_HEAVY = ticks(620);
 
@@ -52,6 +59,9 @@ export class Enemy implements Hurtbox {
   private glinted = 0;
   private stun = 0;
   private slammed = false;
+  private readonly dragTo = v3();
+  /** Ticks sin guardia ya de vuelta en la pelea. */
+  private openFor = 0;
   private cooldown: number;
   private engage = 0;
   /** Turno concedido fuera de plano, tras un rato sin que nadie ataque. */
@@ -59,6 +69,8 @@ export class Enemy implements Hurtbox {
   private drift: 1 | -1;
   private ring: number;
   readonly fsm: StateMachine<Enemy, EnemyState>;
+  /** Cuántos Mudos llama, si es una campana. */
+  readonly calls: number;
   /** Desfase propio para que el grupo no respire al unísono. */
   readonly seed: number;
 
@@ -69,9 +81,11 @@ export class Enemy implements Hurtbox {
     p: Vec3,
     yaw: number,
     readonly body: CharacterBody,
-    readonly calls = 0,
+    readonly squad: Squad | null = null,
+    readonly waves = false,
   ) {
     this.def = ENEMIES[kind];
+    this.calls = Object.values(squad ?? {}).reduce((a, n) => a + n, 0);
     this.radius = this.def.radius;
     this.height = this.def.height;
     this.pos = v3(p.x, p.y, p.z);
@@ -84,8 +98,8 @@ export class Enemy implements Hurtbox {
     this.seed = sim.rng.next();
     this.cooldown = this.def.brain === 'campana' ? 0 : sim.rng.range(10, 70);
     this.drift = sim.rng.sign();
-    this.ring = sim.rng.range(4.2, 7.5);
-    this.fsm = new StateMachine<Enemy, EnemyState>(this, STATES, kind === 'pabilo' ? 'aparecer' : 'acoso');
+    this.ring = this.pickRing();
+    this.fsm = new StateMachine<Enemy, EnemyState>(this, STATES, this.def.brain === 'acoso' ? 'aparecer' : 'acoso');
   }
 
   get state(): EnemyState {
@@ -96,6 +110,15 @@ export class Enemy implements Hurtbox {
   }
   get airborne(): boolean {
     return this.fsm.current === 'aire';
+  }
+  /** En vuelo por sus propios medios (no lanzado). */
+  get flying(): boolean {
+    const s = this.fsm.current;
+    return this.def.fly !== undefined && (s === 'acoso' || s === 'ataque' || s === 'aparecer');
+  }
+  private pickRing(): number {
+    const [a, b] = this.def.ring ?? [3.9, 7.5];
+    return this.sim.rng.range(a, b);
   }
   get broken(): boolean {
     return this.fsm.current === 'aturdido' || (this.def.guard > 0 && this.guard <= 0);
@@ -120,16 +143,35 @@ export class Enemy implements Hurtbox {
 
   private integrate(scale: number): void {
     const dt = DT * scale;
-    if (this.state === 'aire') this.vel.y -= GRAVITY * (this.float > 0 ? FLOAT_GRAVITY : 1) * dt;
-    else this.vel.y -= GRAVITY * dt;
+    if (this.flying) this.hover(scale);
+    else if (this.state === 'aire') this.vel.y -= GRAVITY * (this.float > 0 ? FLOAT_GRAVITY : 1) * dt;
+    else if (this.state !== 'arrastrado') this.vel.y -= GRAVITY * dt;
     this.vel.y = Math.max(this.vel.y, -45);
-    const snap = this.state !== 'aire' && this.vel.y <= 0;
+    const loose = this.state === 'aire' || this.state === 'arrastrado' || this.flying;
+    const snap = !loose && this.vel.y <= 0;
     const m = this.body.move(this.pos, this.vel.x * dt, this.vel.y * dt, this.vel.z * dt, snap);
     this.pos.x += m.dx;
     this.pos.y += m.dy;
     this.pos.z += m.dz;
     this.grounded = m.grounded;
     if (m.grounded && this.vel.y < 0 && this.state !== 'aire') this.vel.y = 0;
+  }
+
+  /** Vuelo: busca su altura sobre el suelo; al picar va a por la Tañedora y tarda en remontar. */
+  private hover(scale: number): void {
+    const l = this.attack?.lunge;
+    const t = this.fsm.t;
+    if (l?.dive && this.state === 'ataque' && t > ticks(l.from)) {
+      const low = this.sim.player.pos.y + 0.35;
+      const left = Math.max(1, ticks(l.to) - t + 1) * DT;
+      const want = t <= ticks(l.to) ? clamp((low - this.pos.y) / left, -26, 26) : (low - this.pos.y) * 3;
+      this.vel.y = want;
+      return;
+    }
+    const under = this.sim.physics.raycast(this.pos.x, this.pos.y + 0.2, this.pos.z, 0, -1, 0, 24);
+    const floor = under ? this.pos.y + 0.2 - under.dist : this.sim.player.pos.y;
+    const goal = floor + this.def.fly! + Math.sin(this.sim.tick * 0.05 + this.seed * 9) * 0.25;
+    this.vel.y += (clamp((goal - this.pos.y) * 3.5, -7, 7) - this.vel.y) * 0.14 * scale;
   }
 
   brake(rate: number, scale: number): void {
@@ -146,12 +188,19 @@ export class Enemy implements Hurtbox {
 
   /** Recibe un golpe de la Tañedora. `yaw` es la dirección del empuje. */
   takeHit(hit: HitWindow, yaw: number, mod: HitModifiers): HitResult {
-    const airborne = this.airborne || !this.grounded;
+    const airborne = this.airborne || this.state === 'arrastrado' || this.flying || !this.grounded;
+    // Por la espalda el escudo no cuenta, pero sigue siendo pesado: se tambalea, no despega.
+    const flank = this.def.frontal === true && this.guard > 0 && Math.abs(wrapAngle(yaw + Math.PI - this.yaw)) > 1.75;
+    const kept = this.guard;
     const res = resolveHit(
       hit,
-      { guard: this.guard, broken: this.broken, airborne, anchored: this.def.anchored },
+      { guard: flank ? 0 : this.guard, broken: this.broken, airborne, anchored: this.def.anchored },
       mod,
     );
+    if (flank) {
+      res.guardAfter = kept;
+      if (res.reaction !== 'nada') res.reaction = 'retroceso';
+    }
     this.sinceHit = 0;
     this.guard = res.guardAfter;
     this.hp -= res.damage;
@@ -167,6 +216,10 @@ export class Enemy implements Hurtbox {
       this.stunFor(STUN_BROKEN);
     } else if (res.reaction === 'guardia' || res.reaction === 'nada') {
       if (res.reaction === 'guardia') this.push(yaw, hit.push * 0.25);
+    } else if (res.reaction === 'arrastrado') {
+      copy(this.dragTo, mod.pullTo ?? this.pos);
+      this.interrupt();
+      this.fsm.go('arrastrado');
     } else if (res.reaction === 'lanzado' || res.reaction === 'estrellado') {
       this.push(yaw, hit.push);
       // Los golpes aéreos sostienen a la víctima; los lanzadores la despegan con su arco completo.
@@ -196,8 +249,9 @@ export class Enemy implements Hurtbox {
   }
 
   private push(yaw: number, speed: number): void {
-    this.vel.x = Math.sin(yaw) * speed;
-    this.vel.z = Math.cos(yaw) * speed;
+    const v = speed / (this.def.mass ?? 1);
+    this.vel.x = Math.sin(yaw) * v;
+    this.vel.z = Math.cos(yaw) * v;
   }
 
   /** Suelta el turno de ataque y olvida el golpe en curso. */
@@ -213,8 +267,8 @@ export class Enemy implements Hurtbox {
   parried(yaw: number): void {
     this.interrupt();
     if (!this.def.anchored) this.push(yaw, 5);
-    this.guard = 0;
-    this.stunFor(STUN_PARRIED);
+    this.guard = Math.max(0, this.guard - PARRY_WEAR);
+    this.stunFor(this.guard > 0 ? STUN_SHAKEN : STUN_PARRIED);
   }
 
   private stunFor(n: number): void {
@@ -252,9 +306,10 @@ export class Enemy implements Hurtbox {
 
   /** La campana llama a los Mudos si no acaba de hacerlo. */
   toll(): void {
-    if (this.cooldown > 0 || !this.calls) return;
+    if (this.cooldown > 0) return;
     this.cooldown = ticks(1500);
-    this.sim.callEnemies(this.calls);
+    if (this.waves) this.sim.waves.start();
+    if (this.squad) this.sim.summon(this.squad);
     this.sim.emit({ type: 'bell', pos: v3(this.pos.x, this.pos.y + 1.4, this.pos.z), calls: this.calls });
   }
 
@@ -302,14 +357,17 @@ export class Enemy implements Hurtbox {
       return;
     }
 
+    if (this.def.guard > 0 && this.guard <= 0 && (this.openFor += scale) > GUARD_BACK) this.recoverGuard();
+
     if (director.has(this.id)) {
       this.engage += scale;
       const atk = this.attack ?? this.chooseAttack(d);
       this.attack = atk;
-      const level_ = Math.abs(p.pos.y - this.pos.y) < 2.6;
-      if (d <= atk.range && level_) {
+      const level_ = this.def.fly !== undefined || Math.abs(p.pos.y - this.pos.y) < (atk.shot ? 9 : 2.6);
+      if (d <= atk.range && level_ && (!atk.shot || this.clearShot())) {
         const fair = this.ambush || this.sim.inView(this.pos);
-        if (fair && director.reserve(this.id, atk.strikes)) return this.beginAttack(atk);
+        const travel = atk.shot ? (d / atk.shot.speed) * 1000 : 0;
+        if (fair && director.reserve(this.id, atk.strikes.map((s) => ({ from: s.from + travel })))) return this.beginAttack(atk);
         // Se ha salido de plano o ya hay un golpe previsto para ese instante: aguanta y entra después.
         if (this.engage > ticks(1700)) return this.interrupt();
         this.brake(30, scale);
@@ -332,7 +390,7 @@ export class Enemy implements Hurtbox {
       // Sin turno: amaga cambiando de sitio en vez de quedarse mirando.
       this.cooldown = rng.range(8, 26);
       if (rng.next() < 0.4) this.drift = -this.drift as 1 | -1;
-      this.ring = rng.range(3.8, 7.5);
+      this.ring = this.pickRing();
     }
 
     const around = yawTo(p.pos, this.pos);
@@ -347,16 +405,34 @@ export class Enemy implements Hurtbox {
       tz *= level.roamRadius / r;
     }
     const gap = Math.hypot(tx - this.pos.x, tz - this.pos.z);
-    const speed = d > this.ring + 3 ? this.def.run : seen ? this.def.walk : this.def.run * 0.75;
+    const crowded = this.def.ranged === true && d < this.ring - 2.5;
+    const speed = crowded || d > this.ring + 3 ? this.def.run : seen ? this.def.walk : this.def.run * 0.75;
     this.steer(Math.atan2(tx - this.pos.x, tz - this.pos.z), Math.min(speed, gap * 2.5), scale);
   }
 
   private chooseAttack(d: number): EnemyAttackDef {
-    const [quick, double, leap] = this.def.attacks as [EnemyAttackDef, EnemyAttackDef, EnemyAttackDef];
-    const r = this.sim.rng.next();
+    const { rng } = this.sim;
     // Desde fuera del alcance del martillo, sobre todo salta: es la respuesta a quien solo machaca.
-    if (d > 3.6 && r < 0.8) return leap;
-    return r < 0.35 ? double : quick;
+    const far = this.def.attacks.filter((a) => a.minRange !== undefined && d > a.minRange);
+    if (far.length && rng.next() < 0.8) return rng.pick(far);
+    const near = this.def.attacks.filter((a) => a.minRange === undefined);
+    let r = rng.next() * near.reduce((n, a) => n + (a.weight ?? 1), 0);
+    for (const a of near) if ((r -= a.weight ?? 1) <= 0) return a;
+    return near[0]!;
+  }
+
+  /** De la mano al pecho de la Tañedora sin columnas por medio. */
+  private clearShot(): boolean {
+    const p = this.sim.player.pos;
+    const m = this.muzzle();
+    const dx = p.x - m.x;
+    const dy = p.y + 1.1 - m.y;
+    const dz = p.z - m.z;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    return this.sim.physics.raycast(m.x, m.y, m.z, dx / len, dy / len, dz / len, len) === null;
+  }
+  private muzzle(): Vec3 {
+    return v3(this.pos.x + Math.sin(this.yaw) * 0.6, this.pos.y + this.height * 0.85, this.pos.z + Math.cos(this.yaw) * 0.6);
   }
 
   private steer(yaw: number, speed: number, scale: number): void {
@@ -381,7 +457,7 @@ export class Enemy implements Hurtbox {
     if (t < ticks(atk.trackUntil)) this.face(yawTo(this.pos, p.pos), 10, scale);
 
     const next = atk.strikes[this.glinted];
-    if (next && t >= ticks(glintAt(atk, this.glinted))) {
+    if (next && !atk.shot && t >= ticks(glintAt(atk, this.glinted))) {
       this.glinted++;
       this.sim.emit({
         type: 'glint',
@@ -405,14 +481,29 @@ export class Enemy implements Hurtbox {
     for (let i = this.strikeDone; i < atk.strikes.length; i++) {
       const s = atk.strikes[i]!;
       if (t <= ticks(s.from)) break;
-      if (t - scale <= ticks(s.from)) this.sim.emit({ type: 'enemySwing', pos: v3(this.pos.x, this.pos.y + 1, this.pos.z) });
+      if (t - scale <= ticks(s.from)) {
+        this.sim.emit({ type: 'enemySwing', pos: v3(this.pos.x, this.pos.y + 1, this.pos.z) });
+        if (atk.shock) this.sim.emit({ type: 'enemyShock', pos: v3(this.pos.x, this.pos.y, this.pos.z), radius: atk.shock });
+        if (atk.shot) {
+          const at = v3(p.pos.x, p.pos.y + 1.05, p.pos.z);
+          this.sim.projectiles.fire(this, this.muzzle(), at, atk.shot.speed, atk.shot.radius, s.damage, s.push);
+        }
+      }
+      if (atk.shot) {
+        this.strikeDone = i + 1;
+        break;
+      }
       if (t - scale > ticks(s.to)) {
         this.strikeDone = i + 1;
         continue;
       }
       if (p.hurtboxes().some((h) => overlaps(s.shape, this.pos, this.yaw, h))) {
         this.strikeDone = i + 1;
-        p.receive(this, s.damage, s.push, atk.parryable);
+        const parry = p.receive(this, s.damage, s.push, atk.parryable) === 'parada';
+        if (parry) {
+          this.parried(yawTo(p.pos, this.pos));
+          this.freeze = ticks(130);
+        }
         if (this.state !== 'ataque') return;
       }
       break;
@@ -423,6 +514,28 @@ export class Enemy implements Hurtbox {
       if (this.def.brain === 'metronomo') this.cooldown = ticks(500);
       this.fsm.go('acoso');
     }
+  }
+
+  updateDrag(scale: number): void {
+    const left = (DRAG - this.fsm.t) * DT;
+    if (left > 0) {
+      const k = 1 / Math.max(left, DT * scale);
+      this.vel.x = (this.dragTo.x - this.pos.x) * k;
+      this.vel.y = (this.dragTo.y - this.pos.y) * k;
+      this.vel.z = (this.dragTo.z - this.pos.z) * k;
+      return;
+    }
+    this.vel.x = this.vel.y = this.vel.z = 0;
+    if (this.grounded || this.def.anchored) {
+      this.stun = HURT_HEAVY;
+      this.fsm.go('retroceso');
+      return;
+    }
+    // Arrastrado por el aire: se queda flotando a mano para seguir el combo.
+    this.vel.y = 3;
+    this.float = ticks(620);
+    this.slammed = false;
+    this.fsm.go('aire');
   }
 
   updateAir(): void {
@@ -446,7 +559,9 @@ export class Enemy implements Hurtbox {
     return this.fsm.t >= this.stun;
   }
   recoverGuard(): void {
-    this.guard = this.def.guard;
+    // Un escudo partido no vuelve; una guardia de cuerpo, sí.
+    if (this.guard <= 0 && !this.def.frontal) this.guard = this.def.guard;
+    this.openFor = 0;
   }
 }
 
@@ -475,6 +590,9 @@ const STATES: Record<EnemyState, StateDef<Enemy, EnemyState>> = {
       e.brake(5, dt);
       e.updateAir();
     },
+  },
+  arrastrado: {
+    update: (e, dt) => e.updateDrag(dt),
   },
   caido: {
     update(e, dt) {

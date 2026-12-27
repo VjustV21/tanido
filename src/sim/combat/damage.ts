@@ -1,3 +1,4 @@
+import type { Vec3 } from '../../core/math';
 import type { HitWindow } from './types';
 
 export type Difficulty = 'historia' | 'normal' | 'frenesi';
@@ -37,7 +38,7 @@ export interface Defense {
   anchored: boolean;
 }
 
-export type Reaction = 'nada' | 'guardia' | 'rotura' | 'retroceso' | 'lanzado' | 'estrellado';
+export type Reaction = 'nada' | 'guardia' | 'rotura' | 'retroceso' | 'lanzado' | 'estrellado' | 'arrastrado';
 
 export interface HitResult {
   damage: number;
@@ -49,12 +50,18 @@ export interface HitModifiers {
   /** 0..1 de carga y multiplicador a carga completa. */
   charge?: number;
   chargeMul?: number;
+  /** Resonancia, Repique y demás multiplicadores de daño. */
+  mul?: number;
+  /** Qué lo ha causado, para el estilo: ataque del jugador, eco, proyectil devuelto... */
+  source?: 'ataque' | 'eco' | 'devuelto' | 'gancho' | 'repique';
+  /** Punto al que arrastra un golpe con `pull`. */
+  pullTo?: Vec3;
 }
 
 /** Resolución pura de un golpe de la Tañedora: daño, guardia y reacción. */
 export function resolveHit(hit: HitWindow, def: Defense, mod: HitModifiers = {}): HitResult {
   const charge = 1 + ((mod.chargeMul ?? 1) - 1) * (mod.charge ?? 0);
-  const raw = hit.damage * charge;
+  const raw = hit.damage * charge * (mod.mul ?? 1);
 
   if (def.guard > 0) {
     const guardAfter = Math.max(0, def.guard - hit.guardDamage * charge);
@@ -67,6 +74,7 @@ export function resolveHit(hit: HitWindow, def: Defense, mod: HitModifiers = {})
   const damage = Math.max(1, Math.round(raw * (def.broken ? BROKEN_BONUS : 1)));
   let reaction: Reaction = 'retroceso';
   if (def.anchored) reaction = 'nada';
+  else if (hit.pull !== undefined) reaction = 'arrastrado';
   else if (hit.slam && def.airborne) reaction = 'estrellado';
   else if (hit.lift > 0 && (def.airborne || hit.lift >= LAUNCH_THRESHOLD)) reaction = 'lanzado';
   return { damage, guardAfter: 0, reaction };

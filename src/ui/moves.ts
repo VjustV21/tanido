@@ -1,5 +1,5 @@
 import type { Control } from '../input/bindings';
-import { attackById } from '../sim/combat/badajo';
+import { attackById } from '../sim/combat/arsenal';
 
 interface Move {
   name: string;

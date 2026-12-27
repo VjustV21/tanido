@@ -1,4 +1,4 @@
-import type { EnemyId } from '../enemies/defs';
+import type { EnemyId, Squad } from '../enemies/defs';
 
 export type Surface = 'losa' | 'muro' | 'columna' | 'bronce';
 
@@ -30,5 +30,7 @@ export interface LevelDef {
   roamRadius: number;
   /** Por debajo se considera caída al vacío. */
   voidY: number;
-  residents: readonly { id: EnemyId; x: number; y: number; z: number; yaw: number; calls?: number }[];
+  residents: readonly { id: EnemyId; x: number; y: number; z: number; yaw: number; calls?: Squad; waves?: boolean }[];
+  /** Argollas donde muerde el gancho. */
+  anchors?: readonly { x: number; y: number; z: number }[];
 }
