@@ -38,7 +38,7 @@ export function worldMaterial(look: WorldLook, opts: Partial<Parameters<typeof s
       .replace('attribute float glow;', 'attribute float glow; attribute float kind; varying float vKind; varying vec3 vTri; varying mat3 vTurn;')
       .replace('vGlow = glow;', 'vGlow = glow; vKind = kind;')
       // Lo que se mueve lleva la textura pegada: por eso no son coordenadas del mundo.
-      .replace('vWorld = (modelMatrix * wp).xyz;', `${local ? 'vTri = position; vTurn = mat3(modelMatrix) * mat3(instanceMatrix);' : 'vTri = wp.xyz; vTurn = mat3(modelMatrix);'} vWorld = (modelMatrix * wp).xyz;`);
+      .replace('vWorld = (modelMatrix * wp).xyz;', `${local ? `vTri = position; vTurn = mat3(modelMatrix) * mat3(${opts.skin ? 'skinMatrix' : 'instanceMatrix'});` : 'vTri = wp.xyz; vTurn = mat3(modelMatrix);'} vWorld = (modelMatrix * wp).xyz;`);
     s.fragmentShader = s.fragmentShader
       .replace(
         'varying float vGlow;',

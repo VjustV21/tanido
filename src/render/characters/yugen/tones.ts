@@ -31,6 +31,8 @@ export const TONE = {
   boot: c('#4a3a35'),
   leather: c('#6b4a33'),
 } as const;
-madeOf('steel', TONE.steel, TONE.steelDark, TONE.silver);
+madeOf('steel', TONE.steel, TONE.steelDark);
 madeOf('bronze', TONE.brass, TONE.brassDark);
-madeOf('cloth', TONE.ivory, TONE.ivoryShade, TONE.under, TONE.lead, TONE.leadDark, TONE.coal, TONE.leather, TONE.boot);
+madeOf('cloth', TONE.ivory, TONE.ivoryShade, TONE.under, TONE.lead, TONE.leadDark, TONE.coal);
+// El cuero comparte el brillo blando de la cera.
+madeOf('wax', TONE.leather, TONE.boot);

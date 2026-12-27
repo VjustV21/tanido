@@ -13,6 +13,9 @@ import { Batches, type Flash } from './batch';
 import type { Effects } from './fx/effects';
 import {  } from './materials';
 import { wornMaterial } from './world/material';
+import { cached } from './geo';
+import type { Skin } from './clay';
+import { SkinnedBody } from './skinned';
 
 /** Medidas del esqueleto, en metros. La derecha es -X. */
 export interface Skeleton {
@@ -35,13 +38,13 @@ export interface Panel {
 }
 export type Tint = readonly [r: number, g: number, b: number];
 
-/** Piezas que todo cuerpo debe traer. Las armas y adornos se añaden con el nombre que se quiera. */
-export type BodyPart = 'pelvis' | 'chest' | 'head' | 'uarmL' | 'farmL' | 'uarmR' | 'farmR' | 'thigh' | 'shin' | 'boot';
-
 /** Lo que hace distinto a un cuerpo: se declara una vez y no cambia. */
 export interface BodyDef {
   skeleton: Skeleton;
-  parts: () => Record<BodyPart, BufferGeometry> & Record<string, BufferGeometry>;
+  /** Piezas sueltas: armas, adornos y, sin `skin`, el cuerpo entero. */
+  parts: () => Record<string, BufferGeometry>;
+  /** Cuerpo de una sola malla sobre los mismos huesos. */
+  skin?: () => Skin;
   panels: readonly Panel[];
   clips: Readonly<Record<string, Clip>>;
   /** Copias que deja al esquivar y en los ataques de `ghostly`. */
@@ -90,6 +93,30 @@ export function ghostMaterial(): MeshBasicMaterial {
   return add;
 }
 
+/** Postura en que se modela un cuerpo: brazos y piernas abiertos, para que nada se toque. */
+export function sculptPose({ shoulder, shoulderR, shoulderL, upper, fore, thigh, shin, hips = 0.095 }: Skeleton): Map<string, Matrix4> {
+  const [chest, head] = [new Matrix4().makeTranslation(0, 0.1, 0), new Matrix4().makeTranslation(0, 0.1 + shoulder + 0.12, 0.01)];
+  const out = new Map([['pelvis', new Matrix4()], ['chest', chest], ['head', head]]);
+  const limb = (names: readonly [string, string], from: Vector3, dir: Vector3, front: Vector3, a: number, b: number): Matrix4 => {
+    const mid = from.clone().addScaledVector(dir, a);
+    const end = mid.clone().addScaledVector(dir, b);
+    out.set(names[0], boneMatrix(from, mid, front, new Matrix4()));
+    const low = boneMatrix(mid, end, front, new Matrix4());
+    out.set(names[1], low);
+    return low;
+  };
+  for (const s of [-1, 1] as const) {
+    const n = s < 0 ? 'R' : 'L';
+    // El frente de cada hueso es el que le dará la cinemática inversa: así el hombro no nace retorcido.
+    const low = limb([`uarm${n}`, `farm${n}`], new Vector3(s < 0 ? -shoulderR : shoulderL, 0.1 + shoulder, 0), new Vector3(s * 0.7, -0.714, 0), new Vector3(s * 0.7, -0.75, -0.5), upper, fore);
+    for (const h of [`palm${n}`, `fist${n}`]) out.set(h, low.clone());
+    const t = s < 0 ? '' : ':1';
+    const leg = limb([`thigh${t}`, `shin${t}`], new Vector3(s * hips, -0.02, 0), new Vector3(s * 0.13, -0.9915, 0), new Vector3(s * 0.18, 0.1, 1), thigh, shin);
+    out.set(`boot${t}`, leg.clone().multiply(new Matrix4().makeTranslation(0, -shin, 0)));
+  }
+  return out;
+}
+
 /** Un arma que viaja entre la mano y su funda sin saltos. */
 export class Carried {
   private readonly from = new Matrix4();
@@ -118,6 +145,7 @@ const DRAW = 0.1;
 export abstract class BodyRig {
   protected readonly solid: Batches<string>;
   private readonly ghost: Batches<string>;
+  private readonly skin: SkinnedBody | null;
   protected readonly pose: Pose = { ...STANCE };
   private readonly from: Pose = { ...STANCE };
   private blend = 1;
@@ -130,7 +158,7 @@ export abstract class BodyRig {
   private landK = 1;
   readonly footing: Footing | null;
   protected readonly swing: { a: number; v: number }[];
-  private readonly frame: { part: string; m: Matrix4 }[] = [];
+  private readonly frame: { part: string; id: string; m: Matrix4 }[] = [];
   private readonly ghosts: { parts: { part: string; m: Matrix4 }[]; life: number; cold: boolean }[] = [];
   private ghostClock = 0;
   private coldGhosts = 0;
@@ -183,7 +211,9 @@ export abstract class BodyRig {
     this.footing = body.gait ? new Footing(body.gait) : null;
     this.swing = body.panels.map(() => ({ a: 0.12, v: 0 }));
     this.solid = new Batches(scene, body.parts(), wornMaterial({ rim: 0.75, soft: body.loose !== undefined }), 8);
-    this.ghost = new Batches(scene, body.parts(), ghostMaterial(), 40, false);
+    const skin = body.skin?.();
+    this.skin = skin ? new SkinnedBody(scene, skin, 0.3) : null;
+    this.ghost = new Batches(scene, { ...body.parts(), ...(skin ? cached(skin, () => skin.pieces) : {}) }, ghostMaterial(), 40, false);
   }
 
   present(rest: Rest, drawTime: number): void {
@@ -282,6 +312,7 @@ export abstract class BodyRig {
     this.emitParts(p, t, dt, enemies, drawn);
     this.updateGhosts(p, dt);
     this.solid.flush();
+    this.skin?.flush(this.flashColor);
     this.ghost.flush();
   }
 
@@ -488,11 +519,13 @@ export abstract class BodyRig {
 
   private put(part: string, m: Matrix4, flash: Flash = this.flashColor): void {
     let slot = this.frame[this.frameN];
-    if (!slot) this.frame.push((slot = { part, m: new Matrix4() }));
+    if (!slot) this.frame.push((slot = { part, id: part, m: new Matrix4() }));
     slot.part = part;
     slot.m.copy(m);
     this.frameN++;
-    this.solid.push(part, m, flash, this.hang(part, m));
+    const sway = this.hang(part, m);
+    slot.id = this.skin?.place(part, m, sway) ?? part;
+    if (slot.id === part && !this.skin?.has(part)) this.solid.push(part, m, flash, sway);
   }
   private frameN = 0;
   /** Holgura de esta pieza; si hay dos iguales, cada una lleva la suya. */
@@ -734,7 +767,7 @@ export abstract class BodyRig {
       this.ghostClock = 0.042;
       if (this.ghosts.length > 6) this.ghosts.shift();
       this.ghosts.push({
-        parts: this.frame.slice(0, this.frameN).map((f) => ({ part: f.part, m: f.m.clone() })),
+        parts: this.frame.slice(0, this.frameN).map((f) => ({ part: f.id, m: f.m.clone() })),
         life: 1,
         cold: this.coldGhosts > 0,
       });

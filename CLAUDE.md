@@ -40,7 +40,9 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida). `foyer.ts` — portada y selector: los personajes en 3D.
   - `fx/strips.ts` — cintas de luz en modo inmediato. `fx/rubble.ts` — grietas, losas levantadas y cascotes.
   - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe.
-  - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en `ZONES`), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común de cuatro capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
+  - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en `ZONES`), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común por capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
+  - `geo.ts` — une primitivas. `Finish` les da cantos, desgaste y suavizado (`WROUGHT`, armas y enemigos); `cached` guarda las mallas por sesión. `enemyParts.ts` — piezas de los Mudos, tres hornadas por semilla.
+  - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
@@ -112,7 +114,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - La ropa de Yugen es volumen: `VOLUME` y `sunk` (en `body.ts`) dicen cuánto se hunde algo en chaqueta y pantalón. Armas, puños y codos se apartan con esos mismos volúmenes; si cambia la ropa, se adaptan solos. `tests/yugenCuerpo.test.ts` lo mide en todos sus ataques.
 - El saxofón cuelga de una correa de largo fijo: al hacerse sitio gira alrededor del cuerpo, no se aleja de él. La hoja guardada se cruza más cuando las piernas la levantarían de la espalda.
 - Un ataque nuevo de Meridiana necesita clip y pasar `tests/pesoDibujo.test.ts`: la hoja toca a la víctima en el tick del golpe y los pies no patinan.
-- La sala de pruebas no es un nivel más: ahí se comparan versiones. Un cambio para la región no puede alterarla.
+- La sala de pruebas no es un nivel más: ahí se comparan versiones. Un cambio de juego para la región no puede alterarla; el aspecto sí lo comparten desde el rediseño del mundo.
 - Vencer un encuentro es para siempre; a medias, los Mudos conservan su vida al morir o huir. Solo el jefe se recupera, hasta el umbral de la fase alcanzada.
 - El duelo no reinicia fases: `Progress.boss` guarda la última y se vuelve a ella, ya en el foso si se rompió el suelo.
 - La guardia del Campanero cede poco a golpes (`stubborn`): se abre parando. Machacar gana, pero tarda el triple.

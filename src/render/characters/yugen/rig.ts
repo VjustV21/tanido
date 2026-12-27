@@ -1,3 +1,4 @@
+import type { Skin } from '../../clay';
 import { cached } from '../../geo';
 import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../../../core/math';
@@ -10,12 +11,15 @@ import type { Flash } from '../../batch';
 import type { Effects } from '../../fx/effects';
 import { BodyRig, Carried, type ArmFrame, type Panel } from '../../bodyRig';
 import { GREETING, HORN_CLIPS, SWORD_CLIPS } from './clips';
+import { buildSkin } from './flesh';
 import { LOOSE, RING, SKELETON, SOLE, VOLUME, WAIST, sunk } from './body';
 import { STRAP, clearLegs, strapSag } from './fit';
 import { BLADE, HORN, MOUTH, PENDULUM, buildParts } from './parts';
 
 const RAD = Math.PI / 180;
 const DIGIT = 0.09;
+/** El cuerpo se modela una vez por sesión. */
+let skin: Skin | null = null;
 const SCRAPE = new Color(1.3, 0.62, 0.28);
 /** Bajo de la chaqueta, por el nombre de cada trozo. */
 const HEM = { back: 0, backR: 1, sideR: 2, sideL: 3, backL: 4 } as const;
@@ -98,7 +102,7 @@ export class YugenRig extends BodyRig {
     super(
       scene,
       {
-        skeleton: SKELETON, parts: () => cached('yugen', buildParts), clips: { ...SWORD_CLIPS, ...HORN_CLIPS },
+        skeleton: SKELETON, parts: () => cached('yugen', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...SWORD_CLIPS, ...HORN_CLIPS },
         panels: PANELS, sole: SOLE, loose: LOOSE,
         // Peso: pisa de verdad, cae doblando las rodillas y la tela tarda en moverse y en pararse.
         gait: { cycle: [1.12, 0.66], full: 7.5, reach: 0.98, bob: 0.045 },

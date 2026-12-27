@@ -62,7 +62,7 @@ function recipes(): { height: Field; rough: (h: number) => number; bump: number 
     // Madera: veta a lo alto.
     { height: (u, v) => 0.5 + 0.28 * Math.sin((u * 9 + w2(u, v) * 1.6) * Math.PI * 2) * 0.6 + (w1(u, v) - 0.5) * 0.8, rough: (h) => 0.92 - h * 0.2, bump: 3.2 },
     // Tela: hilos cruzados sobre arrugas anchas.
-    { height: (u, v) => 0.25 + fold(u, v) * 0.5 + Math.max(Math.sin(u * Math.PI * 80) * Math.sign(Math.sin((u + v) * Math.PI * 40)), Math.sin(v * Math.PI * 80) * -Math.sign(Math.sin((u + v) * Math.PI * 40))) * 0.13, rough: () => 0.94, bump: 2.2 },
+    { height: (u, v) => 0.25 + fold(u, v) * 0.5 + (Math.sin((u + v) * Math.PI * 112) * 0.5 + Math.sin((u - v) * Math.PI * 112) * 0.5) * 0.05, rough: () => 0.94, bump: 2.2 },
     // Cera: chorreones blandos.
     { height: (u, v) => 0.3 + run(u, v) * 0.6, rough: (h) => 0.6 - h * 0.2, bump: 3 },
   ];

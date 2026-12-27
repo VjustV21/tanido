@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, type Color, SphereGeometry, Vector3 } from 'three';
 import { Rng } from '../../../core/rng';
 import { Geo, PLAIN, WROUGHT, cached } from '../../geo';
-import { buildBody } from './body';
+import { buildExtras } from './body';
 import { TONE } from './tones';
 
 /** Boca, en el espacio de la cabeza: ahí va siempre la boquilla. */
@@ -192,15 +192,15 @@ function ring(n: number, missing: readonly number[], gold: number): Geo {
 }
 
 export function buildParts() {
-  const g = (): Geo => new Geo(PLAIN);
-  const digit = g().cyl(0.0125, 0.0105, 0.09, 5, TONE.skin, { at: [0, -0.045, 0], vary: 0.03 });
+  const g = (): Geo => new Geo({ ...WROUGHT, bevel: 0 });
+  const digit = g().shell([[0.004, 0.002], [0.0128, -0.008], [0.0112, -0.03], [0.0125, -0.046], [0.0105, -0.072], [0.0095, -0.086], [0.002, -0.093]], 9, TONE.skin, {}, { vary: 0.02 });
   const pendulum = g()
     .cyl(0.0045, 0.0045, PENDULUM.length, 4, TONE.crack, { at: [0, -PENDULUM.length / 2, 0], glow: 0.7 })
     .add(new SphereGeometry(0.05, 9, 6), TONE.jade, { at: [0, -PENDULUM.length, 0], scale: [0.9, 1.15, 0.55], glow: 2.4 })
     .torus(0.052, 0.007, 9, TONE.crack, { at: [0, -PENDULUM.length, 0], glow: 0.7 });
   const cord = g().cyl(0.011, 0.011, 1, 4, TONE.leather, { at: [0, -0.5, 0], scale: [1.3, 1, 0.5] });
   const parts = {
-    ...buildBody(), digit, pendulum, cord,
+    ...buildExtras(), digit, pendulum, cord,
     sword: sword(), horn: horn(), ringA: ring(11, [2, 7], 5), ringB: ring(9, [4], 0), ringC: ring(13, [1, 6, 10], 8),
   };
   return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build(true)])) as Record<keyof typeof parts, BufferGeometry>;

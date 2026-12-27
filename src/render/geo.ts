@@ -36,6 +36,8 @@ export function madeOf(layer: keyof typeof WORN_LAYER, ...colors: Color[]): void
   for (const c of colors) WORN_KIND.set(c, WORN_LAYER[layer]);
 }
 
+export const layerOf = (c: Color): number => WORN_KIND.get(c) ?? -1;
+
 /** Los tonos mezclados toman el material del color de la paleta más parecido. */
 function kindOf(c: Color): number {
   const known = KIND.get(c);
@@ -89,13 +91,14 @@ function soften(g: BufferGeometry, crease: number): void {
   }
 }
 
-const made = new Map<string, Record<string, BufferGeometry>>();
+const made = new Map<unknown, Record<string, BufferGeometry>>();
 /** Las piezas se modelan una vez por sesión; cada escena recibe su envoltorio sobre los mismos datos. */
-export function cached<T extends Record<string, BufferGeometry>>(key: string, make: () => T): T {
+export function cached<T extends Record<string, BufferGeometry>>(key: unknown, make: () => T): T {
   if (!made.has(key)) made.set(key, make());
   return Object.fromEntries(Object.entries(made.get(key)!).map(([k, src]) => {
     const g = new BufferGeometry();
     for (const [name, a] of Object.entries(src.attributes)) g.setAttribute(name, a);
+    if (src.index) g.setIndex(src.index);
     return [k, g];
   })) as T;
 }

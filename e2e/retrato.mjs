@@ -73,12 +73,12 @@ await page.evaluate(() => {
       const r = yug.performer.rig, skip = /sword|horn|ring|pendulum|cord/, v = new V();
       let [x0, x1, y0, y1] = [9, -9, 9, -9];
       R.shot({});
-      for (const { part, m } of r.frame.slice(0, r.frameN)) {
+      for (const { part, id, m } of r.frame.slice(0, r.frameN)) {
         if (skip.test(part)) continue;
-        const p = r.solid.parts[part].mesh.geometry.getAttribute('position');
+        const p = r.ghost.parts[id].mesh.geometry.getAttribute('position');
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
       }
-      let tris = 0; for (const k in r.solid.parts) tris += r.solid.parts[k].mesh.geometry.getAttribute('position').count / 3;
+      let tris = (r.skin?.mesh.geometry.index.count ?? 0) / 3; for (const k in r.solid.parts) tris += (r.skin?.has(k) ? r.ghost : r.solid).parts[k].mesh.geometry.getAttribute('position').count / 3;
       return { alto: +(y1 - y0).toFixed(3), suelo: +y0.toFixed(3), ancho: +(x1 - x0).toFixed(3), triangulos: tris };
     },
   };

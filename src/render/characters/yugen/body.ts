@@ -1,15 +1,18 @@
-import { BufferAttribute, BufferGeometry, type Color } from 'three';
+import { BufferAttribute, BufferGeometry, SphereGeometry, type Color } from 'three';
 import type { Skeleton } from '../../bodyRig';
-import { Geo, PLAIN, type Soft } from '../../geo';
+import { Geo, WROUGHT, type Finish, type Soft } from '../../geo';
 import type { Give } from '../../anim/slack';
 import { TONE } from './tones';
 
+/** Lo cosido y lo atornillado: cantos finos y curvas suaves. */
+export const SEWN: Finish = { ...WROUGHT, bevel: 0.004, wear: 0.15, crease: 0.95 };
+
 const RAD = Math.PI / 180;
-type P3 = readonly [x: number, y: number, z: number];
+export type P3 = readonly [x: number, y: number, z: number];
 
 /** Mismos huesos y misma altura que siempre; solo hombros y caderas algo más separados. */
 export const SKELETON: Skeleton = { hip: 1.04, shoulder: 0.53, shoulderR: 0.262, shoulderL: 0.262, upper: 0.33, fore: 0.35, thigh: 0.52, shin: 0.525, hips: 0.122 };
-const { upper: UPPER, fore: FORE, thigh: THIGH, shin: SHIN } = SKELETON;
+const { thigh: THIGH } = SKELETON;
 /** Del tobillo a la suela. */
 export const SOLE = 0.062;
 /** Contorno del que cuelga el bajo de la chaqueta. */
@@ -37,7 +40,7 @@ export interface Cut {
   /** Baja por delante y sube por detrás. */
   dip?: number;
 }
-interface Skin {
+interface Cloth {
   seg: number;
   /** 1 = elipse; menos, más cuadrado. */
   square?: number;
@@ -54,14 +57,15 @@ interface Skin {
 }
 
 /** Superficie que pasa por todos los cortes. Con grueso, es una prenda y no una lámina. */
-function drape(g: Geo, cuts: readonly Cut[], color: Color, s: Skin): Geo {
+export function drape(g: Geo, cuts: readonly Cut[], color: Color, o: Cloth): Geo {
+  const s = { ...o, seg: o.seg < 4 ? o.seg : o.seg * 2 };
   const pow = s.square ?? 1;
   const ease = (v: number): number => Math.sign(v) * Math.abs(v) ** pow;
   const ring = (c: Cut, row: number, inset: number): P3[] => {
     const [a, b] = c.arc ?? [0, 360];
     return Array.from({ length: s.seg + 1 }, (_, i) => {
       const t = (a + ((b - a) * i) / s.seg) * RAD;
-      const r = 1 + (s.ruff ?? 0) * ((i + row) % 2 ? 1 : -1);
+      const r = 1 + (s.ruff ?? 0) * (((i >> 1) + row) % 2 ? 1 : -1);
       return [ease(Math.sin(t)) * (c.rx * r - inset), c.y - (c.dip ?? 0) * Math.cos(t), (c.z ?? 0) + ease(Math.cos(t)) * (c.rz * r - inset)] as const;
     });
   };
@@ -88,7 +92,7 @@ function drape(g: Geo, cuts: readonly Cut[], color: Color, s: Skin): Geo {
 }
 
 /** Acolchado: entre costura y costura la tela se hincha. */
-function quilt(cuts: readonly Cut[], puff: number): Cut[] {
+export function quilt(cuts: readonly Cut[], puff: number): Cut[] {
   const out: Cut[] = [cuts[0]!];
   for (let i = 0; i < cuts.length - 1; i++) {
     const [a, b] = [cuts[i]!, cuts[i + 1]!];
@@ -106,16 +110,16 @@ function quilt(cuts: readonly Cut[], puff: number): Cut[] {
 /** Abierta por delante: `a` grados a cada lado. */
 const open = (a: number): readonly [number, number] => [a, 360 - a];
 /** Tubo a lo largo de un hueso: [altura, radio]. */
-const tube = (rows: readonly (readonly [number, number])[], flat = 1): Cut[] => rows.map(([y, r]) => ({ y, rx: r, rz: r * flat }));
+export const tube = (rows: readonly (readonly [number, number])[], flat = 1): Cut[] => rows.map(([y, r]) => ({ y, rx: r, rz: r * flat }));
 
 /** Suelta entre dos alturas, firme en los extremos: así sigue cosida a la pieza de al lado. */
-const baggy = (top: number, bottom: number): Soft => (x, y, z) => {
+export const baggy = (top: number, bottom: number): Soft => (x, y, z) => {
   const k = Math.min(1, Math.max(0, (top - y) / (top - bottom)));
   const r = Math.hypot(x, z) || 1;
   return [Math.sin(k * Math.PI) ** 0.8, x / r, z / r];
 };
 /** Delanteros de la chaqueta: abajo y junto a la abertura vuelan; la correa sujeta el resto. */
-const lapel: Soft = (x, y, z) => {
+export const lapel: Soft = (x, y, z) => {
   const low = Math.min(1, Math.max(0, (0.3 - y) / 0.35));
   const front = Math.min(1, Math.max(0, (z - 0.05) / 0.09));
   return [low * low * front * (x > 0 ? 0.6 : 1), Math.sign(x) * 0.85, 0.5];
@@ -127,7 +131,7 @@ export const LOOSE: Readonly<Record<string, Give>> = {
 };
 
 /** Chaqueta, de la cintura al cuello. */
-const JACKET: readonly Cut[] = [
+export const JACKET: readonly Cut[] = [
   { y: -0.05, rx: 0.208, rz: 0.166, arc: open(38) },
   { y: 0.1, rx: 0.212, rz: 0.166, arc: open(33), z: -0.001 },
   { y: 0.25, rx: 0.238, rz: 0.176, arc: open(28), z: -0.004 },
@@ -136,8 +140,6 @@ const JACKET: readonly Cut[] = [
   { y: 0.545, rx: 0.215, rz: 0.152, arc: open(38), z: -0.014 },
   { y: 0.6, rx: 0.14, rz: 0.124, arc: open(46), z: -0.012 },
 ];
-/** Hasta aquí va acolchada; por encima, el canesú es liso. */
-const YOKE = 4;
 /** Punto sobre la chaqueta, a `lift` metros de la tela. */
 function onJacket(deg: number, y: number, lift: number): P3 {
   let i = 0;
@@ -152,7 +154,12 @@ function onJacket(deg: number, y: number, lift: number): P3 {
 
 /** Correa de cuero que rodea el torso por los puntos dados: [grados, altura]. */
 function strap(g: Geo, path: readonly (readonly [number, number])[], width: number, color: Color): void {
-  const mid = path.map(([d, y]) => onJacket(d, y, 0.024));
+  // Tres tramos por cada uno dado: la correa se ciñe en vez de quebrarse.
+  const mid = path.flatMap(([d, y], i) => {
+    const [e, v] = path[(i + 1) % path.length]!;
+    const turn = e < d ? e + 360 : e;
+    return [0, 1 / 3, 2 / 3].map((k) => onJacket(d + (turn - d) * k, y + (v - y) * k, 0.026));
+  });
   const n = mid.length;
   const face: P3[][] = [];
   const side = (i: number): P3 => {
@@ -175,25 +182,21 @@ function strap(g: Geo, path: readonly (readonly [number, number])[], width: numb
   g.add(facets(face), color, { vary: 0.08 });
 }
 
-function chest(): Geo {
-  const g = new Geo(PLAIN);
-  // Camiseta gris plomo: pecho ancho y cintura firme.
-  drape(g, [
-    { y: -0.07, rx: 0.165, rz: 0.13 }, { y: 0.1, rx: 0.168, rz: 0.134 }, { y: 0.27, rx: 0.198, rz: 0.15, z: 0.002 }, { y: 0.39, rx: 0.215, rz: 0.158, z: 0 },
-    { y: 0.48, rx: 0.2, rz: 0.142, z: -0.004 }, { y: 0.548, rx: 0.115, rz: 0.1, z: -0.006, dip: 0.012 },
-  ], TONE.lead, { seg: 14, square: 0.86, ruff: 0.014, vary: 0.06 });
-  drape(g, [{ y: 0.54, rx: 0.118, rz: 0.104, z: -0.006, dip: 0.014 }, { y: 0.562, rx: 0.1, rz: 0.09, z: -0.006, dip: 0.014 }], TONE.leadDark, { seg: 12 });
-  // Cuello y trapecio.
-  drape(g, [{ y: 0.52, rx: 0.115, rz: 0.088, z: -0.012 }, { y: 0.575, rx: 0.078, rz: 0.074, z: -0.006 }, { y: 0.67, rx: 0.068, rz: 0.068, z: 0 }], TONE.skin, { seg: 9, vary: 0.03 });
-  // Chaqueta: canales hinchados, uno encima de otro, como los anillos de una campana.
-  drape(g, [...quilt(JACKET.slice(0, YOKE), 0.021), ...JACKET.slice(YOKE).map((c) => ({ ...c, rx: c.rx + 0.008, rz: c.rz + 0.008 }))], TONE.ivory, { seg: 18, square: 0.86, thick: 0.03, lining: TONE.jadeDeep, vary: 0.045, soft: lapel });
+export function chest(): Geo {
+  const g = new Geo(SEWN);
+  drape(g, [{ y: 0.566, rx: 0.12, rz: 0.108, z: -0.006, dip: 0.014 }, { y: 0.592, rx: 0.098, rz: 0.093, z: -0.006, dip: 0.014 }], TONE.leadDark, { seg: 12 });
   // Vista de jade a los lados de la abertura, con sus broches de bronce.
   for (const k of [-1, 1]) {
-    drape(g, JACKET.map((c) => {
-      const o = c.arc![0];
-      return { ...c, rx: c.rx + 0.026, rz: c.rz + 0.026, arc: k > 0 ? [o - 2, o + 2.5] as const : [-o - 2.5, 2 - o] as const };
-    }), TONE.jadeDeep, { seg: 1, square: 0.86, thick: 0.05, vary: 0.08, soft: lapel });
-    for (const y of [0.02, 0.17, 0.32]) g.cyl(0.0105, 0.0105, 0.01, 6, TONE.brass, { at: onJacket(k * (43 - y * 16), y, 0.026), rot: [Math.PI / 2, 0, -k * 0.5], vary: 0.1, soft: lapel });
+    drape(g, Array.from({ length: 23 }, (_, i) => {
+      const y = -0.05 + (i / 22) * 0.655;
+      const n = Math.max(0, JACKET.findIndex((_, j) => j === JACKET.length - 1 || y <= JACKET[j + 1]!.y));
+      const [a, b] = [JACKET[Math.min(n, JACKET.length - 2)]!, JACKET[Math.min(n + 1, JACKET.length - 1)]!];
+      const t = Math.min(1, (y - a.y) / (b.y - a.y));
+      const at = (u: number, v: number): number => u + (v - u) * t;
+      const o = at(a.arc![0], b.arc![0]);
+      return { y, rx: at(a.rx, b.rx) + 0.017, rz: at(a.rz, b.rz) + 0.017, z: at(a.z ?? 0, b.z ?? 0), arc: k > 0 ? [o - 2.5, o + 4.5] as const : [-o - 4.5, 2.5 - o] as const };
+    }), TONE.jadeDeep, { seg: 3, square: 0.86, thick: 0.045, vary: 0.02, soft: lapel });
+    for (const y of [0.02, 0.17, 0.32]) g.cyl(0.0105, 0.0105, 0.01, 6, TONE.brass, { at: onJacket(k * (43 - y * 16), y, 0.02), rot: [Math.PI / 2, 0, -k * 0.5], vary: 0.1, soft: lapel });
   }
   // Cuello alto: dos canales y el borde de punto. Abierto, enmarca la barba.
   drape(g, quilt([
@@ -211,12 +214,12 @@ function chest(): Geo {
 }
 
 /** Cortes de la cabeza, de la barbilla a la coronilla: altura, medio ancho, frente y nuca. */
-const SKULL = [
+export const SKULL = [
   [-0.052, 0.05, 0.088, 0.006], [-0.028, 0.072, 0.103, -0.03], [0.004, 0.086, 0.109, -0.062], [0.036, 0.093, 0.11, -0.088], [0.074, 0.098, 0.108, -0.102],
   [0.112, 0.1, 0.108, -0.108], [0.15, 0.095, 0.096, -0.102], [0.186, 0.076, 0.066, -0.082], [0.204, 0.036, 0.022, -0.045],
 ] as const;
 /** Corte de la cabeza a esa altura, `lift` metros por fuera de la piel. */
-function skull(y: number, lift = 0, arc?: readonly [number, number]): Cut {
+export function skull(y: number, lift = 0, arc?: readonly [number, number]): Cut {
   let i = 0;
   while (i < SKULL.length - 2 && y > SKULL[i + 1]![0]) i++;
   const [a, b] = [SKULL[i]!, SKULL[i + 1]!];
@@ -226,74 +229,22 @@ function skull(y: number, lift = 0, arc?: readonly [number, number]): Cut {
   return { y, rx: at(1) + lift, rz: (f - r) / 2 + lift, z: (f + r) / 2, ...(arc ? { arc } : {}) };
 }
 
-function head(): Geo {
-  const g = new Geo(PLAIN);
-  drape(g, SKULL.map(([y]) => skull(y)), TONE.skin, { seg: 12, square: 0.9, vary: 0.025, caps: true });
-  // Nariz ancha y rota de lado, orejas.
+export function head(): Geo {
+  const g = new Geo(SEWN);
   for (const s of [-1, 1]) {
-    g.box(0.017, 0.05, 0.03, TONE.skin, { at: [s * 0.102, 0.07, -0.004], rot: [0, s * 0.35, s * -0.12], vary: 0.03 });
-    // Ojos tranquilos, a medio cerrar: cuenca, iris jade y párpado.
-    g.box(0.034, 0.012, 0.012, TONE.under, { at: [s * 0.04, 0.0865, 0.1035], rot: [0, s * 0.34, 0] });
-    g.box(0.0115, 0.0095, 0.012, TONE.jade, { at: [s * 0.0385, 0.0855, 0.1055], rot: [0, s * 0.34, 0], glow: 0.5 });
-    g.box(0.039, 0.012, 0.017, TONE.skinShade, { at: [s * 0.04, 0.0955, 0.104], rot: [0.2, s * 0.34, s * -0.06] });
-    g.box(0.034, 0.006, 0.014, TONE.skinShade, { at: [s * 0.041, 0.079, 0.1025], rot: [0, s * 0.36, s * 0.08] });
+    // Ojos tranquilos, a medio cerrar: globo, iris jade y dos párpados.
+    const c: P3 = [s * 0.04, 0.0862, 0.0905];
+    const orb = (r: number, from: number, to: number): BufferGeometry => new SphereGeometry(r, 18, 10, 0, Math.PI * 2, from, to - from);
+    g.add(orb(0.0168, 0, Math.PI), TONE.ivoryShade, { at: c, vary: 0 });
+    g.add(orb(0.0172, 0, 0.44), TONE.jadeDeep, { at: c, rot: [Math.PI / 2, s * 0.12, 0], vary: 0, glow: 0.25 });
+    g.add(orb(0.0175, 0, 0.33), TONE.jade, { at: c, rot: [Math.PI / 2, s * 0.12, 0], vary: 0, glow: 0.55 });
+    g.add(orb(0.0178, 0, 0.17), TONE.under, { at: c, rot: [Math.PI / 2, s * 0.12, 0], vary: 0 });
+    g.add(orb(0.0188, 0, 1.36), TONE.skin, { at: c, rot: [0.02, 0, s * -0.1], vary: 0 });
+    g.add(orb(0.0186, 2.02, Math.PI), TONE.skin, { at: c, vary: 0 });
+    g.torus(0.0184, 0.0013, 18, TONE.under, { at: [c[0], c[1] + 0.0038, c[2]], rot: [Math.PI / 2 + 0.02, s * -0.1, 0] });
   }
-  g.box(0.13, 0.016, 0.02, TONE.skin, { at: [0, 0.113, 0.101], rot: [0.2, 0, 0], vary: 0.02 });
-  g.add(facets([
-    [[-0.009, 0.102, 0.108], [0.009, 0.102, 0.108], [0.012, 0.056, 0.143], [-0.01, 0.056, 0.143]],
-    [[0.009, 0.102, 0.108], [0.022, 0.048, 0.106], [0.019, 0.046, 0.128], [0.012, 0.056, 0.143]],
-    [[-0.009, 0.102, 0.108], [-0.01, 0.056, 0.143], [-0.017, 0.046, 0.128], [-0.022, 0.048, 0.106]],
-    [[-0.01, 0.056, 0.143], [0.012, 0.056, 0.143], [0.019, 0.046, 0.128], [-0.017, 0.046, 0.128]],
-    [[-0.017, 0.046, 0.128], [0.019, 0.046, 0.128], [0.022, 0.048, 0.106], [-0.022, 0.048, 0.106]],
-  ]), TONE.skin, { vary: 0.03 });
-  // Cejas espesas; la izquierda, levantada: algo le hace gracia.
-  g.box(0.05, 0.015, 0.02, TONE.silver, { at: [-0.041, 0.1085, 0.111], rot: [0.1, -0.32, -0.02], vary: 0.1 });
-  g.box(0.05, 0.015, 0.02, TONE.silver, { at: [0.043, 0.123, 0.109], rot: [0.1, 0.32, 0.24], vary: 0.1 });
-  // Boca torcida hacia arriba por el mismo lado.
-  g.box(0.04, 0.0085, 0.014, TONE.lip, { at: [0.001, 0.0175, 0.1105], rot: [0, 0, 0.1] });
-  g.box(0.024, 0.008, 0.014, TONE.lip, { at: [0.0315, 0.0265, 0.107], rot: [0, 0.3, 0.8] });
-  // La media sonrisa le marca el carrillo.
-  g.box(0.005, 0.03, 0.012, TONE.skinShade, { at: [0.053, 0.052, 0.094], rot: [0, 0.6, 0.3] });
-  g.box(0.016, 0.004, 0.012, TONE.skinShade, { at: [0.0655, 0.083, 0.087], rot: [0, 0.8, 0.35] });
-
-  // Barba: mandíbula maciza, patillas que suben hasta el pelo, bigote y mosca. La boca queda libre.
-  const hair = { ruff: 0.022, vary: 0.13 };
-  drape(g, [
-    skull(0.008, 0.012, [-104, 104]), { ...skull(-0.02, 0.022, [-106, 106]), dip: 0.004 }, { y: -0.05, rx: 0.079, rz: 0.066, z: 0.062, arc: [-112, 112] },
-    { y: -0.079, rx: 0.056, rz: 0.05, z: 0.072, arc: [-120, 120] }, { y: -0.092, rx: 0.02, rz: 0.02, z: 0.078, arc: [-120, 120] },
-  ], TONE.silver, { seg: 14, square: 0.9, thick: 0.018, ...hair });
-  for (const s of [-1, 1]) {
-    const arc = (a: number, b: number): readonly [number, number] => (s > 0 ? [a, b] : [-b, -a]);
-    drape(g, [skull(0.112, 0.004, arc(86, 102)), skull(0.078, 0.009, arc(76, 104)), skull(0.044, 0.014, arc(52, 105)), skull(0.008, 0.016, arc(27, 104))], TONE.silver, { seg: 5, square: 0.9, thick: 0.016, ...hair });
-    // Bigote: dos mechones peinados hacia fuera; el izquierdo se levanta con la sonrisa.
-    const up = s > 0 ? 0.015 : 0.002;
-    const row = ([[0, 0.05, 0.034, 0.124], [0.026, 0.047, 0.03, 0.125], [0.048, 0.037 + up, 0.02 + up, 0.116], [0.07, 0.024 + up, 0.014 + up, 0.098]] as const);
-    const face = row.map(([x, top, low, z]) => [[s * x, top, z - 0.006], [s * x, (top + low) / 2, z + 0.004], [s * x, low, z - 0.004], [s * x, low + 0.002, z - 0.03]] as P3[]);
-    g.add(facets([
-      ...face.slice(1).flatMap((r, i) => [0, 1, 2].map((k) => [face[i]![k]!, r[k]!, r[k + 1]!, face[i]![k + 1]!])),
-    ]), TONE.silver, { vary: 0.12 });
-  }
-  g.box(0.02, 0.016, 0.014, TONE.silver, { at: [0.002, 0.006, 0.118], vary: 0.1 });
-
-  // Rapado a los lados: casquete fino y oscuro, pegado al hueso.
-  drape(g, [skull(0.03, 0.003, [112, 248]), skull(0.074, 0.005, [98, 262]), skull(0.112, 0.006, [76, 284]), skull(0.15, 0.007, [44, 316]), skull(0.19, 0.008, [18, 342])], TONE.shaved, { seg: 12, square: 0.9, vary: 0.07 });
-  // Arriba, largo y peinado hacia atrás: tres mechones gruesos desde la frente hasta el nudo.
-  const lock = (x: number, w: number, lift: number): void => {
-    const rib = [[0.166, 0.092, 0.75], [0.198, 0.07, 1], [0.218, 0.02, 1], [0.223, -0.038, 0.85], [0.21, -0.086, 0.62]] as const;
-    const row = rib.map(([y, z, k]) => [[x * k - w * k, y - 0.024, z], [x * k - w * 0.45 * k, y + lift, z], [x * k + w * 0.45 * k, y + lift, z], [x * k + w * k, y - 0.024, z]] as P3[]);
-    const q: P3[][] = [];
-    for (let i = 0; i < row.length - 1; i++) for (let k = 0; k < 3; k++) q.push([row[i]![k]!, row[i]![k + 1]!, row[i + 1]![k + 1]!, row[i + 1]![k]!]);
-    for (const r of [row[0]!, row.at(-1)!]) q.push([r[0]!, r[1]!, r[2]!, r[3]!]);
-    g.add(facets(q), TONE.silver, { vary: 0.12 });
-  };
-  lock(-0.05, 0.036, -0.002);
-  lock(0.05, 0.036, 0);
-  lock(0, 0.034, 0.012);
-  g.ico(0.075, 1, TONE.silver, { at: [0, 0.168, -0.062], scale: [0.98, 0.66, 0.86], vary: 0.1 });
-  // Nudo alto, atado con cuero, y las puntas que se escapan.
+  // El cuero que ata el nudo.
   g.cyl(0.03, 0.036, 0.024, 7, TONE.leather, { at: [0, 0.213, -0.094], rot: [-0.9, 0, 0] });
-  g.ico(0.046, 1, TONE.silver, { at: [0, 0.225, -0.124], scale: [1.05, 0.88, 1], vary: 0.13 });
-  for (const [x, z, r] of [[-0.026, -0.16, 0.5], [0.024, -0.164, -0.42], [0, -0.168, 0]] as const) g.cone(0.016, 0.07, 4, TONE.silver, { at: [x, 0.219, z], rot: [-2.1, 0, r], vary: 0.12 });
 
   goggles(g);
   // Aro de bronce en la oreja izquierda.
@@ -317,7 +268,7 @@ function goggles(g: Geo): void {
     // Copa de bronce, aro grueso de porcelana y cristal jade abombado.
     g.cyl(0.034, 0.041, 0.034, 10, TONE.brassDark, { at: at(x, 0, -0.006), rot: [Math.PI / 2 + tilt, 0, -yaw], vary: 0.12 });
     g.torus(0.0355, 0.0105, 12, TONE.porcelain, { at: at(x, 0, 0.012), ...face, vary: 0.03, glow: 0.05 });
-    g.ico(0.031, 1, TONE.jade, { at: at(x, 0, 0.011), rot: [tilt, yaw, 0], scale: [1, 1, 0.42], glow: 0.22, vary: 0.14 });
+    g.ico(0.031, 3, TONE.jade, { at: at(x, 0, 0.011), rot: [tilt, yaw, 0], scale: [1, 1, 0.42], glow: 0.22, vary: 0.14 });
     g.box(0.018, 0.005, 0.004, TONE.jadeHot, { at: at(x - 0.01, 0.012, 0.0245), rot: [tilt, yaw, 0.7], glow: 1.1 });
     // Bisagra.
     g.box(0.022, 0.024, 0.024, TONE.brass, { at: at(s * 0.0945, 0, -0.012), rot: [tilt, s * 0.7, 0], vary: 0.1 });
@@ -329,9 +280,8 @@ function goggles(g: Geo): void {
   g.box(0.026, 0.013, 0.016, TONE.brass, { at: at(0, 0.002, 0.014), rot: [tilt, 0, 0], vary: 0.1 });
 }
 
-function pelvis(): Geo {
-  const g = new Geo(PLAIN);
-  drape(g, [{ y: 0.1, rx: 0.17, rz: 0.134 }, { y: 0.02, rx: 0.186, rz: 0.146 }, { y: -0.08, rx: 0.2, rz: 0.15 }, { y: -0.16, rx: 0.18, rz: 0.14 }, { y: -0.215, rx: 0.1, rz: 0.1 }], TONE.coal, { seg: 12, square: 0.88, vary: 0.07, caps: true });
+export function pelvis(): Geo {
+  const g = new Geo(SEWN);
   drape(g, [{ y: 0.05, rx: 0.188, rz: 0.147 }, { y: 0.095, rx: 0.182, rz: 0.142 }], TONE.leather, { seg: 12, square: 0.88, thick: 0.014, vary: 0.08 });
   // Hebilla: la boca de una campana vista de frente.
   g.torus(0.032, 0.0095, 10, TONE.brass, { at: [0, 0.072, 0.152], vary: 0.12 });
@@ -341,7 +291,7 @@ function pelvis(): Geo {
 
 /** Un trozo del bajo de la chaqueta: canales y borde de punto. Cuelga de la cintura; por detrás, más largo. */
 function hem(width: number, channels: 1 | 2): Geo {
-  const g = new Geo(PLAIN);
+  const g = new Geo(SEWN);
   const all = [[0.045, 0.5, 0], [0.02, 0.51, 0.024], [-0.045, 0.52, 0.028], [-0.075, 0.525, 0.008], [-0.1, 0.53, 0.027], [-0.165, 0.54, 0.027], [-0.19, 0.53, 0.008]] as const;
   const rows = channels === 2 ? all : all.slice(0, 4);
   const end = rows.at(-1)![0];
@@ -362,44 +312,13 @@ function hem(width: number, channels: 1 | 2): Geo {
   return g;
 }
 
-/** Manga acolchada hasta donde diga `rows`, con el hombro redondeado. */
-const sleeve = (g: Geo, rows: readonly (readonly [number, number])[], puff: number, cap: readonly (readonly [number, number])[] = []): Geo => drape(g, [...tube(cap, 1.04), ...quilt(tube(rows, 1.04), puff)], TONE.ivory, { seg: 10, vary: 0.045, soft: baggy(0.02, rows.at(-1)![0]) });
-const SHOULDER = [[0.112, 0.002], [0.104, 0.045], [0.072, 0.092], [0.02, 0.118]] as const;
-
-/** Mano con guante de cuero sin dedos. El puño se cierra alrededor de su +Z, a la altura de la muñeca. */
-function hand(side: 1 | -1): { palm: Geo; fist: Geo } {
-  const palm = new Geo(PLAIN)
-    .cyl(0.043, 0.046, 0.04, 8, TONE.leather, { at: [0, -FORE + 0.078, 0] })
-    .box(0.034, 0.088, 0.086, TONE.leather, { at: [side * 0.03, -FORE + 0.012, 0.002], rot: [0, 0, side * 0.12], vary: 0.08 });
-  // Los dedos rodean lo que agarre: nudillos por fuera, yemas de vuelta.
-  const fist = new Geo(PLAIN);
-  for (let i = 0; i < 4; i++) {
-    const z = 0.033 - i * 0.021;
-    fist.box(0.05, 0.026, 0.019, TONE.skin, { at: [side * 0.012, -FORE - 0.04, z], rot: [0, 0, side * 0.3], vary: 0.03 });
-    fist.box(0.022, 0.05, 0.018, TONE.skin, { at: [side * -0.032, -FORE - 0.012, z], rot: [0, 0, side * -0.12], vary: 0.03 });
-  }
-  fist.box(0.022, 0.055, 0.024, TONE.skin, { at: [side * -0.022, -FORE + 0.036, 0.034], rot: [0.5, 0, side * 0.5], vary: 0.03 });
-  return { palm, fist };
-}
-
 /** Bota pesada: suela gruesa, empeine, caña y puntera de acero. El tobillo, en el origen. */
-function boot(): Geo {
-  const g = new Geo(PLAIN);
-  const y0 = -SOLE + 0.026;
-  // Secciones de talón a punta: [z, medio ancho, alto].
-  const cuts = [[-0.082, 0.044, 0.1], [-0.05, 0.056, 0.13], [0.03, 0.058, 0.125], [0.09, 0.062, 0.085], [0.135, 0.065, 0.07]] as const;
-  const slice = (z: number, w: number, h: number, y = y0): P3[] => [[-w, y, z], [-w * 0.98, y + h * 0.6, z], [-w * 0.55, y + h, z], [w * 0.55, y + h, z], [w * 0.98, y + h * 0.6, z], [w, y, z]];
-  const skin = (list: P3[][]): P3[][] => [
-    ...list.slice(1).flatMap((s, i) => s.map((_, k) => { const n = (k + 1) % 6; return [list[i]![k]!, list[i]![n]!, s[n]!, s[k]!]; })),
-    ...[list[0]!, list.at(-1)!].flatMap((s) => [[s[0]!, s[1]!, s[4]!, s[5]!], [s[1]!, s[2]!, s[3]!, s[4]!]]),
-  ];
-  g.add(facets(skin(cuts.map(([z, w, h]) => slice(z, w, h)))), TONE.boot, { vary: 0.09 });
-  g.add(facets(skin([slice(0.138, 0.069, 0.073), slice(0.17, 0.066, 0.067), slice(0.2, 0.05, 0.048), slice(0.21, 0.03, 0.026)])), TONE.steelDark, { vary: 0.14 });
+export function boot(): Geo {
+  const g = new Geo(SEWN);
   const sole = (z0: number, z1: number, w: number, h: number): void => void g.box(w, h, z1 - z0, TONE.under, { at: [0, -SOLE + h / 2, (z0 + z1) / 2], vary: 0.1 });
   sole(-0.09, 0.0, 0.122, 0.034);
   sole(-0.02, 0.19, 0.142, 0.026);
-  g.cyl(0.07, 0.066, 0.13, 8, TONE.boot, { at: [0, 0.1, -0.008], vary: 0.09 });
-  g.torus(0.071, 0.009, 8, TONE.leather, { at: [0, 0.162, -0.008], rot: [Math.PI / 2, 0, 0] });
+  g.torus(0.073, 0.009, 12, TONE.leather, { at: [0, 0.162, -0.008], rot: [Math.PI / 2, 0, 0] });
   for (const y of [0.052, 0.082, 0.112]) g.box(0.07, 0.009, 0.012, TONE.brass, { at: [0, y, 0.062 - (y - 0.05) * 0.12], vary: 0.1 });
   g.box(0.146, 0.022, 0.03, TONE.leather, { at: [0, 0.028, 0.03], rot: [0.4, 0, 0] });
   g.box(0.01, 0.026, 0.028, TONE.brass, { at: [0.072, 0.03, 0.03] });
@@ -407,8 +326,8 @@ function boot(): Geo {
 }
 
 /** Pantalón: ancho de arriba abajo y recogido en el tobillo. */
-const THIGH_CUTS: readonly Cut[] = [{ y: 0.05, rx: 0.085, rz: 0.1 }, { y: -0.03, rx: 0.108, rz: 0.128 }, { y: -0.18, rx: 0.13, rz: 0.146, z: 0.004 }, { y: -0.38, rx: 0.146, rz: 0.156, z: 0.008 }, { y: -THIGH - 0.02, rx: 0.14, rz: 0.146, z: 0.008 }];
-const SHIN_CUTS: readonly Cut[] = [
+export const THIGH_CUTS: readonly Cut[] = [{ y: 0.05, rx: 0.085, rz: 0.1 }, { y: -0.03, rx: 0.108, rz: 0.128 }, { y: -0.18, rx: 0.13, rz: 0.146, z: 0.004 }, { y: -0.38, rx: 0.146, rz: 0.156, z: 0.008 }, { y: -THIGH - 0.02, rx: 0.14, rz: 0.146, z: 0.008 }];
+export const SHIN_CUTS: readonly Cut[] = [
     { y: 0.09, rx: 0.1, rz: 0.104, z: 0.004 }, { y: 0.03, rx: 0.14, rz: 0.148, z: 0.006 }, { y: -0.1, rx: 0.15, rz: 0.156, z: 0 }, { y: -0.24, rx: 0.152, rz: 0.156, z: -0.004 },
     { y: -0.335, rx: 0.134, rz: 0.138, z: -0.004 }, { y: -0.385, rx: 0.086, rz: 0.09 },
   ];
@@ -430,26 +349,11 @@ export function sunk(cuts: readonly Cut[], x: number, y: number, z: number): num
   return 1 / Math.hypot(x / d / at(a.rx, b.rx), dz / d / at(a.rz, b.rz)) - d;
 }
 
-/** El cuerpo de Yugen, sin armas. */
-export function buildBody() {
-  const g = (): Geo => new Geo(PLAIN);
-  const L = hand(1);
-  const R = hand(-1);
-  // Izquierda: manga entera, con puño de punto.
-  const uarmL = sleeve(g(), [[-0.03, 0.116], [-0.145, 0.108], [-0.26, 0.1], [-UPPER - 0.035, 0.09]], 0.014, SHOULDER);
-  // El codo doblado asoma redondo, no cortado.
-  const farmL = sleeve(g(), [[0.02, 0.09], [-0.09, 0.092], [-0.2, 0.086], [-0.265, 0.062]], 0.014, [[0.096, 0.002], [0.086, 0.04], [0.058, 0.07]]);
-  drape(farmL, tube([[-0.255, 0.058], [-0.315, 0.05]]), TONE.jadeDeep, { seg: 9, thick: 0.01 });
-  // Derecha: remangada por encima del codo, con dos vueltas que enseñan el forro.
-  const uarmR = sleeve(g(), [[-0.03, 0.116], [-0.14, 0.108], [-0.235, 0.098]], 0.014, SHOULDER);
-  drape(uarmR, quilt(tube([[-0.215, 0.106], [-0.268, 0.11]]), 0.014), TONE.jadeDeep, { seg: 10, thick: 0.03, vary: 0.08 });
-  drape(uarmR, quilt(tube([[-0.256, 0.099], [-0.302, 0.1]]), 0.013), TONE.ivoryShade, { seg: 10, thick: 0.03, vary: 0.05 });
-  drape(uarmR, tube([[-0.2, 0.066], [-0.27, 0.064], [-UPPER - 0.01, 0.058]]), TONE.skin, { seg: 8, vary: 0.03 });
-  const farmR = drape(g(), tube([[0.045, 0.036], [0.02, 0.056], [-0.05, 0.067], [-0.11, 0.07], [-0.19, 0.06], [-0.27, 0.046], [-0.33, 0.041]], 1.08), TONE.skin, { seg: 8, vary: 0.035 });
-  // Marcas de bronce fundido: dos aros, una onda entre ellos y las gotas que resbalaron.
-  const marks = g();
-  drape(marks, tube([[-0.062, 0.0705], [-0.08, 0.0715]], 1.08), TONE.scar, { seg: 8, vary: 0.12 });
-  drape(marks, tube([[-0.232, 0.0545], [-0.25, 0.0515]], 1.08), TONE.scar, { seg: 8, vary: 0.12 });
+/** Lo que va suelto del cuerpo: el bajo de la chaqueta y las marcas del brazo, que se encienden. */
+export function buildExtras() {
+  const marks = new Geo(SEWN);
+  drape(marks, tube([[-0.062, 0.0705], [-0.08, 0.0715]], 1.08), TONE.scar, { seg: 12, vary: 0.12 });
+  drape(marks, tube([[-0.232, 0.0545], [-0.25, 0.0515]], 1.08), TONE.scar, { seg: 12, vary: 0.12 });
   for (let i = 0; i < 8; i++) {
     const a = ((i + 0.5) / 8) * Math.PI * 2;
     const drop = i % 2 ? 0.05 : 0.085;
@@ -457,12 +361,5 @@ export function buildBody() {
     marks.box(0.022, 0.022, 0.01, TONE.scar, { at: [Math.sin(a) * (i % 2 ? 0.0655 : 0.0615), -0.09 - drop, Math.cos(a) * (i % 2 ? 0.071 : 0.067)], rot: [0, a, Math.PI / 4], vary: 0.12 });
     if (i % 2) marks.box(0.014, 0.05, 0.01, TONE.scar, { at: [Math.sin(a) * 0.057, -0.212, Math.cos(a) * 0.0615], rot: [0.12, a, 0], vary: 0.12 });
   }
-  // Pantalón: ancho de arriba abajo, con pliegues, y recogido en el tobillo.
-  const fold = { seg: 10, ruff: 0.035, vary: 0.075 };
-  const thigh = drape(g(), THIGH_CUTS, TONE.coal, { ...fold, caps: true, soft: baggy(-0.06, -THIGH - 0.03) });
-  const shin = drape(g(), SHIN_CUTS, TONE.coal, { ...fold, caps: true, soft: baggy(0.03, -0.385) });
-  drape(shin, tube([[-0.375, 0.083], [-0.408, 0.08]]), TONE.brassDark, { seg: 9, thick: 0.012, vary: 0.1 });
-  drape(shin, tube([[-0.4, 0.078], [-0.425, 0.088], [-0.44, 0.082]]), TONE.coal, { seg: 9, thick: 0.014, vary: 0.08 });
-  drape(shin, tube([[-0.38, 0.05], [-SHIN, 0.05]]), TONE.boot, { seg: 7 });
-  return { pelvis: pelvis(), chest: chest(), head: head(), uarmL, farmL, uarmR, farmR, marks, palmL: L.palm, palmR: R.palm, fistL: L.fist, fistR: R.fist, thigh, shin, boot: boot(), hem: hem(0.2, 2), flap: hem(0.165, 1) };
+  return { marks, hem: hem(0.2, 2), flap: hem(0.165, 1) };
 }
