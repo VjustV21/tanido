@@ -9,6 +9,9 @@ import { Batches, type Flash } from './batch';
 import { disposeScene } from './dispose';
 import { Geo } from './geo';
 import { fogUniforms, stylized } from './materials';
+import { WorldKit } from './world/kit';
+import { ZONES, zoneAt } from './world/looks';
+import { worldMaterial } from './world/material';
 import { PAL } from './palette';
 import { drawProp } from './props';
 import { followSun, greatBell, hookRing, lighting, masonry, pillar, rockGeos, skyDome, spire, SURFACE, trapezoid, type Stage } from './scenery';
@@ -79,16 +82,32 @@ export class RegionScenery implements Stage {
     // --- Lo que no se mueve, por trozos.
     const cells = new Map<string, Geo>();
     const cell = (x: number, z: number): Geo => {
-      const key = `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
+      const key = `${zoneAt(x, z)?.id ?? ''}:${Math.round(x / CELL)},${Math.round(z / CELL)}`;
       const g = cells.get(key) ?? new Geo();
       cells.set(key, g);
       return g;
     };
-    for (const s of level.solids) this.solid(cell(s.c[0], s.c[2]), s, rng);
+    // Zonas con aspecto propio: mismo código para todas, solo cambian sus datos.
+    const worlds = new Map(ZONES.map((z) => [z.id, { mat: worldMaterial(z.look), kit: new WorldKit(z.look) }]));
+    const worldAt = (x: number, z: number) => worlds.get(zoneAt(x, z)?.id ?? '');
+    const walk = def.goals.flatMap((g) => g.path);
+    const clear = (x: number, y: number, z: number): boolean => !walk.some((q) => Math.abs(q.y - y) < 3 && Math.hypot(q.x - x, q.z - z) < 4.5) && !def.movers.some(({ solid: m }) => Math.abs(m.c[0] - x) < m.h[0] + 1.5 && Math.abs(m.c[2] - z) < m.h[2] + 2.5);
+    for (const s of level.solids) {
+      const kit = s.kind === 'box' && s.surface !== 'madera' ? worldAt(s.c[0], s.c[2])?.kit : undefined;
+      const g = cell(s.c[0], s.c[2]);
+      // Lo de antes se sigue echando a suertes, aunque no se use, para que el resto de la región no cambie.
+      this.solid(kit ? new Geo() : g, s, rng);
+      if (!kit || s.kind !== 'box') continue;
+      if (s.surface === 'losa' || s.surface === 'roca') {
+        kit.deck(g, s);
+        kit.litter(s, clear);
+      } else kit.wall(g, s);
+    }
     for (const p of def.props) if (p.kind !== 'campana') drawProp(cell(p.x, p.z), p, rng);
     for (const a of level.anchors ?? []) hookRing(cell(a.x, a.z), a);
     this.clues(cell);
-    for (const g of cells.values()) this.mesh(g, mat);
+    for (const [key, g] of cells) this.mesh(g, worlds.get(key.split(':')[0]!)?.mat ?? mat);
+    for (const { mat: m, kit } of worlds.values()) kit.mount(root, m);
 
     // --- Lo que se mueve: puertas y trozos de barrio.
     for (const d of def.movers) {
@@ -100,7 +119,7 @@ export class RegionScenery implements Stage {
         roots(g, local, rng);
         edge(g, local);
       }
-      this.movers.push({ mesh: this.mesh(g, mat), tilt: new Vector3(rng.range(-0.5, 0.5), rng.range(-0.6, 0.6), rng.range(-0.5, 0.5)) });
+      this.movers.push({ mesh: this.mesh(g, worldAt(d.solid.c[0], d.solid.c[2])?.mat ?? mat), tilt: new Vector3(rng.range(-0.5, 0.5), rng.range(-0.6, 0.6), rng.range(-0.5, 0.5)) });
     }
     const f = new Geo();
     for (const s of def.boss.floor) bossFloor(f, s, rng);
@@ -178,7 +197,7 @@ export class RegionScenery implements Stage {
   }
 
   private mesh(g: Geo, mat: MeshStandardMaterial): Mesh {
-    const m = new Mesh(g.build(), mat);
+    const m = new Mesh(g.build(mat.envMap !== null), mat);
     m.castShadow = m.receiveShadow = true;
     this.root.add(m);
     return m;

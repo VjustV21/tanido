@@ -1,0 +1,104 @@
+import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import type { Rng } from '../../core/rng';
+
+type Face = Vector3[];
+/** Corta un sólido convexo por un plano y tapa la herida. Con esto se hacen rocas, sillares y roturas. */
+function cut(faces: Face[], n: Vector3, d: number): Face[] {
+  const out: Face[] = [];
+  const rim: Vector3[] = [];
+  for (const f of faces) {
+    const keep: Face = [];
+    f.forEach((a, i) => {
+      const b = f[(i + 1) % f.length]!;
+      const [da, db] = [a.dot(n) - d, b.dot(n) - d];
+      if (da <= 0) keep.push(a);
+      if (da < 0 !== db < 0 && da !== db) {
+        const p = a.clone().lerp(b, da / (da - db));
+        keep.push(p);
+        rim.push(p);
+      }
+    });
+    if (keep.length > 2) out.push(keep);
+  }
+  if (rim.length > 2) {
+    const mid = rim.reduce((s, p) => s.add(p), new Vector3()).divideScalar(rim.length);
+    const u = rim[0]!.clone().sub(mid).normalize();
+    const v = n.clone().normalize().cross(u);
+    const turn = (p: Vector3): number => Math.atan2(p.clone().sub(mid).dot(v), p.clone().sub(mid).dot(u));
+    const cap = rim.sort((a, b) => turn(a) - turn(b)).filter((p, i, all) => p.distanceTo(all[(i + 1) % all.length]!) > 1e-4);
+    if (cap.length > 2) out.push(cap);
+  }
+  return out;
+}
+function brick(x: number, y: number, z: number): Face[] {
+  const p = (a: number, b: number, c: number): Vector3 => new Vector3(a * x, b * y, c * z);
+  return [
+    [p(1, -1, -1), p(1, 1, -1), p(1, 1, 1), p(1, -1, 1)], [p(-1, -1, 1), p(-1, 1, 1), p(-1, 1, -1), p(-1, -1, -1)],
+    [p(-1, 1, 1), p(1, 1, 1), p(1, 1, -1), p(-1, 1, -1)], [p(-1, -1, -1), p(1, -1, -1), p(1, -1, 1), p(-1, -1, 1)],
+    [p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1)], [p(1, -1, -1), p(-1, -1, -1), p(-1, 1, -1), p(1, 1, -1)],
+  ];
+}
+function build(faces: Face[]): BufferGeometry {
+  const pos = faces.flatMap((f) => f.slice(2).flatMap((c, i) => [f[0]!, f[i + 1]!, c])).flatMap((v) => v.toArray());
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.computeVertexNormals();
+  return g;
+}
+const any = (rng: Rng): Vector3 => new Vector3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)).normalize();
+
+/** Roca de radio 1: planos al azar y las aristas entre ellos, rebajadas. */
+export function rock(rng: Rng, bevel: number, flat = 0.75): BufferGeometry {
+  let f = brick(1, flat, 1);
+  const planes = Array.from({ length: 9 }, () => ({ n: any(rng), d: rng.range(0.62, 0.9) }));
+  for (const { n, d } of planes) f = cut(f, n, d * Math.hypot(n.x, n.y * flat, n.z));
+  for (const a of planes) for (const b of planes) {
+    const k = a.n.dot(b.n);
+    if (a === b || k < 0.2 || k > 0.9) continue;
+    // Bisel: el plano medio, un poco más adentro que la arista que forman.
+    const n = a.n.clone().add(b.n).normalize();
+    f = cut(f, n, Math.max(...f.flat().map((p) => p.dot(n))) - bevel * 0.7);
+  }
+  return build(f);
+}
+
+/** Sillar o losa de esas medidas, biselado, con esquinas comidas según `damage`. */
+export function ruin(rng: Rng, [w, h, d]: readonly [number, number, number], bevel: number, damage: number): BufferGeometry {
+  const half = new Vector3(w, h, d).multiplyScalar(0.5);
+  let f = brick(half.x, half.y, half.z);
+  const b = Math.min(bevel, h * 0.3, d * 0.3);
+  for (const [i, j] of [[0, 1], [1, 2], [0, 2]] as const) for (const s of [-1, 1]) for (const t of [-1, 1]) {
+    const n = new Vector3().setComponent(i, s).setComponent(j, t).normalize();
+    f = cut(f, n, (half.getComponent(i) + half.getComponent(j) - b * rng.range(0.7, 1.5)) / Math.SQRT2);
+  }
+  for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
+    if (rng.next() > damage) continue;
+    const n = new Vector3(x * rng.range(0.4, 1), y * rng.range(0.4, 1), z * rng.range(0.4, 1)).normalize();
+    f = cut(f, n, n.x * x * half.x * x * x + n.y * half.y * y + n.z * half.z * z - Math.min(w, d) * rng.range(0.05, 0.2));
+  }
+  return build(f);
+}
+
+/** Trozo de campana de radio 1: pared con grueso, labio biselado y borde partido. */
+export function bronze(rng: Rng, bevel: number, damage: number): BufferGeometry {
+  const span = rng.range(0.7, 1.5);
+  const n = 7;
+  const t = 0.09;
+  const b = Math.min(bevel, t * 0.4);
+  const ring = Array.from({ length: n + 1 }, (_, i) => {
+    const a = (i / n - 0.5) * span;
+    const top = 1.1 - rng.next() * damage * 1.3;
+    // Perfil cerrado: labio abierto abajo, cordón y rotura arriba.
+    const out = (y: number): number => 1 + 0.32 * Math.max(0, 0.45 - y) ** 1.5 + (Math.abs(y - 0.32) < 0.01 ? 0.05 : 0);
+    const p: [number, number][] = [[out(0) - b, 0], [out(0), b], [out(0.24), 0.24], [out(0.32), 0.32], [out(0.4), 0.4], [1, top - b], [1 - b, top], [1 - t, top - b], [out(0) - t, b], [out(0) - t + b, 0]];
+    return p.map(([r, y]) => new Vector3(Math.sin(a) * r, y, Math.cos(a) * r - 1));
+  });
+  const m = ring[0]!.length;
+  const faces: Face[] = [ring[0]!, [...ring[n]!].reverse()];
+  for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) {
+    const l = (k + 1) % m;
+    // En dos triángulos: con la rotura, el cuadro no es plano.
+    faces.push([ring[i]![k]!, ring[i + 1]![k]!, ring[i + 1]![l]!], [ring[i]![k]!, ring[i + 1]![l]!, ring[i]![l]!]);
+  }
+  return build(faces);
+}
