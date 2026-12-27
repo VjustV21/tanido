@@ -92,9 +92,9 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 .region .consejo { left: 50%; bottom: 15vh; transform: translateX(-50%); width: max-content; max-width: min(46em, 88vw); padding: .55em 1.1em; background: rgba(10, 11, 31, .78); color: var(--tinta); font-size: 1.1em; line-height: 1.7; text-align: center; }
 .region kbd { display: inline-block; min-width: 1.5em; padding: 0 .45em; margin: 0 .15em; background: var(--oro); color: #1a1430; font: 700 .92em/1.5 var(--texto); text-align: center; text-shadow: none; }
 .region .eco { left: 50%; bottom: 15vh; transform: translateX(-50%); width: min(34em, 86vw); font: 400 1.25em/1.45 var(--titulo); color: #ffd9cb; text-align: center; transition: opacity .8s; }
-.region .tarjeta { left: 50%; bottom: 29vh; transform: translateX(-50%); width: max-content; max-width: 90vw; text-align: center; transition: opacity .7s; }
+.region .tarjeta { left: 50%; top: 14vh; transform: translateX(-50%); width: max-content; max-width: 90vw; text-align: center; transition: opacity .7s; }
 .region .tarjeta b { display: block; font: 400 clamp(34px, 7vh, 84px)/1.05 var(--titulo); color: var(--tinta); }
-.region .tarjeta span { font-size: 1.15em; color: var(--coral); }
+.region .tarjeta span { font-size: 1.25em; color: #ffd9cb; }
 .region .jefe { left: 50%; top: 28px; transform: translateX(-50%); width: min(46vw, 820px); }
 .region .jefe b { display: block; margin-bottom: .25em; font: 400 1.15em/1.1 var(--titulo); color: var(--tinta); text-align: center; }
 .region .jefe .pista { position: relative; height: 13px; background: rgba(10, 11, 31, .78); clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 9px 100%); }

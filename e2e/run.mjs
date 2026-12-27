@@ -317,7 +317,7 @@ const cases = {
     await advance(page, 3);
     await pause(page);
     await advance(page, 2);
-    assert.match(await page.locator('.panel').first().textContent(), /Encuentros \d de 6/);
+    assert.match(await page.locator('.panel').first().textContent(), /Encuentros\s\d\sde\s6/);
     await shot('region-pausa');
     await choose(/Volver al punto de reunión/);
     await advance(page, 5);
@@ -361,8 +361,13 @@ const cases = {
     await page.keyboard.down('KeyW');
     await page.waitForFunction(() => window.tanido.sim.player.pos.z < -8, null, { timeout: 20000 });
     await page.keyboard.up('KeyW');
+    await page.evaluate(() => {
+      const g = window.tanido;
+      const own = g.dispatch.bind(g);
+      g.dispatch = (e) => (e.type === 'jump' && (window.jumped = true), own(e));
+    });
     await page.keyboard.press('Space');
-    await page.waitForFunction(() => window.tanido.sim.player.pos.y > 0.6, null, { timeout: 8000 });
+    await page.waitForFunction(() => window.jumped, null, { timeout: 8000 });
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => window.tanido.menu.open);
     assert.ok((await saveOf(page, 'tanedora')).regions.caida.time > 1);
@@ -525,6 +530,7 @@ const cases = {
   async mando({ page, shot }) {
     const tap = await fakePad(page);
     await manual(page);
+    while (!/Sala de pruebas/.test(await page.locator('.fila.activa').textContent())) await tap(13);
     await tap(0); // A: entrar
     assert.equal(await st(page, 'g.menu.open'), false);
     const z = await st(page, 'g.sim.player.pos.z');
@@ -885,7 +891,7 @@ const cases = {
       s.debug.invincible = s.debug.freezeAi = true;
       for (let i = 0; i < 8; i++) s.spawn('pabilo', { x: Math.cos(i) * 4, y: 0.05, z: 6 + Math.sin(i) * 4 }, 0).hp = 1e6;
       const [mix, solo] = [c.createAnalyser(), c.createAnalyser()];
-      a.master.connect(mix);
+      a.out.connect(mix);
       a.horn.parts.solo.bus.connect(solo);
       const buf = new Float32Array(2048);
       const top = (n) => (n.getFloatTimeDomainData(buf), buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0));

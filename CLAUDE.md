@@ -16,6 +16,8 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run retrato -- <carpeta> [vista...]` — Yugen quieto con luz de estudio: frente, perfil, espalda, silueta, rostro, brazo y junto a la Tañedora. Dice su alto y sus triángulos
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
+`npm run e2e -- regionTanedora regionYugen` juega La Caída entera en el navegador con el piloto de los tests (`e2e/pilot.ts`), unos cuatro minutos.
+
 Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.
 
 ## Arquitectura
@@ -26,7 +28,8 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
   - `notes.ts` — ondas de Vigilia en vuelo. `sim.ts` lleva los sellos y su detonación.
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
-  - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo.
+  - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo. `index.ts` los reúne: `caida` (la región) y `sala` (la de pruebas). Una región añade en `region` sus puntos de reunión, encuentros, campanas, piezas móviles, ecos, consejos y destinos, todo por identificador.
+  - `region.ts` — `RegionRun`: lo hecho (`Progress`, lo que se guarda), encuentros, puertas, reapariciones y destino. `boss.ts` — el duelo por etapas; `enemies/duel.ts`, cómo decide el jefe; `rings.ts`, ondas por el suelo.
   - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
   - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa. `anim/footing.ts` — pies plantados en el suelo del mundo (solo si el cuerpo define `gait`).
@@ -36,10 +39,11 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `performer.ts` — el personaje con todo lo suyo (cuerpo, estela, telas, efectos). Lo comparten la partida, Equipo y el inicio.
   - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida). `foyer.ts` — portada y selector: los personajes en 3D.
   - `fx/strips.ts` — cintas de luz en modo inmediato. `fx/rubble.ts` — grietas, losas levantadas y cascotes.
+  - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
-- `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. `score.ts` — partitura como datos; `music.ts` la toca y sube o baja capas. `src/ui/` — menús, HUD y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones de `equipment.ts`.
+- `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. `score.ts` — partituras como datos (combate, paseo, duelo); `music.ts` toca una y sube o baja capas. `src/ui/` — menús, HUD (`regionHud.ts`: destino, consejos, ecos y jefe) y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones de `equipment.ts`.
 - `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
 
 ## Convenciones
@@ -107,3 +111,12 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - La ropa de Yugen es volumen: `VOLUME` y `sunk` (en `body.ts`) dicen cuánto se hunde algo en chaqueta y pantalón. Armas, puños y codos se apartan con esos mismos volúmenes; si cambia la ropa, se adaptan solos. `tests/yugenCuerpo.test.ts` lo mide en todos sus ataques.
 - El saxofón cuelga de una correa de largo fijo: al hacerse sitio gira alrededor del cuerpo, no se aleja de él. La hoja guardada se cruza más cuando las piernas la levantarían de la espalda.
 - Un ataque nuevo de Meridiana necesita clip y pasar `tests/pesoDibujo.test.ts`: la hoja toca a la víctima en el tick del golpe y los pies no patinan.
+- La sala de pruebas no es un nivel más: ahí se comparan versiones. Un cambio para la región no puede alterarla.
+- Vencer un encuentro es para siempre; a medias, los Mudos conservan su vida al morir o huir. Solo el jefe se recupera, hasta el umbral de la fase alcanzada.
+- El duelo no reinicia fases: `Progress.boss` guarda la última y se vuelve a ella, ya en el foso si se rompió el suelo.
+- La guardia del Campanero cede poco a golpes (`stubborn`): se abre parando. Machacar gana, pero tarda el triple.
+- Una argolla usada no vuelve a morder hasta pisar suelo o pared (`player.spent`): si no, el gancho se quedaba en bucle.
+- El destino marca el siguiente paso, no el final; con dos caminos (`Goal.alt`), el que quede más cerca. Se calla en combate.
+- En la región la lista de controles no sale sola (H la enseña): enseñan los consejos, una vez cada uno.
+- En el duelo suenan siempre las tres primeras capas; el estilo suma encima.
+- Un sonido nuevo va al final de `SOUNDS`: su ruido depende del puesto y moverlo cambia el timbre de los demás. La salida tiene un techo suave desde 0,9.

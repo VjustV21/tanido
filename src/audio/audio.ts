@@ -16,6 +16,8 @@ const SILENT = new Array<number>(LAYERS).fill(0);
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  /** Lo que llega a los altavoces. */
+  out!: AudioNode;
   private fxBus!: GainNode;
   private musicBus!: GainNode;
   private wet!: GainNode;
@@ -65,7 +67,16 @@ export class AudioEngine {
     this.wet.connect(conv).connect(this.fxBus);
     this.fxBus.connect(this.filter);
     this.musicBus.connect(this.filter);
-    this.filter.connect(this.master).connect(comp).connect(ctx.destination);
+    // Techo: por debajo de 0,9 no toca nada; por encima dobla sin llegar a 1. El compresor solo no frena los picos cortos.
+    const [into, ceiling] = [ctx.createGain(), ctx.createWaveShaper()];
+    into.gain.value = 0.5;
+    ceiling.curve = Float32Array.from({ length: 4001 }, (_, i) => {
+      const x = (i / 2000 - 1) * 2;
+      const a = Math.abs(x);
+      return a < 0.9 ? x : Math.sign(x) * (0.9 + 0.09 * Math.tanh((a - 0.9) / 0.09));
+    });
+    this.out = ceiling;
+    this.filter.connect(this.master).connect(comp).connect(into).connect(ceiling).connect(ctx.destination);
     this.setVolume(this.volumes.fx, this.volumes.music);
     (Object.keys(SOUNDS) as SoundName[]).forEach((name, i) => {
       const data = render(SOUNDS[name], ctx.sampleRate, i + 1);

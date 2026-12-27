@@ -1,6 +1,6 @@
 # TAÑIDO — plan por fases
 
-Estado: **fase 2 construida y verificada en navegador, pendiente de que una persona juzgue la sensación**. La fase 3 no ha empezado.
+Estado: **fase 3 construida y verificada en navegador, pendiente de que una persona juzgue la sensación**. La fase 4 no ha empezado.
 
 La regla: si hay que recortar, se recorta contenido, nunca la sensación de combate.
 
@@ -38,11 +38,21 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
   - **Fase 4, habilidades**: un árbol por personaje. `Move.locked` está listo; ningún movimiento lo usa.
   - **Fase 4, reliquias**: las generales sirven a todos; la que dependa de un arma lo dirá. `ownerOf(arma)` da su dueño.
 
+## Lo que cierra la fase 3
+
+- **La Caída**: el barrio de los campaneros, detenido a medio derrumbe. Calle, patio, plaza, ala oeste, ala este, corro, atrio, subida por fuera del campanario y cima. Seis encuentros (uno opcional, el Corro), cuatro campanas mudas, siete ecos y cinco puntos de reunión.
+- **El Campanero Hueco**: tres fases. Enseña a parar (su guardia apenas cede a golpes) y a esquivar o saltar (ondas por el suelo). Al 66 % rompe el suelo y el duelo sigue abajo; remate propio.
+- **Menús**: Empezar, Continuar, Empezar de nuevo, Créditos, pausa con recuento y final. La sala de pruebas sigue en el inicio.
+- **Audio**: música de paseo, de combate y del duelo; sonidos de puertas, campanas, ecos y derrumbe.
+- **Guardado**: progreso de la región por personaje. Las partidas anteriores siguen valiendo.
+- Medido con un piloto automático, no con personas: la región son unos 5 min sabiendo el camino; el duelo, de 50 a 70 s sabiendo parar y de 65 a 110 s fallando casi la mitad.
+- Queda para la fase 4: nodo central, las otras dos regiones, sus jefes, habilidades y reliquias. Nada de eso aparece como disponible.
+
 ## Reparto de lo que el encargo no asigna a una fase
 
 - **Fase 1**: doble salto, carrera por paredes, reaparición, reasignación de controles, opciones de
   sacudida y destellos, dificultad y límite de atacantes simultáneos. Son la base sobre la que se
   juzga el combate y salen más caros si se añaden después.
 - **Fase 2**: el gancho, porque comparte lógica con las Cuerdas (atraer / ir hacia el enemigo).
-- **Fase 3**: guardado de partida. Por ahora se guardan opciones, controles, quién juega y el arma elegida de cada personaje.
-- **Fase 4**: árbol de habilidades, reliquias, atajos y secretos.
+- **Fase 3**: guardado de partida, y los atajos y secretos de La Caída.
+- **Fase 4**: árbol de habilidades, reliquias y los atajos y secretos de las otras regiones.
