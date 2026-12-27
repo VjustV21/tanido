@@ -49,7 +49,8 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
     id: 'pabilo',
     name: 'Pábilo',
     brain: 'acoso',
-    hp: 85,
+    // Aguanta un combo aéreo completo (≈100): morir antes le quita la gracia a encadenar.
+    hp: 135,
     radius: 0.5,
     height: 1.8,
     anchored: false,

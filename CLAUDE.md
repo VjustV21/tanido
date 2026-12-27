@@ -1,0 +1,56 @@
+# TAÑIDO
+
+Action RPG hack and slash 3D en navegador. TypeScript estricto, Vite, Three.js y Rapier. Todo en español.
+Prioridad absoluta: la sensación de combate. Si hay que recortar, se recorta contenido.
+Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo al añadir cualquier recurso).
+
+## Comandos
+
+- `npm run dev` — desarrollo
+- `npm test` — Vitest: datos de combate, simulación completa sin navegador y bots de equilibrio
+- `npm run build` — comprueba tipos y genera `dist/`
+- `npm run build:single` — un único HTML autocontenido en `dist-single/`
+- `npm run e2e [-- caso...]` — Playwright contra `dist/` (compila antes). Capturas en `e2e/out/`: hay que mirarlas
+- `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots
+
+Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.
+
+## Arquitectura
+
+- `src/sim/` — el juego. 60 Hz fijos, determinista, sin Three.js, DOM ni `Math.random` (usa `Rng`).
+  - `combat/badajo.ts` — ataques como datos. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests.
+  - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque.
+  - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo.
+  - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
+- `src/render/` — lee la simulación e interpola. Nunca la modifica.
+  - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa.
+  - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
+- `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria.
+- `src/audio/` — sonido sintetizado al arrancar. `src/ui/` — menús, HUD y panel debug.
+- `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
+
+## Convenciones
+
+- Datos en ms, m y grados; lógica en ticks (`ticks(ms)`). Rumbo 0 = +Z y crece hacia +X; en local, +X es la izquierda.
+- Un golpe está activo si `t > from && t <= to`. Los enemigos ralentizados tienen `t` fraccionario.
+- La fase 1.0 de un clip de animación debe ser la pose de contacto: ahí congela el hitstop.
+- La esquiva cancela todo: es regla en `canCancel`, no dato.
+- Código en inglés; estados, eventos visibles, textos y comentarios en español.
+
+## Depurar
+
+F1 abre el panel (generador, volúmenes, invencible, congelar IA, cámara lenta, avanzar un tick).
+Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido.advance(n)` avanzan ticks exactos.
+
+## Decisiones
+
+- Los tiempos se redondean a ticks: 0,28 s = 17, 0,20 s = 12, 0,15 s = 9, 50 ms = 3, 110 ms = 7.
+- El hitstop congela solo a atacante y víctimas, y la esquiva puede cortar sus últimos 60 ms.
+- Esquiva perfecta: el golpe llega en los primeros 150 ms. También cuenta el sitio desde el que se esquivó; si no, alejarse bien la anularía.
+- Esquiva aérea ilimitada, pero solo la primera de cada vuelo sostiene la altura.
+- La parada cubre 360°. Los ataques con `armor` reciben daño sin interrumpirse.
+- Los golpes aéreos hacen flotar al enemigo; el lanzador, no. Así ambos coinciden en altura.
+- El Pábilo tiene 135 de vida para sobrevivir a un combo aéreo. Con 85, veinte morían en 10 s sin llegar a atacar.
+- La dificultad cambia daño recibido, turnos y pausas; nunca la vida enemiga ni las ventanas de parada.
+- Si el equipo no da abasto, baja la resolución; si aun así no llega, el juego se ralentiza en vez de saltar ticks.
+- En la fase 1 solo se guardan opciones y controles.

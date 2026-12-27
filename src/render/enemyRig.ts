@@ -123,6 +123,8 @@ export class EnemyRigs {
   private readonly v = Array.from({ length: 8 }, () => new Vector3());
   private readonly one = new Vector3(1, 1, 1);
   private readonly flash: Flash = { r: 0, g: 0, b: 0, boost: 0 };
+  /** 0..1, de las opciones de accesibilidad. */
+  flashScale = 1;
   /** Posición dibujada (interpolada) de cada enemigo, para interfaz y cámara. */
   readonly drawn = new Map<number, Vector3>();
 
@@ -183,14 +185,16 @@ export class EnemyRigs {
       }
       const yaw = e.prevYaw + wrapAngle(e.yaw - e.prevYaw) * alpha;
       const ldt = e.freeze > 0 ? 0 : slowed ? dt * 0.18 : dt;
-      l.flash = damp(l.flash, 0, 16, e.freeze > 0 ? 0 : dt);
+      l.flash = damp(l.flash, 0, e.freeze > 0 ? 9 : 18, dt);
       l.cold = damp(l.cold, 0, 7, ldt);
       l.wobbleV += (-l.wobble * 260 - l.wobbleV * 11) * Math.min(ldt, 0.02);
       l.wobble += l.wobbleV * Math.min(ldt, 0.02);
       const fl = this.flash;
-      fl.r = l.flash * 0.95 + l.cold * 0.5 + (slowed ? 0.02 : 0);
-      fl.g = l.flash * 0.62 + l.cold * 0.42 + (slowed ? 0.07 : 0);
-      fl.b = l.flash * 0.52 + l.cold * 0.36 + (slowed ? 0.16 : 0);
+      const w = l.flash * this.flashScale;
+      const c = l.cold * (0.35 + 0.65 * this.flashScale);
+      fl.r = w * 0.6 + c * 0.36 + (slowed ? 0.02 : 0);
+      fl.g = w * 0.3 + c * 0.42 + (slowed ? 0.07 : 0);
+      fl.b = w * 0.22 + c * 0.48 + (slowed ? 0.16 : 0);
       fl.boost = l.cold * 1.2;
 
       if (e.def.brain === 'acoso') this.pabilo(e, l, p, yaw, ldt, now);
@@ -245,7 +249,7 @@ export class EnemyRigs {
         if (t <= ticks(s.from)) {
           // Anuncio: la mecha crece, el brazo se arma y se queda ahí. Silueta inconfundible.
           const w = clamp(t / ticks(s.from), 0, 1);
-          flame = 1.5 + w * 2.6;
+          flame = 2.4 + w * 2.6;
           rate = 13;
           if (a.id === 'abalanzo') {
             pitch = 34;

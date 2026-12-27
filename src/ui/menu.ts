@@ -190,14 +190,17 @@ export class Menu {
         if (r.bar) {
           const bar = el('span', 'barra');
           const fill = el('i');
-          fill.style.width = pct(Math.min(1, Math.max(0, r.bar())));
+          fill.style.width = `${Math.min(1, Math.max(0, r.bar())) * 100}%`;
           bar.append(fill);
           v.append(bar);
         }
         v.append(r.value());
         b.append(v);
       }
-      b.addEventListener('mouseenter', () => this.focus(i, false));
+      // Solo si el ratón se mueve de verdad: al redibujar, un puntero quieto robaría el foco al teclado.
+      b.addEventListener('mousemove', (e) => {
+        if ((e.movementX || e.movementY) && this.index !== i) this.focus(i, false);
+      });
       b.addEventListener('click', (e) => {
         this.index = i;
         if (r.ok) this.accept();
@@ -240,6 +243,11 @@ export class Menu {
 
   key(code: string): void {
     const n = this.nodes.length;
+    if (this.page === 'golpes' && /^(ArrowDown|ArrowUp|KeyS|KeyW)$/.test(code)) {
+      // Página de lectura: arriba y abajo desplazan el texto.
+      this.root.querySelector('.lista')?.scrollBy({ top: code === 'ArrowDown' || code === 'KeyS' ? 120 : -120 });
+      return;
+    }
     if (code === 'ArrowDown' || code === 'KeyS') this.focus((this.index + 1) % n);
     else if (code === 'ArrowUp' || code === 'KeyW') this.focus((this.index + n - 1) % n);
     else if (code === 'ArrowLeft' || code === 'KeyA') this.shift(-1);

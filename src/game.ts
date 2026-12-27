@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { AudioEngine } from './audio/audio';
-import { clamp } from './core/math';
+import { clamp, damp } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
 import { DT, ticks } from './core/time';
 import { InputManager } from './input/input';
@@ -149,7 +149,7 @@ export class Game {
     this.sim.setDifficulty(s.difficulty);
     this.camera.shakeScale = s.shake;
     this.camera.baseFov = s.fov;
-    this.fx.flashScale = s.flash;
+    this.fx.flashScale = this.enemies.flashScale = s.flash;
     this.audio.setVolume(s.fx, s.music);
     this.view.configure(this.camera);
     this.hud.drawHints(this.input.device);
@@ -238,8 +238,9 @@ export class Game {
     const def = p.attack;
     const t = p.fsm.t;
     const live = def && t >= ticks(def.startup) * 0.45 && t <= ticks(def.startup + def.active) + 4;
-    const heat = !live ? 0 : def.hits[0]!.power === 'ligero' ? 0.6 : 0.95;
-    if (sdt > 0) this.trail.update(rig.hammerHead, rig.hammerNeck, rig.shoulders, heat, p.freeze > 0);
+    // Entra y sale con rampa: sin ella la cinta empieza con un corte recto.
+    this.heat = damp(this.heat, !live ? 0 : def.hits[0]!.power === 'ligero' ? 0.6 : 0.95, 26, sdt);
+    if (sdt > 0) this.trail.update(rig.hammerHead, rig.hammerNeck, rig.shoulders, this.heat, p.freeze > 0);
     this.scarves.forEach((s, i) => {
       const side = i === 0 ? 0.06 : -0.06;
       this.tmp.set(rig.nape.x + Math.cos(rig.yaw) * side, rig.nape.y, rig.nape.z - Math.sin(rig.yaw) * side);
@@ -265,6 +266,7 @@ export class Game {
     this.debug.update(this.perf);
   }
   private readonly tmp = new Vector3();
+  private heat = 0;
 
   private footsteps(dt: number): void {
     const p = this.sim.player;

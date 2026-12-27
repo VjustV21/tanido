@@ -58,21 +58,21 @@ export class Effects {
         p.set(e.pos.x, e.pos.y, e.pos.z);
         const big = e.power !== 'ligero';
         const blocked = e.reaction === 'guardia';
-        star(big ? 3.4 : 2.1, blocked ? COLD : HOT, big ? 0.17 : 0.12, 0.3 + Math.random() * 1.2);
+        star(big ? 2.7 : 1.8, blocked ? COLD : HOT, big ? 0.17 : 0.12, 0.3 + Math.random() * 1.2);
         fx.sparks(p, e.yaw, big ? 20 : 11, big ? 17 : 12, big ? 2.1 : 1.3, blocked ? COLD : big ? HOT : CORAL);
         if (big) fx.puffs(p, 4, 0.2, 2, DUST, 0.5, 0.2);
         if (e.bell) {
           fx.add('ring', p, { color: CORAL, size: 5, max: 0.5, alpha: 0.7 });
         }
-        this.flare(p, blocked ? COLD : CORAL, big ? 90 : 38);
+        this.flare(p, blocked ? COLD : CORAL, big ? 26 : 13);
         feel.shake(e.power === 'devastador' ? 0.62 : big ? 0.3 : 0.12);
         if (big) feel.kick(e.power === 'devastador' ? -7 : -2.4);
         break;
       }
       case 'shock': {
         p.set(e.pos.x, e.pos.y + 0.08, e.pos.z);
-        fx.add('ring', p, { color: CORAL, size: e.radius * 1.15, max: 0.34, alpha: 1.1 });
-        fx.add('ring', p, { color: HOT, size: e.radius * 0.75, max: 0.22, alpha: 0.7 });
+        fx.add('ring', p, { color: CORAL, size: e.radius * 1.15, max: 0.34, alpha: 0.75 });
+        fx.add('ring', p, { color: HOT, size: e.radius * 0.7, max: 0.2, alpha: 0.4 });
         fx.puffs(p, Math.round(6 + e.radius * 2), e.radius * 0.45, e.radius * 1.7, DUST, 0.75, 0.34);
         for (let i = 0; i < e.radius * 4; i++) {
           const a = Math.random() * 6.28;
@@ -81,30 +81,30 @@ export class Effects {
             color: EMBER, size: 0.05, max: 0.3 + Math.random() * 0.4, gravity: 22, drag: 1.5, floor: e.pos.y,
           });
         }
-        this.flare(p, CORAL, 70, 0.22);
+        this.flare(p, CORAL, 22, 0.2);
         feel.shake(0.1 + e.radius * 0.055);
         break;
       }
       case 'guardBreak':
         p.set(e.pos.x, e.pos.y, e.pos.z);
-        star(5, COLD, 0.26, 0.4);
+        star(3.6, COLD, 0.24, 0.4);
         fx.sparks(p, 0, 34, 15, 6.28, HOT, 0.07, 0.6);
         feel.shake(0.42);
         break;
       case 'parry':
         p.set(e.pos.x, e.pos.y, e.pos.z);
-        star(6.5, COLD, 0.3, 0.2);
-        star(3.6, HOT, 0.2, 0.98);
+        star(3.8, COLD, 0.26, 0.2);
+        star(2, HOT, 0.16, 0.98);
         fx.add('ring', p, { color: COLD, size: 4.2, max: 0.4, alpha: 0.9 });
         fx.sparks(p, 0, 36, 19, 6.28, COLD, 0.05, 0.4);
-        this.flare(p, COLD, 190, 0.32);
+        this.flare(p, COLD, 46, 0.26);
         feel.shake(0.34);
         feel.kick(-6);
         feel.screenFlash('parada', 1);
         break;
       case 'perfect':
         p.set(e.pos.x, e.pos.y - 0.9, e.pos.z);
-        fx.add('ring', p, { color: COLD, size: 9, max: 0.6, alpha: 0.8 });
+        fx.add('ring', p, { color: COLD, size: 8, max: 0.5, alpha: 0.28 });
         feel.kick(5);
         feel.screenFlash('perfecta', 1);
         break;

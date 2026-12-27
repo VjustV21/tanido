@@ -16,8 +16,8 @@ export interface DifficultyDef {
 
 export const DIFFICULTY: Record<Difficulty, DifficultyDef> = {
   historia: { name: 'Historia', hint: 'Dos atacantes, golpes suaves.', enemyDamage: 0.4, maxAttackers: 2, attackGap: 900, patience: 1.6 },
-  normal: { name: 'Normal', hint: 'Tres atacantes a la vez.', enemyDamage: 1, maxAttackers: 3, attackGap: 420, patience: 1 },
-  frenesi: { name: 'Frenesí', hint: 'Tres atacantes, sin respiro.', enemyDamage: 1.6, maxAttackers: 3, attackGap: 160, patience: 0.45 },
+  normal: { name: 'Normal', hint: 'Tres atacantes a la vez.', enemyDamage: 1, maxAttackers: 3, attackGap: 260, patience: 1 },
+  frenesi: { name: 'Frenesí', hint: 'Tres atacantes, sin respiro.', enemyDamage: 1.6, maxAttackers: 3, attackGap: 100, patience: 0.45 },
 };
 
 /** Con la guardia en pie solo pasa una parte del daño. */
@@ -75,6 +75,6 @@ export const LAUNCH_THRESHOLD = 5;
 
 /** Vida que recupera un golpe: poca por impacto, y con techo al golpear grupos. */
 export function healFor(power: HitWindow['power'], targetsAlreadyHit: number): number {
-  const base = power === 'ligero' ? 1.2 : power === 'pesado' ? 2.2 : 10;
+  const base = power === 'ligero' ? 0.9 : power === 'pesado' ? 1.8 : 10;
   return base / (1 + targetsAlreadyHit * 0.6);
 }

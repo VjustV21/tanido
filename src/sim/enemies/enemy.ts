@@ -80,7 +80,7 @@ export class Enemy implements Hurtbox {
     this.hp = this.def.hp;
     this.guard = this.def.guard;
     this.seed = sim.rng.next();
-    this.cooldown = sim.rng.range(50, 130);
+    this.cooldown = this.def.brain === 'campana' ? 0 : sim.rng.range(10, 70);
     this.drift = sim.rng.sign();
     this.ring = sim.rng.range(4.2, 7.5);
     this.fsm = new StateMachine<Enemy, EnemyState>(this, STATES, kind === 'pabilo' ? 'aparecer' : 'acoso');
@@ -200,10 +200,12 @@ export class Enemy implements Hurtbox {
 
   /** Suelta el turno de ataque y olvida el golpe en curso. */
   interrupt(): void {
+    // Quien ha llegado a atacar descansa más que quien ha sido interrumpido: el grupo no se apaga.
+    const rested = this.state === 'ataque' && this.attack !== null && this.fsm.t > ticks(this.attack.windup);
     this.attack = null;
     this.engage = 0;
     this.sim.director.release(this.id);
-    this.cooldown = this.sim.rng.range(50, 120) * this.sim.director.rules.patience;
+    this.cooldown = (rested ? this.sim.rng.range(60, 130) : this.sim.rng.range(15, 55)) * this.sim.director.rules.patience;
   }
 
   parried(yaw: number): void {
@@ -317,7 +319,7 @@ export class Enemy implements Hurtbox {
         return;
       }
       // Sin turno: amaga cambiando de sitio en vez de quedarse mirando.
-      this.cooldown = rng.range(20, 45);
+      this.cooldown = rng.range(8, 26);
       if (rng.next() < 0.4) this.drift = -this.drift as 1 | -1;
       this.ring = rng.range(3.8, 7.5);
     }

@@ -65,7 +65,15 @@ ${opts.instanced ? 'vFlash = iFlash;' : ''}`,
         `#include <common>
 varying float vGlow; varying vec3 vWorld;
 ${opts.instanced ? 'varying vec4 vFlash;' : ''}
-${ATMOSPHERE_GLSL}`,
+${ATMOSPHERE_GLSL}
+// Trama 4x4: lo que se pega a la cámara se desvanece en vez de tapar el combate.
+float bayer(vec2 p){ vec2 a = mod(floor(p), 4.0); vec2 b = floor(a * 0.5); vec2 c = mod(a, 2.0);
+  return (mod(c.x * 2.0 + c.y * 3.0, 4.0) * 4.0 + mod(b.x * 2.0 + b.y * 3.0, 4.0) + 0.5) / 16.0; }`,
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+${opts.instanced ? 'if (smoothstep(1.1, 3.4, length(vWorld - cameraPosition)) < bayer(gl_FragCoord.xy)) discard;' : ''}`,
       )
       .replace(
         '#include <emissivemap_fragment>',

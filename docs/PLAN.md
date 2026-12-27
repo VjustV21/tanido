@@ -1,5 +1,7 @@
 # TAÑIDO — plan por fases
 
+Estado: **fase 1 construida, pendiente de que una persona juzgue la sensación**.
+
 La regla: si hay que recortar, se recorta contenido, nunca la sensación de combate.
 
 | Fase | Entrega | Criterio de cierre |

@@ -33,7 +33,7 @@ const FRAG = {
     float c = pow(max(0.0, 1.0 - d), 4.0) * 1.6;
     gl_FragColor = vec4((vC.rgb * (s + c) + vec3(1.0) * c * c * 0.5) * vC.a, 1.0); }`,
   ring: `varying vec4 vC; varying vec2 vUv; void main(){
-    float r = length(vUv - 0.5) * 2.0; float w = smoothstep(0.62, 0.96, r) * smoothstep(1.0, 0.97, r);
+    float r = length(vUv - 0.5) * 2.0; float w = pow(smoothstep(0.62, 0.975, r), 2.2) * smoothstep(1.0, 0.975, r);
     gl_FragColor = vec4(vC.rgb * w * vC.a, 1.0); }`,
 } as const;
 
