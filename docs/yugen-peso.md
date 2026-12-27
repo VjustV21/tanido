@@ -77,3 +77,67 @@ Seis oleadas completas en Normal, media de seis semillas, con los bots de `tests
 | Yugen, solo Meridiana | 76,1 s | 120 | 138 | 278 | 32,7 | 6,5 |
 
 Cadena ligera sobre un muñeco: Badajo 67,5 de daño/s (vuelta de 1,15 s), Meridiana 64,1 (1,36 s), Cuerdas 50,5, Vigilia 35,1.
+
+# Ahora
+
+Los números viven en dos sitios: `src/sim/characters.ts` (velocidad por arma y esquiva) y `src/sim/combat/meridiana.ts` (ataques).
+El cuerpo y el dibujo, en `src/render/characters/yugen/` (`parts.ts`, `clips.ts`, `rig.ts`, `flair.ts`).
+
+## Ahora: movimiento
+
+| Dato | Meridiana | Vigilia |
+| --- | --- | --- |
+| Carrera / esprint | 7,48 / 10,2 m/s (−15 %) | 8,18 / 11,16 m/s (−7 %) |
+| Arranque | ×0,55 | ×0,85 |
+| Frenada | ×0,50 | ×0,85 |
+| Giro | ×0,55 | ×0,85 |
+
+| Dato | Valor |
+| --- | --- |
+| Esquiva | 340 ms, 4,4 m, 200 ms de invulnerabilidad. Empuja al principio y frena al final |
+| Salto / doble salto | sin cambios: misma altura y mismo alcance |
+
+Manda el arma equipada, aunque Meridiana esté guardada a la espalda.
+
+## Ahora: ataques de Meridiana
+
+| Ataque | Anticip. | Activo | Recup. | Total | Enlaza | Daño | Guardia | Hitstop | Empuje |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| m1 Alba | 160 | 90 | 300 | 550 | 270 | 20 | 16 | 80 | 4.5 |
+| m2 Horizonte | 155 | 100 | 300 | 555 | 275 | 20 | 16 | 80 | 4.5 |
+| m3 Vuelta de esfera | 185 | 170 | 320 | 675 | 385 | 27 | 21.6 | 80 | 5 |
+| m4 Medianoche | 290 | 90 | 440 | 820 | 525 | 52 | 78 | 180 | 12 |
+| mh1 Hora en punto | 310 | 90 | 405 | 805 | 475 | 44 | 72 | 140 | 7 |
+| mh2 Segundero | 265 | 150 | 385 | 800 | 485 | 49 | 78 | 140 | 7 |
+| mh3 Doce campanadas | 390 | 100 | 510 | 1000 | 705 | 75 | 125 | 180 | 12 |
+| mlh Minutero | 215 | 130 | 340 | 685 | 430 | 38 | 57 | 140 | 15 |
+| mllh Rueda de escape | 235 | 450 | 390 | 1075 | 790 | 16 + 16 + 35 | 22 + 22 + 52.5 | 80 + 80 + 140 | -5 + -5 + 12 |
+| mlaunch Amanecer | 170 | 100 | 340 | 610 | 380 | 26 | 39 | 80 | 0.6 |
+| mdodge Sombra | 110 | 120 | 295 | 525 | 270 | 26 | 20.8 | 80 | 6 |
+| mcontra Contratiempo | 155 | 110 | 390 | 655 | 390 | 150 | 999 | 180 | 18 |
+| mrel Cadencia | 220 | 120 | 315 | 655 | 395 | 39 | 58.5 | 140 | 8 |
+| ma1 Cuarto | 125 | 90 | 275 | 490 | 250 | 18 | 14.4 | 80 | 1 |
+| ma2 Media | 145 | 180 | 285 | 610 | 355 | 23 | 18.400000000000002 | 80 | 0.5 |
+| ma3 Tres cuartos | 210 | 100 | 340 | 650 | 430 | 47 | 70.5 | 180 | 5 |
+| mrelift Contraluz | 135 | 100 | 290 | 525 | 270 | 21 | 16.8 | 80 | 0.5 |
+| marel Cadencia en vuelo | 170 | 110 | 280 | 560 | 305 | 31 | 46.5 | 140 | 1 |
+| mplunge Caída de la aguja | 150 | 4000 | 0 | hasta el suelo | — | 18 | 27 | 35 | 1 |
+| mland Hora cero | 0 | 70 | 430 | 500 | 295 | 44 | 82 | 140 | 7 |
+
+- El tercero resiste golpes ligeros (hasta 12 de daño) durante la anticipación y el tajo; el cuarto no se interrumpe con nada.
+- La esquiva y la parada cortan los últimos 130 ms del hitstop: nunca esperan más de 60 ms.
+- Vigilia no cambia: sus ataques son los de la tabla de antes.
+
+## Ahora: combates
+
+Mismas seis oleadas, mismas seis semillas y mismos bots. La Tañedora no cambia.
+
+| Quién y cómo | Duración | Daño/s | Ataques | Daño por impacto | Golpes recibidos |
+| --- | --- | --- | --- | --- | --- |
+| Tañedora, dos armas | 74,2 s | 117 | 134 | 21,1 | 4,0 |
+| Yugen, dos armas | 70,9 s | 129 | 125 | 32,4 | 5,0 |
+| Tañedora, solo Badajo | 79,3 s | 113 | 166 | 30,1 | 5,3 |
+| Yugen, solo Meridiana | 80,5 s | 113 | 132 | 34,8 | 8,8 |
+
+Con diez semillas: Tañedora 74,4 s y 4,8 golpes recibidos, Yugen 72,7 s y 5,3; solo con Badajo 79,8 s y 9,1, solo con Meridiana 76,4 s y 9,5.
+Cadena ligera de Meridiana: 64,8 de daño/s (antes 64,1), con una vuelta de 1,67 s (antes 1,36).

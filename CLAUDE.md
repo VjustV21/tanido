@@ -20,7 +20,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 ## Arquitectura
 
 - `src/sim/` — el juego. 60 Hz fijos, determinista, sin Three.js, DOM ni `Math.random` (usa `Rng`).
-  - `characters.ts` — personajes jugables: nombre y dos armas. El orden es el del selector; el primero, el de por defecto.
+  - `characters.ts` — personajes jugables: nombre, dos armas, cómo se mueve con cada una (`Handling`) y su esquiva. El orden es el del selector; el primero, el de por defecto.
   - `combat/badajo.ts`, `cuerdas.ts`, `meridiana.ts`, `vigilia.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
   - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
   - `notes.ts` — ondas de Vigilia en vuelo. `sim.ts` lleva los sellos y su detonación.
@@ -28,13 +28,13 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo.
   - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
-  - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa.
+  - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa. `anim/footing.ts` — pies plantados en el suelo del mundo (solo si el cuerpo define `gait`).
   - `whips/` — las Cuerdas. `whipRig.ts` decide qué hace cada una (colgada, en la mano, enrollada en alguien, recogiéndose); `lash.ts` es la física (Verlet, 240 pasos por segundo); `clips.ts`, posturas y puntería; `ropeMesh.ts`, la malla trenzada y el rollo; `lashTrail.ts`, la estela.
   - `bodyRig.ts` — cuerpo común: posturas, zancada, cinemática inversa, reposos. `characters/` — lo de cada uno (`tanedoraRig.ts`, `yugen/`: piezas, clips, manejo de armas y efectos propios).
   - `look.ts` — lo que un personaje enseña al dibujo: cuerpo, colores, telas, reposos, efectos.
   - `performer.ts` — el personaje con todo lo suyo (cuerpo, estela, telas, efectos). Lo comparten la partida, Equipo y el inicio.
   - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida). `foyer.ts` — portada y selector: los personajes en 3D.
-  - `fx/strips.ts` — cintas de luz en modo inmediato.
+  - `fx/strips.ts` — cintas de luz en modo inmediato. `fx/rubble.ts` — grietas, losas levantadas y cascotes.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
@@ -57,7 +57,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 ## Decisiones
 
 - Los tiempos se redondean a ticks: 0,28 s = 17, 0,20 s = 12, 0,15 s = 9, 50 ms = 3, 110 ms = 7.
-- El hitstop congela solo a atacante y víctimas, y la esquiva puede cortar sus últimos 60 ms.
+- El hitstop congela solo a atacante y víctimas, y la esquiva puede cortar sus últimos 60 ms. En Yugen, 130 ms y también la parada (`thaw`): el remate para 180.
 - Esquiva perfecta: el golpe llega en los primeros 150 ms. También cuenta el sitio desde el que se esquivó; si no, alejarse bien la anularía.
 - Esquiva aérea ilimitada, pero solo la primera de cada vuelo sostiene la altura.
 - El destello sale 360 ms antes del impacto: pulsar al verlo para el golpe con reacciones de 250 a 380 ms (persona + mando + pantalla). Todo ataque nuevo debe cumplirlo; `tests/feel.test.ts` lo mide.
@@ -97,4 +97,10 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Un ataque con `sustain` repite su fase activa mientras se mantenga el botón y deja girar despacio.
 - Sellos: hasta tres por enemigo, ocho segundos. Detona cualquier golpe de Meridiana, también el espadón espectral.
 - Equilibrio de Yugen: se ajustan sus números contra los bots, nunca los de la Tañedora (`tests/yugen.test.ts`).
-- Meridiana se guarda sola a la espalda tras tres segundos de calma y sale en 0,07 s al atacar: nunca retrasa el golpe.
+- Meridiana se guarda sola a la espalda tras tres segundos de calma (seis si corre, para que se vea arrastrar) y sale en 0,07 s al atacar: nunca retrasa el golpe.
+- Yugen pesa, y el peso son datos: antes y ahora en `docs/yugen-peso.md`. Manda el arma equipada, no la que se ve en la mano. El salto llega igual de alto y de lejos que el de la Tañedora; su esquiva dura 0,34 s con los mismos 0,20 de invulnerabilidad.
+- Meridiana para 80, 140 y 180 ms (normal, pesado, remate) y no se acumula por víctimas. Lo lento es la preparación y la vuelta: el tajo dura lo mismo y el cuerpo se mueve desde el primer cuadro.
+- `heft` en un golpe es su peso: a los ligeros los despide, a los medianos los echa atrás y a los pesados los tambalea. Tras un tambaleo hay un rato en que nada los mueve (`EnemyDef.steady`): un jefe debe definirlo para no quedar en bucle.
+- `carry` es el paso con que recupera el equilibrio tras el tajo. `poise` aguanta golpes de hasta ese daño sin interrumpirse.
+- La sacudida dirigida (`jolt`) empuja la cámara hacia donde barre la hoja y vuelve en 0,22 s; no se suma y respeta la opción. `Tones.shake` rebaja la general.
+- Un ataque nuevo de Meridiana necesita clip y pasar `tests/pesoDibujo.test.ts`: la hoja toca a la víctima en el tick del golpe y los pies no patinan.
