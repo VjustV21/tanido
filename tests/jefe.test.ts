@@ -155,3 +155,25 @@ describe('El Campanero Hueco: equilibrio', () => {
     expect(mash.hits).toBeGreaterThan(good.hits * 4);
   }, 60000);
 });
+
+describe('El Campanero en la sala de pruebas', () => {
+  it('sin región, las fases las dicta su vida y muere como cualquiera', async () => {
+    const d = await Driver.create();
+    d.sim.debug.invincible = true;
+    const e = d.sim.spawn('campanero', { x: 0, y: 0.05, z: 5 }, Math.PI)!;
+    d.run(30);
+    expect(e.duel!.phase).toBe(1);
+    e.hp = e.def.hp * 0.5;
+    d.run(30);
+    expect(e.duel!.phase).toBe(2);
+    e.hp = e.def.hp * 0.2;
+    d.run(30);
+    expect(e.duel!.phase).toBe(3);
+    e.hp = 1;
+    for (let i = 0; i < 1200 && e.alive; i++) {
+      d.move = { x: Math.sign(e.pos.x - d.sim.player.pos.x) * 0.5, z: Math.sign(e.pos.z - d.sim.player.pos.z) * 0.5 };
+      d.tick(...(i % 15 === 0 ? (['light'] as const) : []));
+    }
+    expect(e.alive).toBe(false);
+  });
+});

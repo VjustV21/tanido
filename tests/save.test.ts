@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSave, writeSave } from '../src/core/save';
+import { CAIDA } from '../src/sim/level/caida';
+import { newProgress } from '../src/sim/region';
 import { CHARACTERS, MAIN, type CharacterId } from '../src/sim/characters';
 
 const ALL = Object.keys(CHARACTERS) as CharacterId[];
@@ -61,6 +63,23 @@ describe('guardado por personaje', () => {
     const s = loadSave();
     expect(s.chosen).toBe('tanedora');
     expect(s.games).toMatchObject({ tanedora: { weapon: 'badajo', nota: 1 }, yugen: { weapon: 'meridiana' }, futura: { weapon: 'x' } });
+  });
+
+  it('una partida de antes de haber región sigue valiendo, y la región se guarda por personaje', () => {
+    store['tanido.partidas.v2'] = JSON.stringify({ chosen: 'yugen', games: { yugen: { weapon: 'vigilia' }, tanedora: { weapon: 'cuerdas' } } });
+    const s = loadSave();
+    expect(s.games.yugen).toEqual({ weapon: 'vigilia' });
+    const p = { ...newProgress(CAIDA.region!), checkpoint: 'plaza', cleared: ['patio', 'plaza'], time: 91.5 };
+    s.games.yugen = { ...s.games.yugen!, regions: { caida: p } };
+    writeSave(s);
+    expect(loadSave().games).toEqual({ tanedora: { weapon: 'cuerdas' }, yugen: { weapon: 'vigilia', regions: { caida: p } } });
+  });
+
+  it('una región estropeada no estropea la partida y las que no conoce se quedan', () => {
+    store['tanido.partidas.v2'] = JSON.stringify({ chosen: 'tanedora', games: { tanedora: { weapon: 'cuerdas', regions: { caida: { checkpoint: 4 }, futura: { x: 1 } } }, yugen: { weapon: 'vigilia', regions: 7 } } });
+    const s = loadSave();
+    expect(s.games.tanedora!.regions).toEqual({ caida: newProgress(CAIDA.region!), futura: { x: 1 } });
+    expect(s.games.yugen).toEqual({ weapon: 'vigilia' });
   });
 
   it.each(['', '{', 'null', '3', '"x"', '{"games":null}', '{"games":{"yugen":7}}'])('un guardado estropeado (%s) no impide jugar', (raw) => {

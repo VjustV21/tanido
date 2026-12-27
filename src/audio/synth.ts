@@ -273,6 +273,36 @@ export const SOUNDS = {
     for (let k = 1; k <= 7; k++) s += (Math.sin(TAU * 110 * k * t + k) + Math.sin(TAU * 164.8 * k * t) * 0.6) / k ** (1.9 - Math.min(0.7, t));
     return s * Math.min(1, t * 9) * Math.min(1, (2.2 - t) * 1.2);
   }),
+  // Región: piedra que se arrastra, un barrio que cede y la voz que queda en un eco.
+  grind: def(1.5, 0.5, 0.06, 0.3, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.05 + 0.03 * Math.sin(TAU * 13 * t), n()) * Math.min(1, t * 7) * Math.min(1, (1.5 - t) * 3) * (2.6 + 1.6 * Math.sin(TAU * 31 * t)) + sweep(t, 70, 38, 3) * env(t, 0.03, 0.5) * 0.35;
+  }),
+  collapse: def(3.4, 1, 0, 0.5, () => {
+    const lp = lowNoise();
+    const hp = lowNoise();
+    return (t, n) => {
+      const x = n();
+      let s = 0;
+      for (let i = 0; i < 16; i++) {
+        const u = t - i * 0.12 - (i % 4) * 0.037;
+        if (u > 0) s += Math.exp(-u / (0.03 + (i % 5) * 0.012));
+      }
+      return lp(0.03, x) * env(t, 0.03, 0.9) * 6 + hp(0.4, x) * s * 0.5 * Math.exp(-t * 0.7) + sweep(t, 90, 24, 3) * env(t, 0.01, 0.7) * 0.9;
+    };
+  }),
+  whisper: def(2.6, 0.34, 0.05, 0.8, () => {
+    let a = 0;
+    let b = 0;
+    return (t, n) => {
+      // Dos formantes que se mueven: casi una palabra.
+      const f = TAU * (520 + 260 * Math.sin(t * 5.2));
+      a += (n() - a) * 0.3;
+      b = b * 0.97 + a * 0.2;
+      const syll = Math.max(0, Math.sin(t * 9 + Math.sin(t * 3.1) * 2)) ** 0.7;
+      return b * Math.sin(f * t) * syll * Math.min(1, t * 3) * Math.min(1, (2.6 - t) * 1.2) * 1.5 + Math.sin(TAU * 440 * t) * 0.05 * Math.exp(-t * 2);
+    };
+  }),
   /** Golpe afinado: La, para poder transportarlo a la armonía. */
   tone: def(0.7, 0.2, 0, 0.35, () => bell(440, 0.17)),
   // --- Instrumentos de la música, todos en La.

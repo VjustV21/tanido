@@ -12,20 +12,24 @@ import { DebugDraw } from './render/debugDraw';
 import { EnemyRigs } from './render/enemyRig';
 import { focus } from './render/materials';
 import { Performer } from './render/performer';
-import { Scenery } from './render/scenery';
+import { GroundRings } from './render/fx/groundRings';
+import { RegionScenery } from './render/regionScenery';
+import { Scenery, type Stage } from './render/scenery';
 import { Foyer } from './render/showroom/foyer';
 import { Showroom } from './render/showroom/showroom';
 import { View } from './render/view';
 import { CHARACTER_IDS, type CharacterId } from './sim/characters';
 import { RANKS } from './sim/combat/resonance';
 import type { WeaponId } from './sim/combat/types';
-import { TEST_ROOM } from './sim/level/testRoom';
+import { LEVELS, type LevelId } from './sim/level';
 import type { SimEvent } from './sim/events';
+import type { Progress } from './sim/level/types';
+import { newProgress, type RegionRun } from './sim/region';
 import { Simulation } from './sim/sim';
 import { DebugPanel } from './ui/debugPanel';
 import { Equipment } from './ui/equipment';
 import { Hud } from './ui/hud';
-import { Menu } from './ui/menu';
+import { Menu, type Journey } from './ui/menu';
 import { Selector } from './ui/selector';
 
 const MAX_STEPS = 5;
@@ -42,7 +46,11 @@ export class Game {
   private readonly rumble: Rumble;
   private performer: Performer;
   private readonly enemies: EnemyRigs;
-  private readonly scenery: Scenery;
+  private scenery: Stage;
+  private readonly rings: GroundRings;
+  private readonly curtain = document.createElement('div');
+  /** Dónde se juega. */
+  level: LevelId = 'sala';
   private readonly debugDraw: DebugDraw;
   private acc = 0;
   private last = 0;
@@ -63,7 +71,7 @@ export class Game {
 
   static async create(host: HTMLElement): Promise<Game> {
     const { chosen } = loadSave();
-    const game = new Game(host, await Simulation.create(TEST_ROOM, 7, chosen));
+    const game = new Game(host, await Simulation.create(LEVELS.sala, 7, chosen));
     await game.openFoyer();
     return game;
   }
@@ -94,6 +102,7 @@ export class Game {
     this.rumble = new Rumble(this.settings, () => this.input.device === 'mando');
     this.hud = new Hud(host, this.settings);
     this.scenery = new Scenery(scene, sim.level);
+    this.rings = new GroundRings(scene);
     this.performer = this.stageCharacter();
     this.enemies = new EnemyRigs(scene);
     this.debugDraw = new DebugDraw(scene);
@@ -105,10 +114,24 @@ export class Game {
     if (this.save) sim.player.weapon = this.save.weapon;
     this.debug = new DebugPanel(host, () => this.sim);
 
+    this.curtain.id = 'carga';
+    host.append(this.curtain);
+    this.menu.onEnter = (where) => (this.ready = this.go(where));
+    this.menu.onRetreat = () => this.sim.region?.retreat();
+    this.menu.onRematch = () => {
+      const p = this.sim.region?.progress;
+      if (!p) return;
+      this.store({ ...p, boss: 0, done: false, checkpoint: this.sim.level.region!.checkpoints.at(-1)!.id });
+      this.ready = this.go('caida');
+    };
+    this.menu.onErase = () => {
+      const { save } = this;
+      if (!save?.regions) return;
+      const { caida: _, ...regions } = save.regions;
+      this.write({ ...save, regions });
+    };
+    addEventListener('pagehide', () => this.sim.region && this.foyer === null && this.store(this.sim.region.progress));
     this.menu.onPlay = () => {
-      this.foyer?.dispose();
-      this.foyer = null;
-      if (!this.save) this.keep(this.who.def.weapons[0]);
       this.audio.start();
       this.audio.hushSax();
       this.who.tune?.(this.audio);
@@ -116,13 +139,15 @@ export class Game {
       this.input.release();
       this.input.enabled = true;
       this.input.lock();
-      if (this.sim.tick < 60) this.hud.say('Golpea las campanas para llamar a los Mudos', 6);
     };
     this.menu.onRestart = () => void this.restart();
     this.menu.onLeave = () => {
+      this.audio.setScene('sala');
       this.audio.setCombat(0, false, false);
       this.audio.setSlow(false);
-      this.ready = this.restart().then(() => this.openFoyer());
+      if (this.sim.region) this.store(this.sim.region.progress);
+      this.menu.journey = this.journey;
+      this.ready = this.restart('sala').then(() => this.openFoyer());
     };
     this.menu.onChange = () => this.applySettings();
     this.menu.onSound = () => this.audio.play('ui');
@@ -162,9 +187,12 @@ export class Game {
     }
     if (code === 'Escape') this.pause();
     else if (code === 'KeyH') {
-      this.settings.hints = !this.settings.hints;
-      saveSettings(this.settings);
-      this.applySettings();
+      if (this.sim.region) this.hud.regionHelp = !this.hud.regionHelp;
+      else {
+        this.settings.hints = !this.settings.hints;
+        saveSettings(this.settings);
+        this.applySettings();
+      }
     } else this.debug.key(code);
   }
 
@@ -174,6 +202,8 @@ export class Game {
     this.input.enabled = false;
     this.input.release();
     this.input.unlock();
+    if (this.sim.region) this.store(this.sim.region.progress);
+    this.menu.journey = this.journey;
     this.menu.show('pausa');
   }
 
@@ -191,15 +221,42 @@ export class Game {
     return p;
   }
 
-  /** Vuelve a montar la sala desde cero, con quien esté elegido. */
-  private async restart(): Promise<void> {
+  /** Entra a jugar en un nivel, desde el inicio o a media partida. */
+  async go(where: LevelId): Promise<void> {
+    if (this.menu.open) return this.menu.enter(where);
+    this.foyer?.dispose();
+    this.foyer = null;
+    if (!this.save) this.keep(this.who.def.weapons[0]);
+    this.menu.level = where;
+    // El sonido y el puntero solo se conceden dentro del gesto: van antes de montar nada.
+    this.menu.onPlay();
+    if (where === 'caida' && !this.progress) this.store(newProgress(LEVELS.caida.region!));
+    if (where !== this.level || this.sim.tick > 0) {
+      this.curtain.classList.add('puesta');
+      await this.restart(where);
+    }
+    this.hud.region.clear();
+    this.audio.setScene(where === 'sala' ? 'sala' : 'paseo');
+    if (where === 'sala') this.hud.say('Golpea las campanas para llamar a los Mudos', 6);
+    else if (this.progress!.time < 1) this.hud.region.present('La Caída', 'el barrio de los campaneros, detenido a medio derrumbe', 5);
+    this.curtain.classList.remove('puesta');
+  }
+
+  /** Vuelve a montar el nivel desde cero, con quien esté elegido. */
+  private async restart(where: LevelId = this.level): Promise<void> {
     const invincible = this.sim.debug.invincible;
     const build = ++this.builds;
-    const sim = await Simulation.create(TEST_ROOM, (Date.now() & 0xffff) + 1, this.saves.chosen);
+    const sim = await Simulation.create(LEVELS[where], (Date.now() & 0xffff) + 1, this.saves.chosen, where === 'caida' ? this.progress : undefined);
     // Se ha pedido otra mientras se montaba: esta ya no hace falta.
     if (build !== this.builds) return sim.physics.dispose();
     this.sim.physics.dispose();
     this.sim = sim;
+    // La sala no cambia nunca; la región se vuelve a montar tal como esté guardada.
+    if (where !== this.level || sim.region) {
+      this.scenery.dispose();
+      this.scenery = sim.region ? new RegionScenery(this.view.scene, sim.level, sim.region.def, sim) : new Scenery(this.view.scene, sim.level);
+    }
+    this.level = where;
     if (this.performer.look !== this.who.look) {
       this.performer.dispose();
       this.performer = this.stageCharacter();
@@ -209,16 +266,38 @@ export class Game {
     this.acc = 0;
     this.enemies.reset();
     this.applySettings();
-    this.camera.snap(new Vector3(this.sim.player.pos.x, 0, this.sim.player.pos.z), this.sim.level.spawn.yaw);
+    const { pos, yaw } = this.sim.player;
+    this.camera.snap(new Vector3(pos.x, where === 'sala' ? 0 : pos.y, pos.z), where === 'sala' ? this.sim.level.spawn.yaw : yaw);
   }
 
   // --- Pantalla de Equipo ---------------------------------------------------
 
   /** Guarda en la partida del elegido. Las demás no se tocan. */
   private keep(weapon: WeaponId): void {
-    this.saves.games[this.saves.chosen] = { ...this.save, weapon };
-    this.menu.saved = true;
+    this.write({ ...this.save, weapon });
+  }
+  private write(game: SaveGame): void {
+    this.saves.games[this.saves.chosen] = game;
     writeSave(this.saves);
+    this.menu.saved = true;
+    this.menu.journey = this.journey;
+  }
+  /** Lo hecho en la región por quien juega. */
+  private get progress(): Progress | undefined {
+    return this.save?.regions?.['caida'];
+  }
+  private store(p: Progress): void {
+    this.write({ ...this.save!, regions: { ...this.save!.regions, caida: structuredClone(p) } });
+  }
+  private get journey(): Journey | null {
+    const p = this.progress;
+    const r = LEVELS.caida.region!;
+    if (!p) return null;
+    return {
+      place: r.checkpoints.find((c) => c.id === p.checkpoint)!.name, seconds: p.time, deaths: p.deaths, done: p.done,
+      echoes: [r.echoes.filter((e) => p.echoes.includes(e.id)).length, r.echoes.length],
+      fights: [r.encounters.filter((e) => p.cleared.includes(e.id)).length, r.encounters.length],
+    };
   }
 
   // --- Inicio y selector ----------------------------------------------------
@@ -257,12 +336,14 @@ export class Game {
     writeSave(this.saves);
     this.menu.character = this.who;
     this.menu.saved = this.save !== null;
+    this.menu.journey = this.journey;
     this.ready = this.restart();
   }
 
   private wireEquipment(): void {
     const { equipment, menu, audio } = this;
     menu.saved = this.save !== null;
+    menu.journey = this.journey;
     menu.onEquipment = () => {
       this.input.release();
       this.audio.setSlow(false);
@@ -392,13 +473,29 @@ export class Game {
     this.enemies.onEvent(e);
     this.audio.onEvent(e);
     this.rumble.onEvent(e);
-    if (e.type === 'respawn') this.camera.snap(new Vector3(e.pos.x, e.pos.y, e.pos.z), this.sim.level.spawn.yaw);
+    if (e.type === 'respawn') this.camera.snap(new Vector3(e.pos.x, e.pos.y, e.pos.z), e.yaw);
+    this.scenery.onEvent(e);
+    if (this.sim.region) this.regionEvent(e, this.sim.region);
     if (e.type === 'guardBreak') this.hud.say('Guardia rota', 1.1);
     if (e.type === 'wave') this.hud.say(e.index === 0 ? 'Primera oleada' : e.index === e.total - 1 ? 'Última oleada' : `Oleada ${e.index + 1}`, 2);
     if (e.type === 'wavesClear') {
       const s = Math.round(e.seconds);
       const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
       this.hud.say(`Los Mudos callan. Tiempo ${t}, golpes recibidos ${e.hits}, mejor Resonancia: ${RANKS[e.peak]}`, 10);
+    }
+  }
+
+  private regionEvent(e: SimEvent, run: RegionRun): void {
+    const { hud } = this;
+    if (e.type === 'progress') this.store(run.progress);
+    else if (e.type === 'checkpoint') hud.say(e.first ? `Punto de reunión: ${e.name}` : e.name, 2.6);
+    else if (e.type === 'echoHeard') hud.region.hear(e.text);
+    else if (e.type === 'encounter' && !e.on) hud.say('Los Mudos callan', 2);
+    else if (e.type === 'bossEnter') hud.region.present(run.boss.def.name, run.boss.def.title, 3.4);
+    else if (e.type === 'regionDone') {
+      this.pause();
+      this.menu.journey = this.journey;
+      this.menu.show('final');
     }
   }
 
@@ -411,11 +508,18 @@ export class Game {
     const ringing = sim.repique.active;
     focus.value.copy(rig.root).setY(rig.root.y + 1.2);
     this.audio.setCombat(rank, sim.hostiles > 0, ringing);
+    const boss = sim.region?.boss;
+    if (sim.region) this.audio.setScene(boss?.active && boss.stage !== 'remate' ? 'jefe' : 'paseo');
     this.performer.update(p, { alpha, dt, sdt, rank, ringing, enemies: sim.enemies, drawn: this.enemies.drawn });
     const { clock } = this.performer;
     this.enemies.update(sim.enemies, sim.debris, sim.projectiles.items, alpha, sdt, slowed, clock);
     if (sdt > 0) for (const d of sim.projectiles.items) this.fx.dropTrail(this.tmp.set(d.pos.x, d.pos.y, d.pos.z), d.friendly);
-    const lock = p.lock ? (this.enemies.drawn.get(p.lock.id) ?? null) : null;
+    this.rings.update(sim.rings.items, alpha, clock);
+    // Al entrar y al caer el jefe, la cámara lo encuadra sin que haya que fijarlo.
+    const star = p.lock ?? (boss?.stage === 'entrada' || boss?.stage === 'remate' ? boss.enemy : null);
+    let lock = star ? (this.enemies.drawn.get(star.id) ?? null) : null;
+    // En el remate se mira también a la campana que tiene encima.
+    if (lock && boss?.stage === 'remate') lock = this.high.copy(lock).setY(lock.y + 5.5);
     const foe = p.target;
     const air = foe?.alive && !p.grounded && foe.sinceHit < 45 ? (this.enemies.drawn.get(foe.id) ?? null) : null;
     let crowd = 0;
@@ -423,7 +527,7 @@ export class Game {
     // En pausa la cámara se queda donde está: al volver, el encuadre es el mismo.
     this.camera.update(this.menu.open ? 0 : dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics, air, crowd);
     this.performer.updateFx(sdt, this.camera.cam);
-    this.scenery.update(rig.root, clock);
+    this.scenery.update(rig.root, clock, sim, alpha, sdt);
     this.audio.setListener(rig.root.x, rig.root.z, this.camera.yaw);
     this.audio.setSlow(slowed);
     this.debugDraw.visible = this.debug.state.hitboxes;
@@ -434,6 +538,7 @@ export class Game {
     this.debug.update(this.perf);
   }
   private readonly tmp = new Vector3();
+  private readonly high = new Vector3();
 
   draw(): void {
     if (this.showroom) this.view.render(this.showroom.camera, this.showroom.scene);

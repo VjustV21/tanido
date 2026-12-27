@@ -4,6 +4,7 @@ import type { InputManager, MenuInput } from '../input/input';
 import { DIFFICULTY, type Difficulty } from '../sim/combat/damage';
 import { el } from './dom';
 import type { Character } from '../characters';
+import type { LevelId } from '../sim/level';
 import { moveList } from './moves';
 
 interface Row {
@@ -16,7 +17,30 @@ interface Row {
   shift?: (dir: 1 | -1) => void;
   waiting?: () => boolean;
 }
-type Page = 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes';
+type Page = 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes' | 'creditos' | 'borrar' | 'final';
+/** Lo que el menú cuenta de la región. */
+export interface Journey {
+  place: string;
+  seconds: number;
+  deaths: number;
+  echoes: readonly [heard: number, total: number];
+  /** Encuentros vencidos. */
+  fights: readonly [won: number, total: number];
+  done: boolean;
+}
+export const clock = (s: number): string => {
+  const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)];
+  return h ? `${h} h ${m} min` : m ? `${m} min` : 'menos de un minuto';
+};
+
+const CREDITS: readonly (readonly [string, string])[] = [
+  ['El juego', 'Modelos, animaciones, textos, sonidos y música: originales, hechos con código para este juego.'],
+  ['Saxofón de Yugen', 'Timbre de Versilian Community Sample Library, de Versilian Studios (CC0 1.0). Las frases son propias.'],
+  ['Three.js', 'Dibujo 3D (MIT).'],
+  ['Rapier', 'Física, de Dimforge (Apache 2.0).'],
+  ['Marcellus', 'Tipografía de títulos, de Astigmatic (SIL OFL 1.1).'],
+  ['Alegreya Sans', 'Tipografía de texto, de Juan Pablo del Peral y Huerta Tipográfica (SIL OFL 1.1).'],
+];
 
 const cycle = <T>(list: readonly T[], v: T, d: number): T => list[(list.indexOf(v) + d + list.length) % list.length] as T;
 const pct = (v: number): string => `${Math.round(v * 100)} %`;
@@ -32,7 +56,13 @@ export class Menu {
   private waiting: Control | null = null;
   open = true;
   onPlay: () => void = () => {};
+  /** Desde el inicio: a la región o a la sala. */
+  onEnter: (where: LevelId) => void = () => {};
   onRestart: () => void = () => {};
+  /** Volver al último punto de reunión, repetir el duelo y empezar la región de cero. */
+  onRetreat: () => void = () => {};
+  onRematch: () => void = () => {};
+  onErase: () => void = () => {};
   onChange: () => void = () => {};
   onSound: () => void = () => {};
   onEquipment: () => void = () => {};
@@ -55,6 +85,17 @@ export class Menu {
     if (this.open && this.page === 'inicio') this.render();
   }
   private hasSave = false;
+  /** Cómo va la región; `null` si está sin empezar. */
+  get journey(): Journey | null {
+    return this.trip;
+  }
+  set journey(j: Journey | null) {
+    this.trip = j;
+    if (this.open && this.page === 'inicio') this.render();
+  }
+  private trip: Journey | null = null;
+  /** Dónde se está jugando: cambia lo que ofrece la pausa. */
+  level: LevelId = 'sala';
 
   constructor(parent: HTMLElement, private readonly s: Settings, private readonly input: InputManager, who: Character) {
     this.who = who;
@@ -67,8 +108,12 @@ export class Menu {
     return this.started ? 'pausa' : 'inicio';
   }
 
+  /** Se ha llegado a los créditos desde el final, no desde la pausa. */
+  private ended = false;
+
   /** `focus`: nombre de la fila donde dejar el foco. */
   show(page: Page, focus?: string): void {
+    if (page !== 'creditos') this.ended = page === 'final';
     this.page = page;
     this.open = true;
     this.index = 0;
@@ -84,7 +129,8 @@ export class Menu {
   }
 
   private back(): void {
-    if (this.page === 'pausa') this.play();
+    if (this.page === 'final' || this.page === 'pausa') this.play();
+    else if (this.page === 'creditos') this.accept();
     else if (this.page !== 'inicio') this.show(this.home);
   }
   private started = false;
@@ -92,6 +138,13 @@ export class Menu {
     this.started = true;
     this.hide();
     this.onPlay();
+  }
+  /** Primera entrada desde el inicio. */
+  enter(where: LevelId): void {
+    this.level = where;
+    this.started = true;
+    this.hide();
+    this.onEnter(where);
   }
 
   private slider(label: string, key: 'mouse' | 'pad' | 'shake' | 'rumble' | 'flash' | 'fx' | 'music', max: number, note?: string): Row {
@@ -113,26 +166,63 @@ export class Menu {
     // Tiene pantalla propia: el menú se aparta, pero la partida sigue en pausa.
     const away = (label: string, f: () => void, value?: () => string): Row => ({ label, value, ok: () => { this.root.hidden = true; f(); } });
     const equipment = away('Equipo', () => this.onEquipment());
+    const trip = this.trip;
+    const { level } = this;
+    const leave = (note: string): Row => ({ label: 'Salir al inicio', note, ok: () => { this.started = false; this.onLeave(); this.show('inicio'); } });
+    const resume = (label: string, note: string, f: () => void): Row => ({ label, note, ok: () => { f(); this.play(); } });
+    const rematch = resume('Repetir el duelo', 'Vuelves a la cima, con el Campanero otra vez en pie.', () => this.onRematch());
+    const tally = (j: Journey): string => [`Encuentros ${j.fights[0]} de ${j.fights[1]}`, `ecos ${j.echoes[0]} de ${j.echoes[1]}`, clock(j.seconds), `muertes: ${j.deaths}`].map((x) => x.replaceAll(' ', '\u00a0')).join(' · ');
     switch (this.page) {
       case 'inicio':
         return {
           title: 'TAÑIDO',
           text: this.who.text.intro,
-          rows: [{ label: this.saved ? 'Continuar' : 'Entrar en la sala de pruebas', ok: () => this.play() }, away('Personajes', () => this.onCharacters(), () => this.who.def.name), ...(this.saved ? [equipment] : []), go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones')],
+          rows: [
+            trip
+              ? { label: 'Continuar', note: trip.done ? `La Caída, terminada en ${clock(trip.seconds)}` : `La Caída, ${trip.place} · ${clock(trip.seconds)}`, ok: () => this.enter('caida') }
+              : { label: 'Empezar', note: 'La Caída, el barrio de los campaneros', ok: () => this.enter('caida') },
+            away('Personajes', () => this.onCharacters(), () => this.who.def.name), ...(this.saved ? [equipment] : []),
+            { label: 'Sala de pruebas', note: 'Muñecos, oleadas y todos los Mudos, sin historia.', ok: () => this.enter('sala') },
+            go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones'),
+            ...(trip ? [go('Empezar de nuevo', 'borrar')] : []),
+            go('Créditos', 'creditos'),
+          ],
           foot: nav,
         };
       case 'pausa':
         return {
           title: 'En suspenso',
+          text: level === 'caida' && trip ? tally(trip) : undefined,
           rows: [
             { label: 'Continuar', ok: () => this.play() },
             equipment,
             go('Lista de golpes', 'golpes'), go('Controles', 'controles'), go('Opciones', 'opciones'),
-            { label: 'Reiniciar la sala', ok: () => { this.onRestart(); this.play(); } },
-            { label: 'Salir al inicio', note: 'Para cambiar de personaje. La sala empezará de nuevo.', ok: () => { this.started = false; this.onLeave(); this.show('inicio'); } },
+            ...(level === 'sala'
+              ? [resume('Reiniciar la sala', '', () => this.onRestart()), leave('Para cambiar de personaje. La sala empezará de nuevo.')]
+              : [
+                  resume('Volver al punto de reunión', `${trip?.place ?? ''}. No pierdes nada.`, () => this.onRetreat()),
+                  ...(trip?.done ? [rematch] : []),
+                  leave('Todo queda guardado.'),
+                ]),
           ],
           foot: nav,
         };
+      case 'final':
+        return {
+          title: 'La Caída ha terminado de caer',
+          text: `La última campanada se oyó en todo el barrio. ${trip ? `${tally(trip)}.` : ''} Hasta aquí llega, por ahora, el camino: las otras regiones y sus jefes aún no existen.`,
+          rows: [{ label: 'Seguir por el barrio', note: trip && trip.echoes[0] < trip.echoes[1] ? 'Quedan ecos por oír.' : '', ok: () => this.play() }, rematch, go('Créditos', 'creditos'), leave('Todo queda guardado.')],
+          foot: nav,
+        };
+      case 'borrar':
+        return {
+          title: '¿Empezar La Caída de nuevo?',
+          text: `Se borra lo que ${this.who.def.name} lleva hecho en la región. Su arma y la partida de los demás no se tocan.`,
+          rows: [{ label: 'No, volver', ok: () => this.show('inicio', 'Empezar de nuevo') }, { label: 'Sí, borrar y empezar', ok: () => { this.onErase(); this.enter('caida'); } }],
+          foot: nav,
+        };
+      case 'creditos':
+        return { title: 'Créditos', rows: [], foot: 'Esc o B para volver.' };
       case 'opciones':
         return {
           title: 'Opciones',
@@ -149,7 +239,7 @@ export class Menu {
             { label: 'Campo de visión', value: () => `${s.fov}°`, bar: () => (s.fov - 50) / 40, shift: (d) => (s.fov = Math.min(90, Math.max(50, s.fov + d * 2))) },
             { label: 'Calidad', note: 'Alta: resplandor y suavizado. Media: resplandor. Baja: sin efectos de imagen.', value: () => ({ alta: 'Alta', media: 'Media', baja: 'Baja' })[s.quality], shift: (d) => (s.quality = cycle<Quality>(['baja', 'media', 'alta'], s.quality, d)) },
             { label: 'Resolución adaptativa', note: 'Reduce la resolución si el equipo no llega a 60 fps.', value: () => (s.adaptive ? 'Sí' : 'No'), shift: () => (s.adaptive = !s.adaptive) },
-            { label: 'Ayuda de controles en pantalla', value: () => (s.hints ? 'Sí' : 'No'), shift: () => (s.hints = !s.hints) },
+            { label: 'Ayuda de controles en pantalla', note: 'En la sala de pruebas. En La Caída, pulsa H para verla.', value: () => (s.hints ? 'Sí' : 'No'), shift: () => (s.hints = !s.hints) },
           ],
           foot: 'Izquierda y derecha cambian el valor. Se guarda solo.',
         };
@@ -213,6 +303,14 @@ export class Menu {
         }
       }
       this.rows = [{ label: 'Volver', ok: () => this.back() }];
+    }
+    if (this.page === 'creditos') {
+      for (const [who, what] of CREDITS) {
+        const d = el('div', 'golpe credito');
+        d.append(el('b', '', who), el('em', '', what));
+        list.append(d);
+      }
+      this.rows = [{ label: 'Volver', ok: () => this.show(this.ended ? 'final' : this.home, 'Créditos') }];
     }
     this.rows.forEach((r, i) => {
       const b = el('button', 'fila');
@@ -278,7 +376,7 @@ export class Menu {
 
   key(code: string): void {
     const n = this.nodes.length;
-    if (this.page === 'golpes' && /^(ArrowDown|ArrowUp|KeyS|KeyW)$/.test(code)) {
+    if ((this.page === 'golpes' || this.page === 'creditos') && /^(ArrowDown|ArrowUp|KeyS|KeyW)$/.test(code)) {
       // Página de lectura: arriba y abajo desplazan el texto.
       this.root.querySelector('.lista')?.scrollBy({ top: code === 'ArrowDown' || code === 'KeyS' ? 120 : -120 });
       return;
@@ -297,6 +395,6 @@ export class Menu {
     if (m.right) this.key('ArrowRight');
     if (m.ok) this.key('Enter');
     else if (m.back || (m.start && this.page !== 'inicio')) this.key('Escape');
-    else if (m.start) this.play();
+    else if (m.start) this.accept();
   }
 }

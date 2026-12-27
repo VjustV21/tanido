@@ -86,7 +86,7 @@ export class NoteField {
     w.pos.y += w.rise * step;
     w.left -= step;
     for (const e of sim.enemies) {
-      if (!e.alive || w.done.has(e.id) || !this.touches(w, e, def.radius)) continue;
+      if (!e.alive || e.immune || w.done.has(e.id) || !this.touches(w, e, def.radius)) continue;
       const p = sim.player;
       if (e.def.brain !== 'campana') p.heal(healFor(w.hit.power, w.done.size));
       w.done.add(e.id);

@@ -122,6 +122,46 @@ function buildParts() {
       .cyl(0.028, 0.034, 1.15, 5, PAL.wood, { at: [0, -0.4, 0] })
       .lathe([[0.02, 0.2], [0.1, 0.17], [0.16, 0.02], [0.21, -0.16], [0.29, -0.28], [0.26, -0.29]], 8, PAL.bronze, { at: [0, -1.05, 0], vary: 0.25 })
       .ico(0.09, 0, PAL.coral, { at: [0, -1.33, 0], glow: 2.6 }),
+    // --- El Campanero Hueco: ropa de campanero sobre aros de bronce, y dentro nadie. Por cabeza, una campana vacía.
+    camRobe: g()
+      .lathe([[0.24, 1.04], [0.33, 0.8], [0.37, 0.52], [0.48, 0.2]], 9, PAL.coat, { vary: 0.3 })
+      // Bajos en jirones, y por la abertura se ve la luz.
+      .cone(0.13, 0.44, 4, PAL.coat, { at: [0.34, 0.16, 0.2], rot: [Math.PI, 0.3, 0.1], vary: 0.25 })
+      .cone(0.13, 0.5, 4, PAL.coat, { at: [-0.34, 0.14, 0.18], rot: [Math.PI, -0.3, -0.1], vary: 0.25 })
+      .cone(0.14, 0.42, 4, PAL.coatLight, { at: [0.3, 0.17, -0.26], rot: [Math.PI, 0, 0], vary: 0.25 })
+      .cone(0.14, 0.52, 4, PAL.coat, { at: [-0.24, 0.13, -0.32], rot: [Math.PI, 0, 0], vary: 0.25 })
+      .cone(0.13, 0.4, 4, PAL.coatLight, { at: [0.02, 0.17, -0.42], rot: [Math.PI, 0, 0], vary: 0.25 })
+      .box(0.13, 0.62, 0.03, PAL.coral, { at: [0, 0.62, 0.36], rot: [-0.16, 0, 0], glow: 0.9 })
+      .box(0.1, 0.78, 0.05, PAL.coatLight, { at: [0.12, 0.6, 0.37], rot: [-0.16, 0, 0.05], vary: 0.2 })
+      .box(0.1, 0.78, 0.05, PAL.coatLight, { at: [-0.12, 0.6, 0.37], rot: [-0.16, 0, -0.05], vary: 0.2 })
+      .torus(0.35, 0.035, 9, PAL.straw, { at: [0, 0.78, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 }),
+    camTorso: g()
+      .torus(0.24, 0.03, 9, PAL.bronze, { at: [0, 0.02, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 })
+      .torus(0.3, 0.035, 9, PAL.bronze, { at: [0, 0.16, 0], rot: [Math.PI / 2, 0, 0], scale: [1.1, 0.85, 1], vary: 0.2 })
+      .torus(0.31, 0.035, 9, PAL.bronze, { at: [0, 0.3, 0], rot: [Math.PI / 2, 0, 0], scale: [1.15, 0.85, 1], vary: 0.2 })
+      .ico(0.13, 0, PAL.coral, { at: [0, 0.18, 0], scale: [0.9, 1.6, 0.9], glow: 1.8 })
+      // Capa corta de lluvia y hombreras de campana.
+      .lathe([[0.1, 0.52], [0.26, 0.47], [0.42, 0.33], [0.46, 0.2]], 8, PAL.coat, { scale: [1.12, 1, 0.9], vary: 0.3 })
+      .box(0.05, 0.42, 0.04, PAL.bronzeDark, { at: [0, 0.18, -0.27], vary: 0.2 })
+      .lathe([[0.02, 0.2], [0.11, 0.15], [0.17, 0], [0.22, -0.1]], 7, PAL.bronze, { at: [0.42, 0.36, 0], rot: [0, 0, -0.6], vary: 0.25 })
+      .lathe([[0.02, 0.2], [0.11, 0.15], [0.17, 0], [0.22, -0.1]], 7, PAL.patina, { at: [-0.42, 0.36, 0], rot: [0, 0, 0.6], vary: 0.25 }),
+    camMask: g()
+      .lathe([[0.02, 0.5], [0.11, 0.48], [0.17, 0.36], [0.2, 0.14], [0.27, -0.02], [0.31, -0.08], [0.27, -0.06]], 11, PAL.bronze, { vary: 0.24 })
+      .torus(0.205, 0.018, 11, PAL.patina, { at: [0, 0.14, 0], rot: [Math.PI / 2, 0, 0] })
+      .torus(0.06, 0.02, 7, PAL.bronzeDark, { at: [0, 0.54, 0] })
+      // Grieta: por ahí se escapa lo que queda dentro.
+      .box(0.025, 0.17, 0.02, PAL.coral, { at: [0.05, 0.02, 0.265], rot: [-0.42, 0.2, 0.3], glow: 2.6 })
+      .box(0.02, 0.18, 0.02, PAL.coral, { at: [0.035, 0.18, 0.2], rot: [-0.1, 0.1, -0.35], glow: 2.6 }),
+    // Pértiga de tocar: madera larga con una campana rajada en la punta.
+    pole: g()
+      .cyl(0.032, 0.038, 2.15, 6, PAL.wood, { at: [0, -0.2, 0], vary: 0.2 })
+      .torus(0.05, 0.02, 7, PAL.bronze, { at: [0, -0.35, 0], rot: [Math.PI / 2, 0, 0] })
+      .torus(0.05, 0.02, 7, PAL.bronze, { at: [0, 0.3, 0], rot: [Math.PI / 2, 0, 0] })
+      .cone(0.05, 0.2, 5, PAL.bronze, { at: [0, 0.95, 0] })
+      .lathe([[0.02, 0.24], [0.1, 0.22], [0.16, 0.08], [0.2, -0.14], [0.3, -0.27], [0.27, -0.28]], 10, PAL.bronze, { at: [0, -1.26, 0], vary: 0.25 })
+      .torus(0.19, 0.018, 10, PAL.patina, { at: [0, -1.34, 0], rot: [Math.PI / 2, 0, 0] })
+      .box(0.03, 0.3, 0.02, PAL.coral, { at: [0, -1.38, 0.21], rot: [0.2, 0, 0.25], glow: 2.4 })
+      .ico(0.09, 0, PAL.coral, { at: [0, -1.52, 0], glow: 2.4 }),
     // --- Muñecos
     dummy: g()
       .cyl(0.05, 0.06, 0.9, 6, PAL.wood, { at: [0, 0.45, 0] })
@@ -195,12 +235,17 @@ interface Body {
   size: number;
   /** Lo que empuña la derecha. */
   tool?: PartKey;
+  /** Con las dos manos. */
+  both?: boolean;
+  /** Altura de la llama respecto a la cabeza; por defecto, encima. */
+  light?: number;
 }
 const BODIES: Partial<Record<EnemyId, Body>> = {
   pabilo: { robe: 'robe', torso: 'torso', mask: 'mask', waist: 0.94, neck: 0.4, size: 1 },
   celador: { robe: 'celRobe', torso: 'celTorso', mask: 'celMask', waist: 0.94, neck: 0.42, size: 1.12, tool: 'club' },
   goteron: { robe: 'gotRobe', torso: 'gotTorso', mask: 'gotMask', waist: 1.2, neck: 0.4, size: 1 },
   sacristan: { robe: 'sacRobe', torso: 'sacTorso', mask: 'sacMask', waist: 0.98, neck: 0.44, size: 1.5, tool: 'mace' },
+  campanero: { robe: 'camRobe', torso: 'camTorso', mask: 'camMask', waist: 1.02, neck: 0.56, size: 1.42, tool: 'pole', both: true, light: -0.1 },
 };
 
 type Hand = readonly [number, number, number];
@@ -255,6 +300,36 @@ const ACTS: Record<string, Act> = {
     hit: { pitch: 46, twist: -20, sink: 0.12, r: [-0.6, 0.9, -0.3], l: [0.2, 0.9, 0.8] },
     end: { pitch: 30, twist: 50, sink: 0.12, r: [0.2, 0.9, 0.9], l: [0.6, 0.9, 0.1] },
   },
+};
+/** Golpes de la pértiga. El de arriba siempre cierra la frase: es el que se hace esperar. */
+const CROSS: Act = {
+  wind: { pitch: -6, twist: -58, r: [-0.75, 1.2, -0.3], l: [0, 1, 0] },
+  coil: { pitch: -14, twist: -86, sink: 0.06, r: [-0.65, 1.35, -0.55], l: [0, 1, 0] },
+  hit: { pitch: 20, twist: -8, sink: 0.1, r: [-0.35, 0.95, 0.8], l: [0, 1, 0] },
+  end: { pitch: 24, twist: 72, sink: 0.12, r: [0.55, 0.85, 0.6], l: [0, 1, 0] },
+};
+const BACK: Act = {
+  wind: { pitch: -4, twist: 56, r: [0.5, 1.15, 0.1], l: [0, 1, 0] },
+  coil: { pitch: -10, twist: 84, sink: 0.06, r: [0.55, 1.3, -0.2], l: [0, 1, 0] },
+  hit: { pitch: 18, twist: 8, sink: 0.1, r: [0.15, 1, 0.85], l: [0, 1, 0] },
+  end: { pitch: 20, twist: -66, sink: 0.12, r: [-0.7, 0.95, 0.5], l: [0, 1, 0] },
+};
+const FALL: Act = ACTS['mazazo']!;
+const THRUST: Act = {
+  wind: { pitch: 12, twist: -66, sink: 0.2, r: [-0.5, 1, -0.55], l: [0, 1, 0] },
+  coil: { pitch: 20, twist: -86, sink: 0.34, r: [-0.45, 0.95, -0.75], l: [0, 1, 0] },
+  hit: { pitch: 32, twist: 18, sink: 0.24, r: [-0.1, 1.05, 1.05], l: [0, 1, 0] },
+  end: { pitch: 30, twist: 24, sink: 0.24, r: [-0.05, 1, 1.05], l: [0, 1, 0] },
+};
+const STOMP: Act = {
+  wind: { pitch: -18, r: [-0.2, 1.9, 0.1], l: [0, 1, 0] },
+  coil: { pitch: -30, sink: -0.16, r: [-0.12, 2.1, 0], l: [0, 1, 0] },
+  hit: { pitch: 38, sink: 0.34, r: [-0.1, 0.55, 0.55], l: [0, 1, 0] },
+  end: { pitch: 42, sink: 0.4, r: [-0.1, 0.45, 0.55], l: [0, 1, 0] },
+};
+const DUEL: Record<string, readonly Act[]> = {
+  maitines: [FALL], vaiven: [CROSS, BACK, FALL], cuerda: [THRUST], rebato: [STOMP], ras: [STOMP],
+  quebrado: [CROSS, BACK, FALL], arrebato: [CROSS, BACK, CROSS, BACK, FALL], doble_ras: [STOMP, STOMP],
 };
 const SCRAP: Record<DebrisKind, PartKey> = { bronce: 'scrapPlate', mascara: 'scrapMask', garra: 'scrapClaw', cera: 'scrapWax', tela: 'scrapCloth' };
 
@@ -374,7 +449,7 @@ export class EnemyRigs {
       fl.boost = l.cold * 1.2;
 
       if (e.def.id === 'polilla') this.moth(e, l, p, yaw, ldt, now);
-      else if (e.def.brain === 'acoso') this.humanoid(e, l, p, yaw, ldt, now);
+      else if (e.def.brain === 'acoso' || e.def.brain === 'duelo') this.humanoid(e, l, p, yaw, ldt, now);
       else if (e.def.brain === 'metronomo') this.metronome(e, l, p, yaw, alpha);
       else if (e.def.brain === 'campana') this.bell(e, l, p, yaw, now);
       else this.dummy(e, l, p, yaw, ldt);
@@ -419,11 +494,14 @@ export class EnemyRigs {
         break;
       case 'ataque': {
         const a = e.attack!;
-        const act = ACTS[a.id];
+        const set = DUEL[a.id];
+        let n = 0;
+        if (set) while (n < a.strikes.length - 1 && t > ticks(a.strikes[n]!.to) + 4) n++;
+        const act = set?.[n] ?? ACTS[a.id];
         if (act) {
-          const s = a.strikes[0]!;
+          const s = a.strikes[n]!;
           const from = ticks(s.from);
-          const tense = clamp((t - ticks(a.shot ? s.from - 360 : glintAt(a, 0))) / 8, 0, 1);
+          const tense = clamp((t - ticks(a.shot ? s.from - 360 : glintAt(a, n))) / 8, 0, 1);
           const k = clamp((t - from) / Math.max(1, ticks(s.to) - from), 0, 1);
           const [x, y, m] = t <= from ? [act.wind, act.coil, tense] : [act.hit, act.end, k];
           pitch = lerp(x.pitch, y.pitch, m);
@@ -432,7 +510,7 @@ export class EnemyRigs {
           goR.set(lerp(x.r[0], y.r[0], m), lerp(x.r[1], y.r[1], m), lerp(x.r[2], y.r[2], m));
           goL.set(lerp(x.l[0], y.l[0], m), lerp(x.l[1], y.l[1], m), lerp(x.l[2], y.l[2], m));
           flame = t <= from ? 2.4 + clamp(t / from, 0, 1) * 2.4 + tense * 1.4 : 1.3;
-          rate = t <= from ? 11 : t > ticks(s.to) ? 7 : 34;
+          rate = t <= from ? (n > 0 ? 17 : 11) : t > ticks(s.to) ? 7 : 34;
           break;
         }
         const strikes = a.strikes;
@@ -541,12 +619,57 @@ export class EnemyRigs {
         goL.set(0.3, 0.42, 0.3);
         flame = 0.25;
         break;
+      case 'zafarse':
+        pitch = -26;
+        sink = 0.1;
+        goR.set(-0.45, 1.1, 0.35);
+        rate = 20;
+        break;
+      case 'rito': {
+        // Cae del cielo, o alza la pértiga hacia la última campana y la dobla de un golpe.
+        const entering = e.sim.region?.boss.stage === 'entrada';
+        const struck = entering ? e.grounded : t > ticks(1300);
+        const wait = entering && t > ticks(900);
+        flame = 5;
+        if (wait) {
+          pitch = 6 + idle * 2;
+          goR.set(-0.42, 1.05, 0.3);
+          rate = 5;
+        } else if (struck) {
+          pitch = 42;
+          sink = 0.34;
+          goR.set(-0.1, 0.5, 0.6);
+          rate = 30;
+        } else {
+          pitch = -24 + Math.sin(now * 30) * 1.5;
+          sink = -0.14;
+          goR.set(-0.1, 2.1, 0.05);
+          rate = 7;
+        }
+        break;
+      }
+      case 'rendido':
+        // De rodillas, apoyado en la pértiga: espera el último golpe.
+        pitch = 30 + Math.sin(now * 2) * 5;
+        roll = Math.sin(now * 1.4) * 5;
+        sink = 0.52;
+        goR.set(-0.3, 1.25, 0.5);
+        goL.set(0.35, 0.6, 0.4);
+        flame = 0.6 + Math.sin(now * 9) * 0.35;
+        rate = 6;
+        break;
       default: {
         const sp = Math.hypot(e.vel.x, e.vel.z);
         pitch += sp * 3.4;
         if (sp > 4) {
           goR.set(-0.5, 0.95, -0.1);
           goL.set(0.5, 0.95, -0.1);
+        }
+        // En guardia: la pértiga por delante, con la campana hacia ti.
+        if (body.both) {
+          pitch -= 4;
+          twist = -22;
+          goR.set(-0.38, 0.98 + idle * 0.03, 0.34);
         }
       }
     }
@@ -561,7 +684,7 @@ export class EnemyRigs {
     hR.lerp(goR, f);
     hL.lerp(goL, f);
 
-    const big = e.def.id === 'sacristan' || e.def.id === 'celador';
+    const big = e.def.rooted || e.def.id === 'sacristan' || e.def.id === 'celador';
     if (big && e.guard > 0 && e.state === 'acoso') l.tumble = 0;
     this.root.compose(p, this.rot(0, yaw / RAD, 0), this.v[3]!.setScalar(body.size));
     this.root.multiply(this.m.makeTranslation(0, -l.sink, 0));
@@ -578,10 +701,12 @@ export class EnemyRigs {
     this.m2.compose(this.v[3]!.set(0, body.neck, 0.05), this.rot(-l.pitch * 0.7, -l.twist * 0.6, l.roll * 0.5), this.one).premultiply(this.torso);
     this.push(body.mask, this.m2);
     const flick = 1 + Math.sin(now * 23 + e.seed * 50) * 0.12;
-    this.m.compose(this.v[3]!.set(0, 0.4, -0.02), this.rot(-l.pitch * 0.2, 0, 0), this.v[4]!.set(0.7 + l.flame * 0.3, l.flame * flick, 0.7 + l.flame * 0.3)).premultiply(this.m2);
+    this.m.compose(this.v[3]!.set(0, body.light ?? 0.4, -0.02), this.rot(-l.pitch * 0.2, 0, 0), this.v[4]!.set(0.7 + l.flame * 0.3, body.light === undefined ? l.flame * flick : (0.5 + l.flame * 0.22) * flick, 0.7 + l.flame * 0.3)).premultiply(this.m2);
     this.push('flame', this.m);
 
-    this.arm(-1, hR, body.tool);
+    const grip = this.arm(-1, hR, body.tool);
+    // La izquierda agarra la pértiga más adelante, salvo cuando ya no puede.
+    if (body.both && e.state !== 'aturdido' && e.state !== 'rendido') hL.lerp(grip.multiplyScalar(0.42 / ARM).add(hR), 0.7);
     this.arm(1, hL);
     if (e.def.frontal && e.guard > 0) {
       // El escudo va con la mano izquierda, siempre de cara.
@@ -682,7 +807,8 @@ export class EnemyRigs {
     }
   }
 
-  private arm(side: 1 | -1, hand: Vector3, tool?: PartKey): void {
+  /** Devuelve hacia dónde apunta el antebrazo. */
+  private arm(side: 1 | -1, hand: Vector3, tool?: PartKey): Vector3 {
     const sh = this.v[3]!.set(side * 0.26, 0.3, 0).applyMatrix4(this.torso);
     const end = this.v[4]!.copy(hand);
     const mid = this.v[5]!;
@@ -691,12 +817,13 @@ export class EnemyRigs {
     this.push('limb', boneMatrix(sh, mid, pole, this.m2));
     if (!tool) {
       this.push('claw', boneMatrix(mid, end, pole.set(0, 0.2, 1), this.m2));
-      return;
+      return pole;
     }
     this.push('limb', boneMatrix(mid, end, pole.set(0, 0.2, 1), this.m2));
     // El arma prolonga el antebrazo, abierta hacia fuera.
     const tip = this.v[7]!.copy(end).multiplyScalar(2).sub(mid);
     this.push(tool, boneMatrix(end, tip, pole, this.m2));
+    return tip.sub(end);
   }
 
   /** Bamboleo elástico en la dirección del golpe, sobre el espacio raíz. */

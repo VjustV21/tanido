@@ -68,6 +68,7 @@ export class RegionRun {
   floor: RAPIER.Collider[];
   private leg = 0;
   private goalDef: Goal | null = null;
+  private route: readonly Vec3[] = [];
   private readonly safe: Spot;
   private readonly seen = new Map<string, number>();
 
@@ -165,6 +166,18 @@ export class RegionRun {
     this.sim.emit({ type: 'respawn', pos: v3(s.x, s.y, s.z), yaw: s.yaw });
   }
 
+  /** Depuración: da por hecho lo anterior al siguiente punto de reunión y salta a él. */
+  skip(): void {
+    const { checkpoints, encounters, chimes } = this.def;
+    const next = checkpoints[Math.min(checkpoints.length - 1, checkpoints.indexOf(this.checkpoint as (typeof checkpoints)[number]) + 1)]!;
+    if (this.fight || this.boss.active) return;
+    const add = (list: string[], id: string): void => void (list.includes(id) || list.push(id));
+    for (const e of encounters) if (e.wake !== undefined && e.zone.z - e.zone.r > next.z) add(this.progress.cleared, e.id);
+    for (const c of chimes) if (!c.wakes && c.z > next.z) add(this.progress.rung, c.id);
+    this.progress.checkpoint = next.id;
+    this.retreat();
+  }
+
   // --- Encuentros -----------------------------------------------------------
 
   private start(def: Encounter): void {
@@ -232,6 +245,7 @@ export class RegionRun {
     const { progress, def } = this;
     if (this.fight?.def.gates.includes(m.id) || (this.boss?.active && def.boss.gates.includes(m.id))) return 1;
     const moved =
+      (progress.done && def.boss.moves.includes(m.id)) ||
       def.encounters.some((e) => e.moves.includes(m.id) && progress.cleared.includes(e.id)) ||
       def.chimes.some((c) => c.moves.includes(m.id) && progress.rung.includes(c.id));
     return (m.placed ?? false) !== moved ? 1 : 0;
@@ -268,23 +282,29 @@ export class RegionRun {
   private aim(): void {
     const { pos } = this.sim.player;
     const next = this.def.goals.find((g) => !g.done(this.progress)) ?? null;
-    if (!next) {
+    if (!next || this.boss.stage === 'vencido' || this.boss.stage === 'remate') {
       this.goal = this.goalDef = null;
       return;
     }
     const far = (a: Vec3): number => Math.hypot(a.x - pos.x, (a.y - pos.y) * 1.5, a.z - pos.z);
-    if (next !== this.goalDef) {
+    const nearest = (p: readonly Vec3[]): number => p.reduce((best, a, i) => (far(a) < far(p[best]!) ? i : best), 0);
+    // Metros de histéresis: a medio camino entre los dos, la marca no baila.
+    const other = this.route === next.alt ? next.path : next.alt;
+    const swap = next === this.goalDef && other !== undefined && far(other[nearest(other)]!) < far(this.route[nearest(this.route)]!) - 4;
+    if (next !== this.goalDef || swap) {
+      this.route = next === this.goalDef && other ? other : next.path;
       this.goalDef = next;
-      this.leg = next.path.reduce((best, a, i) => (far(a) < far(next.path[best]!) ? i : best), 0);
+      this.leg = nearest(this.route);
     }
+    const { route } = this;
     // Llegar a cualquier punto posterior también cuenta: hay atajos.
-    for (let i = next.path.length - 1; i >= this.leg; i--) {
-      if (far(next.path[i]!) < 6) {
-        this.leg = Math.min(i + 1, next.path.length - 1);
+    for (let i = route.length - 1; i >= this.leg; i--) {
+      if (far(route[i]!) < 6) {
+        this.leg = Math.min(i + 1, route.length - 1);
         break;
       }
     }
-    this.goal = { text: next.text, at: next.path[this.leg]! };
+    this.goal = { text: next.text, at: route[this.leg]! };
   }
 
   private learn(): void {

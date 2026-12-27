@@ -28,8 +28,7 @@ if (who === 'yugen') {
   await page.waitForFunction(() => window.tanido, null, { timeout: 30000 });
   await manual(page);
 }
-await page.evaluate(() => window.tanido.menu.onPlay && [...document.querySelectorAll('#menu button')].find((b) => /Entrar|Continuar/.test(b.textContent))?.click());
-await page.keyboard.press('Enter');
+await page.evaluate(() => window.tanido.go('sala'));
 await page.evaluate(() => {
   const g = window.tanido;
   document.querySelectorAll('#ayuda,#aviso').forEach((n) => (n.style.visibility = 'hidden'));

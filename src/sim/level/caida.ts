@@ -62,7 +62,8 @@ const solids: Solid[] = [
   ...[-11, 11].flatMap((x) => [wall(x, 10, -152.6, 7, 3, 0.5), wall(x, 10, -185.4, 7, 4.5, 0.5)]),
   ...[-17.5, 17.5].map((x) => wall(x, 10, -169, 0.5, 6, 12)),
   // Campanario: la subida por fuera.
-  box([TOWER.x, -5, TOWER.z], [16, 25, 16], 'muro'),
+  box([TOWER.x, -5.1, TOWER.z], [16, 25, 16], 'muro'),
+  deck(TOWER.x, TOWER.low, TOWER.z, 15, 15, 'losa', 0.3),
   deck(3, 11, -189.5, 2.4, 2, 'roca', 0.6),
   deck(9.5, 13.2, -193.3, 3, 2.5, 'roca', 0.6),
   deck(18.5, 15.5, -199, 2.5, 3.5, 'roca', 0.6),
@@ -73,7 +74,10 @@ const solids: Solid[] = [
   deck(-18.5, 31, -225, 2.5, 4, 'roca', 0.6),
   deck(-20.5, 34, -211, 4.5, 6, 'losa', 0.7),
   // Caja hueca: abajo pelea la segunda mitad.
-  ...[-196.5, -227.5].map((z) => box([0, 27, z], [16, 7, 0.5], 'muro')),
+  box([0, 27, -227.5], [16, 7, 0.5], 'muro'),
+  // El muro sur tiene un vano: cegado durante el duelo, salida después.
+  ...[-9.25, 9.25].map((x) => box([x, 27, -196.5], [6.75, 7, 0.5], 'muro')),
+  box([0, 29.5, -196.5], [2.5, 4.5, 0.5], 'muro'),
   ...[-15.5, 15.5].map((x) => box([x, 27, TOWER.z], [0.5, 7, 15], 'muro')),
   ...[-15, 15].flatMap((x) => [-15, 15].map((z) => post(x, TOWER.top, TOWER.z + z, 0.95, 10))),
   ...[-196.5, -227.5].map((z) => wall(0, TOWER.top, z, 14, 1.1, 0.3)),
@@ -109,6 +113,7 @@ const movers: Mover[] = [
   chunk('puente_este_b', 39.5, 10, -116, 4, 1.9, [-5, 21, 7], 1900),
   door('atrio_sur', [0, 12.5, -152.6], [4, 2.5, 0.35], false),
   door('atrio_norte', [0, 12.5, -185.4], [4, 2.5, 0.35], true),
+  door('salida', [0, 22.5, -196.5], [2.5, 2.5, 0.4], true),
   door('cima', [-15.5, 36.4, -211], [0.35, 2.4, 2.4], false),
 ];
 
@@ -181,6 +186,9 @@ const props: Prop[] = [
   { kind: 'estandarte', x: 16.9, y: 15.6, z: -176, yaw: W },
   { kind: 'arco', x: 0, y: 10, z: -152.6, yaw: 0, s: 1.35 },
   { kind: 'arco', x: 0, y: 10, z: -185.4, yaw: 0, s: 1.35 },
+  // Fachada de la torre: el reloj que mira al barrio.
+  { kind: 'reloj', x: 0, y: 14.4, z: -195.7, yaw: 0, s: 2 },
+  ...[-10, 10].map((x): Prop => ({ kind: 'estandarte', x, y: 31, z: -195.9, yaw: 0, s: 2.6 })),
   { kind: 'velas', x: -15.6, y: 10, z: -154.6, yaw: 0 },
   { kind: 'velas', x: 15.6, y: 10, z: -183.4, yaw: 2 },
   { kind: 'farol', x: 11.8, y: 13.2, z: -191.6, yaw: 0 },
@@ -192,6 +200,13 @@ const props: Prop[] = [
   { kind: 'velas', x: -12.6, y: 20, z: -224.4, yaw: 0, s: 1.3 },
   { kind: 'velas', x: 12.6, y: 20, z: -199.6, yaw: 1, s: 1.3 },
 ];
+
+// Los adornos con los que se puede chocar son sólidos; el dibujo es suyo.
+const BULK: Partial<Record<Prop['kind'], readonly [r: number, height: number]>> = { farol: [0.2, 3], cuba: [1.5, 1.7] };
+for (const p of props) {
+  const b = BULK[p.kind];
+  if (b) solids.push({ kind: 'cyl', c: [p.x, p.y + b[1] / 2, p.z], r: b[0] * (p.s ?? 1), hh: b[1] / 2, surface: 'bronce', bare: true });
+}
 
 export const CAIDA: LevelDef = {
   name: 'La Caída',
@@ -258,7 +273,7 @@ export const CAIDA: LevelDef = {
       { text: 'Sigue la calle hacia la Campana', done: has('cleared', 'patio'), path: [pt(0, 0, -14), pt(0, 3, -26), pt(0, 2, -49)] },
       { text: 'Tañe la campana muda', done: has('rung', 'gradas'), path: [pt(0, 2, -62), pt(-2.4, 2, -69.6)] },
       { text: 'Sube a la plaza', done: has('cleared', 'plaza'), path: [pt(0, 3.6, -76), pt(-0.4, 6.8, -88), pt(0, 8, -110)] },
-      { text: 'Dos campanas cierran el campanario. Tañe la del oeste, y la del este', done: (p) => p.rung.includes('oeste') || p.rung.includes('este'), path: WEST },
+      { text: 'Dos campanas cierran el campanario. Tañe la del oeste, y la del este', done: (p) => p.rung.includes('oeste') || p.rung.includes('este'), path: WEST, alt: EAST },
       { text: 'Falta la campana del este', done: has('rung', 'este'), path: EAST },
       { text: 'Falta la campana del oeste', done: has('rung', 'oeste'), path: WEST },
       { text: 'El campanario está abierto. Cruza el atrio', done: has('cleared', 'atrio'), path: [pt(0, 8, -130), pt(0, 8, -143), pt(0, 10, -169)] },
@@ -275,6 +290,7 @@ export const CAIDA: LevelDef = {
       zones: [zone(TOWER.x, TOWER.top, TOWER.z, 13), zone(TOWER.x, TOWER.low, TOWER.z, 13)],
       entries: [spot(-12.4, TOWER.top, -211, E), spot(-11, TOWER.low, -211, E)],
       gates: ['cima'],
+      moves: ['salida'],
       floor: [box([TOWER.x, TOWER.top - 0.5, TOWER.z], [15, 0.5, 15], 'losa')],
     },
     props,

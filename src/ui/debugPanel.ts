@@ -32,6 +32,8 @@ export class DebugPanel {
     this.add('Digit6', '6', 'Llamar Polilla', () => sim().summon({ polilla: 1 }));
     this.add('Digit7', '7', 'Llamar Sacristán', () => sim().summon({ sacristan: 1 }));
     this.add('Digit8', '8', 'Llamar 20 mezclados', () => sim().summon(WAVES[WAVES.length - 1]!));
+    this.add('Digit9', '9', 'Llamar al Campanero', () => sim().summon({ campanero: 1 }));
+    this.add('KeyM', 'M', 'Ir al siguiente punto de reunión', () => sim().region?.skip());
     this.add('Digit0', '0', 'Eliminar llamados', () => sim().clearHostiles());
     this.add('KeyB', 'B', 'Volúmenes de golpe', () => (s.hitboxes = !s.hitboxes), () => s.hitboxes);
     this.add('KeyI', 'I', 'Invencible', () => (sim().debug.invincible = !sim().debug.invincible), () => sim().debug.invincible);
@@ -80,6 +82,7 @@ export class DebugPanel {
       `${sim.character.name}: ${p.state}${p.attack ? ` ${p.attack.id}` : ''} t${p.fsm.t}${p.freeze ? ` [parón ${p.freeze}]` : ''}`,
       `vel ${p.speed.toFixed(1)} / ${p.vel.y.toFixed(1)} · vida ${p.hp.toFixed(0)}${p.counter ? ` · contra ${p.counter}` : ''}`,
       `resonancia ${sim.style.value.toFixed(0)} · repique ${(sim.repique.charge * 100).toFixed(0)} %`,
+      ...(sim.region ? [`región: ${sim.region.checkpoint.id} · ${sim.region.fight ? `${sim.region.fight.def.id} ${sim.region.fight.wave + 1}` : 'sin pelea'} · jefe ${sim.region.boss.stage} ${sim.region.progress.boss}`] : []),
       `enemigos ${sim.hostiles} · turnos ${sim.director.active}/${sim.director.rules.maxAttackers}`,
     ].join('\n');
     for (const i of this.items) i.node.classList.toggle('on', i.on?.() ?? false);

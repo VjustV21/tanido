@@ -13,6 +13,7 @@ import { MAX_RANK, RANKS } from '../sim/combat/resonance';
 import { ENEMIES, type HostileId } from '../sim/enemies/defs';
 import { hookCandidate } from '../sim/player/targeting';
 import type { Simulation } from '../sim/sim';
+import { RegionHud } from './regionHud';
 
 const HINTS: readonly [string, readonly Control[]][] = [
   ['Ligero', ['light']], ['Pesado', ['heavy']], ['Lanzador', ['launcher']], ['Saltar', ['jump']],
@@ -58,10 +59,14 @@ export class Hud {
   private h = 0;
   private readonly v = new Vector3();
   debugLabels = false;
+  readonly region: RegionHud;
+  /** La región enseña con consejos: allí la lista de controles solo sale si se pide. */
+  regionHelp = false;
   private crowded = false;
 
   constructor(parent: HTMLElement, private readonly s: Settings) {
     this.canvas.id = 'capa';
+    this.region = new RegionHud(() => this.s.bindings);
     this.g = this.canvas.getContext('2d')!;
     this.life.innerHTML =
       '<div class="armas"><b></b><b></b></div>' +
@@ -77,7 +82,7 @@ export class Hud {
     this.full = this.life.querySelector('.llena')!;
     this.hints.id = 'ayuda';
     this.dead.textContent = 'Todo vuelve a callar';
-    parent.append(this.canvas, this.hurt, this.cold, this.gold, this.life, this.style, this.wave, this.hints, this.notice, this.dead);
+    parent.append(this.canvas, this.hurt, this.cold, this.gold, this.life, this.style, this.wave, this.region.root, this.hints, this.notice, this.dead);
   }
 
   /** Nombres y color de quien juega. */
@@ -91,9 +96,10 @@ export class Hud {
     this.h = this.canvas.height = h;
   }
   setVisible(on: boolean): void {
-    this.life.style.display = this.notice.style.display = this.style.style.display = this.wave.style.display = this.canvas.style.display = on ? '' : 'none';
+    this.life.style.display = this.notice.style.display = this.style.style.display = this.wave.style.display = this.region.root.style.display = this.canvas.style.display = on ? '' : 'none';
     // Con un grupo encima, la esquina de la ayuda hace falta para ver enemigos.
-    this.hints.hidden = !on || !this.s.hints || this.crowded;
+    const wanted = this.region.root.hidden ? this.s.hints : this.regionHelp;
+    this.hints.hidden = !on || !wanted || this.crowded;
   }
 
   drawHints(device: Device): void {
@@ -218,6 +224,11 @@ export class Hud {
     g.clearRect(0, 0, this.w, this.h);
     const u = this.h / 1080;
     this.hookMark(sim, cam, drawn, u);
+    this.region.root.hidden = !sim.region;
+    if (sim.region) {
+      this.region.update(sim.region, this.device, dt);
+      this.region.mark(g, sim.region, cam, this.w, this.h);
+    }
     for (const d of sim.projectiles.items) {
       if (d.friendly) continue;
       this.v.set(d.pos.x, d.pos.y, d.pos.z).project(cam);
@@ -237,8 +248,8 @@ export class Hud {
       }
       const x = (this.v.x * 0.5 + 0.5) * this.w;
       const y = (0.5 - this.v.y * 0.5) * this.h;
-      if (e.def.brain === 'campana' && distXZ(e.pos, p.pos) < 6.5 && sim.hostiles < 3) this.bellLabel(e, x, y, u);
-      if (e.def.brain !== 'campana' && (e.sinceHit < 240 || p.lock === e)) this.bar(e, x, y, u);
+      if (e.def.brain === 'campana' && !e.chime && distXZ(e.pos, p.pos) < 6.5 && sim.hostiles < 3) this.bellLabel(e, x, y, u);
+      if (e.def.brain !== 'campana' && e !== sim.region?.boss.enemy && (e.sinceHit < 240 || p.lock === e)) this.bar(e, x, y, u);
       if (p.lock === e) this.reticle(at, e, cam, u);
       if (p.counter > 0 && e.state === 'aturdido') this.counter(at, e, cam, p.counter / ticks(COUNTER_MS), u);
       if (this.debugLabels) {

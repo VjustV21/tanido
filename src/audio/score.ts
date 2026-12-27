@@ -79,3 +79,77 @@ export function hitNote(step: number, n: number): number {
   const k = n % 6;
   return chord[k % 3]! + 12 * Math.floor(k / 3);
 }
+
+/** Una partitura: tempo, notas y armonía. Todas comparten las siete capas, así que el juego las mezcla igual. */
+export interface Score {
+  stepSeconds: number;
+  notesAt: (step: number) => Note[];
+  chordAt: (step: number) => readonly number[];
+  hitNote: (step: number, n: number) => number;
+}
+export const COMBAT: Score = { stepSeconds: STEP_SECONDS, notesAt, chordAt, hitNote };
+
+const climb = (chords: (step: number) => readonly number[]) => (step: number, n: number): number => {
+  const c = chords(step);
+  return c[(n % 6) % 3]! + 12 * Math.floor((n % 6) / 3);
+};
+const wrap = (step: number, n: number): number => ((step % n) + n) % n;
+
+/** Paseo por el barrio: casi nada, a 66. Una nota de campana que llega tarde y un coro que respira. */
+const WALK_CHORDS: readonly (readonly number[])[] = [[0, 3, 7], [-4, 0, 3], [-7, 0, 5], [-5, -2, 2]];
+const WALK_BELL: readonly [bar: number, step: number, degree: number, octave: number][] = [[0, 6, 2, 1], [1, 9, 1, 1], [2, 3, 0, 2], [2, 11, 2, 1], [3, 7, 1, 1]];
+const walkChord = (step: number): readonly number[] => WALK_CHORDS[Math.floor(wrap(step, 64) / 16)]!;
+export const WALK: Score = {
+  stepSeconds: 60 / 66 / 4,
+  chordAt: walkChord,
+  hitNote: climb(walkChord),
+  notesAt: (step) => {
+    const s = wrap(step, 64);
+    const bar = Math.floor(s / 16);
+    const i = s % 16;
+    const chord = walkChord(step);
+    const out: Note[] = [];
+    if (i === 0) for (const n of chord) out.push({ layer: 0, voice: 'coro', semi: n, gain: 0.42 });
+    if (i === 0) out.push({ layer: 0, voice: 'bajo', semi: chord[0]!, gain: 0.35 });
+    if ([2, 5, 8, 12].includes(i)) out.push({ layer: 0, voice: 'cuerda', semi: chord[(i + bar) % 3]! + 12, gain: 0.4 });
+    for (const [b, st, d, o] of WALK_BELL) if (b === bar && st === i) out.push({ layer: 0, voice: 'campana', semi: chord[d]! + 12 * o, gain: 0.4 });
+    return out;
+  },
+};
+
+/** El Campanero Hueco: compás de doce a 144, con su campana doblando en cada entrada y el bajo cojeando detrás. */
+const DUEL_BAR = 12;
+const DUEL_CHORDS: readonly (readonly number[])[] = [[0, 3, 7], [1, 5, 8], [0, 3, 7], [-2, 1, 5], [-4, 0, 3], [-7, -4, 0], [1, 5, 8], [-1, 2, 5]];
+const DUEL_STEPS = DUEL_BAR * DUEL_CHORDS.length;
+const DUEL_LEAD: readonly [bar: number, step: number, degree: number, octave: number][] = [
+  [0, 0, 0, 2], [0, 6, 2, 1], [1, 0, 1, 1], [1, 3, 2, 1], [1, 9, 1, 1], [2, 0, 0, 2], [2, 9, 1, 2], [3, 0, 2, 1], [3, 6, 1, 1],
+  [4, 0, 2, 1], [4, 6, 1, 1], [4, 9, 2, 1], [5, 0, 2, 1], [5, 6, 0, 2], [6, 0, 1, 1], [6, 3, 2, 1], [6, 6, 0, 2], [7, 0, 2, 1], [7, 6, 1, 1], [7, 9, 0, 1],
+];
+const duelChord = (step: number): readonly number[] => DUEL_CHORDS[Math.floor(wrap(step, DUEL_STEPS) / DUEL_BAR)]!;
+export const BOSS: Score = {
+  stepSeconds: 60 / 144 / 3,
+  chordAt: duelChord,
+  hitNote: climb(duelChord),
+  notesAt: (step) => {
+    const s = wrap(step, DUEL_STEPS);
+    const bar = Math.floor(s / DUEL_BAR);
+    const i = s % DUEL_BAR;
+    const chord = duelChord(step);
+    const out: Note[] = [];
+    const add = (layer: number, voice: Voice, semi: number, gain: number): void => void out.push({ layer, voice, semi, gain });
+    // Fondo: el doble de la campana y un pulso que nunca cae donde se espera.
+    if (i === 0) add(0, 'toque', chord[0]!, 0.75);
+    if (i === 0 || i === 7) add(0, 'bombo', 0, i === 0 ? 0.95 : 0.6);
+    if ([0, 3, 5, 6, 9, 11].includes(i)) add(1, 'bajo', chord[0]!, i % 6 === 0 ? 1 : 0.62);
+    if (i === 3 || i === 9) add(2, 'parche', 0, 0.85);
+    if (i === 10 || (bar === 7 && i >= 6)) add(2, 'parche', i - 10, 0.4);
+    add(3, 'cuerda', chord[[0, 1, 2, 1, 2, 0][i % 6]!]! + 12, i % 3 === 0 ? 0.7 : 0.42);
+    if (i % 3 === 0) add(3, 'chapa', 0, i % 6 === 3 ? 0.65 : 0.3);
+    if (i === 0) for (const n of chord) add(4, 'coro', n + 12, 0.6);
+    if (i === 6) add(4, 'bombo', 0, 0.4);
+    for (const [b, st, d, o] of DUEL_LEAD) if (b === bar && st === i) add(5, 'campana', chord[d]! + 12 * o, 0.8);
+    if (i % 6 === 0) add(6, 'toque', chord[0]! + (i ? 12 : 0), i ? 0.5 : 1);
+    if (i % 3 === 2) add(6, 'cuerda', chord[(i + bar) % 3]! + 24, 0.5);
+    return out;
+  },
+};

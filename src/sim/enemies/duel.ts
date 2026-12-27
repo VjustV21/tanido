@@ -30,6 +30,8 @@ export class DuelMind {
     const d = distXZ(e.pos, p.pos);
     e.face(yawTo(e.pos, p.pos), 11, scale);
     if (debug.freezeAi || !p.alive) return e.brake(30, scale);
+    // Fuera de su torre nadie lleva las fases: las dicta la vida que le queda.
+    if (!e.sim.region) this.phase = e.hp > e.def.hp * 0.66 ? 1 : e.hp > e.def.hp * 0.32 ? 2 : 3;
     if (this.pressed >= PATIENCE && d < 3.6) return this.hop(e);
 
     this.wait -= scale;

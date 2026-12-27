@@ -265,6 +265,74 @@ export class Effects {
         fx.sparks(p, 0, 14, 7, 6.28, CORAL, 0.06, 0.6);
         fx.puffs(p, 4, 0.1, 1.4, PAL.wax, 0.4, 0.3);
         break;
+      case 'hop':
+        p.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
+        fx.puffs(p, 8, 0.4, 2.4, DUST, 0.6, 0.32);
+        break;
+      case 'chime':
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        for (const [size, max, alpha] of [[16, 1, 0.6], [9, 0.7, 0.5]] as const) fx.add('ring', p, { color: CORAL, size, max, alpha });
+        fx.sparks(p, 0, 34, 13, 6.28, EMBER, 0.05, 0.9);
+        this.flare(p, CORAL, 24, 0.5);
+        feel.shake(0.36);
+        feel.kick(-3);
+        break;
+      case 'mover':
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        if (e.end) fx.puffs(p, 14, 1.6, 3.4, DUST, 1.1, 0.5);
+        break;
+      case 'checkpoint':
+        p.set(e.pos.x, e.pos.y + 0.15, e.pos.z);
+        fx.add('ring', p, { color: gold, size: 4.5, max: 0.8, alpha: 0.8 });
+        if (e.first) fx.sparks(p, 0, 18, 6, 6.28, gold, 0.045, 0.9);
+        break;
+      case 'echoHeard':
+        p.set(e.pos.x, e.pos.y + 1.25, e.pos.z);
+        fx.sparks(p, 0, 22, 4, 6.28, CORAL, 0.045, 1);
+        fx.add('ring', p, { color: CORAL, size: 3, max: 0.7, alpha: 0.6 });
+        break;
+      case 'bossEnter':
+        p.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
+        fx.add('ring', p, { color: CORAL, size: 11, max: 0.8, alpha: 0.9 });
+        feel.shake(0.7);
+        feel.kick(-6);
+        break;
+      case 'bossPhase':
+        p.set(e.pos.x, e.pos.y + 2.4, e.pos.z);
+        for (const [size, max, alpha] of [[20, 1, 0.55], [11, 0.7, 0.6]] as const) fx.add('ring', p, { color: CORAL, size, max, alpha });
+        fx.sparks(p, 0, 46, 16, 6.28, EMBER, 0.06, 0.9);
+        this.flare(p, CORAL, 30, 0.5);
+        feel.shake(0.75);
+        feel.kick(-8);
+        break;
+      case 'crumble':
+        for (let i = 0; i < 9; i++) {
+          p.set(e.pos.x + Math.sin(i * 0.7) * 9, e.pos.y, e.pos.z + Math.cos(i * 0.7) * 9);
+          fx.puffs(p, 6, 2, 4, DUST, 1.5, 0.8);
+        }
+        feel.shake(0.75);
+        break;
+      case 'bossKneel':
+        p.set(e.pos.x, e.pos.y + 1.4, e.pos.z);
+        star(4, CORAL, 0.3, 0.3);
+        fx.sparks(p, 0, 40, 12, 6.28, EMBER, 0.06, 0.9);
+        feel.shake(0.5);
+        break;
+      case 'finale':
+        p.set(e.pos.x, e.pos.y + 1.6, e.pos.z);
+        star(7, WHITE, 0.5, 0.2);
+        for (const [size, max] of [[26, 1.6], [16, 1.1], [8, 0.7]] as const) fx.add('ring', p, { color: gold, size, max, alpha: 0.6 });
+        fx.sparks(p, 0, 70, 20, 6.28, gold, 0.06, 1.2);
+        this.flare(p, gold, 40, 0.8);
+        feel.shake(0.75);
+        feel.kick(-10);
+        feel.screenFlash('repique', 1.4);
+        break;
+      case 'ring':
+      case 'encounter':
+      case 'learned':
+      case 'regionDone':
+      case 'progress':
       case 'hookCast':
       case 'wave':
       case 'wavesClear':

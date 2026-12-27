@@ -1,4 +1,4 @@
-import { LAYERS, STEP_SECONDS, chordAt, hitNote, mix, notesAt, type Voice } from './score';
+import { LAYERS, type Score, type Voice } from './score';
 import type { SoundName } from './synth';
 
 const VOICES: Record<Voice, { sound: SoundName; gain: number }> = {
@@ -14,7 +14,7 @@ const VOICES: Record<Voice, { sound: SoundName; gain: number }> = {
 /** Se programa con esta antelación: el reloj del audio no depende de los cuadros. */
 const AHEAD = 0.14;
 
-/** Toca la partitura. Las siete capas corren siempre a la vez; el juego solo sube y baja faders. */
+/** Toca una partitura. Las siete capas corren siempre a la vez; el juego solo sube y baja faders. */
 export class Music {
   private readonly faders: GainNode[];
   private step = 0;
@@ -27,6 +27,7 @@ export class Music {
     private readonly ctx: AudioContext,
     out: AudioNode,
     private readonly bank: ReadonlyMap<SoundName, AudioBuffer>,
+    private readonly score: Score,
   ) {
     this.faders = Array.from({ length: LAYERS }, () => {
       const g = ctx.createGain();
@@ -42,8 +43,9 @@ export class Music {
     return this.levels;
   }
 
-  set(rank: number, fighting: boolean, repique: boolean): void {
-    mix(rank, fighting, repique).forEach((v, i) => {
+  /** Volumen de cada capa. */
+  set(levels: readonly number[]): void {
+    levels.forEach((v, i) => {
       if (v === this.levels[i]) return;
       this.levels[i] = v;
       // Entra rápido, para que se note el mérito; se va despacio, sin castigo brusco.
@@ -57,17 +59,17 @@ export class Music {
     if (now - this.lastHit < 0.03) return null;
     this.streak = now - this.lastHit < 1.2 ? this.streak + 1 : 0;
     this.lastHit = now;
-    return hitNote(this.step, this.streak);
+    return this.score.hitNote(this.step, this.streak);
   }
 
   /** Acorde que sonará dentro de `ahead` segundos: lo programado va siempre un poco por delante. */
   chord(ahead = 0): readonly number[] {
-    return chordAt(this.step - Math.ceil((this.next - this.ctx.currentTime - ahead) / STEP_SECONDS));
+    return this.score.chordAt(this.step - Math.ceil((this.next - this.ctx.currentTime - ahead) / this.score.stepSeconds));
   }
   /** Segundos hasta el próximo tiempo fuerte. */
   get beat(): number {
     const left = (4 - (this.step % 4)) % 4;
-    return Math.max(0, this.next - this.ctx.currentTime + left * STEP_SECONDS);
+    return Math.max(0, this.next - this.ctx.currentTime + left * this.score.stepSeconds);
   }
 
   private pump(): void {
@@ -77,7 +79,7 @@ export class Music {
     // Tras una pestaña dormida, no recupera lo perdido de golpe.
     if (this.next < now - 0.05) this.next = now + 0.03;
     while (this.next < now + AHEAD) {
-      for (const n of notesAt(this.step)) {
+      for (const n of this.score.notesAt(this.step)) {
         if (this.faders[n.layer]!.gain.value < 0.01 && !this.levels[n.layer]) continue;
         const v = VOICES[n.voice];
         const buffer = this.bank.get(v.sound);
@@ -91,7 +93,7 @@ export class Music {
         src.start(this.next);
       }
       this.step++;
-      this.next += STEP_SECONDS;
+      this.next += this.score.stepSeconds;
     }
   }
 }

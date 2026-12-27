@@ -38,6 +38,18 @@ export function buzzFor(e: SimEvent): Buzz | null {
       return [0, 0.35, 35];
     case 'charge':
       return e.full ? [0.3, 0.8, 90] : null;
+    case 'chime':
+      return [0.8, 0.5, 260];
+    case 'checkpoint':
+      return [0, 0.4, 90];
+    case 'bossEnter':
+      return [1, 0.4, 380];
+    case 'bossPhase':
+      return [1, 0.8, 320];
+    case 'crumble':
+      return [1, 0.7, 900];
+    case 'finale':
+      return [1, 1, 700];
     case 'land':
       if (e.load > 0 && e.speed > 8) return [Math.min(0.7, 0.2 + e.speed * 0.02) * e.load, 0, 90];
       return e.speed > 16 ? [0.3, 0, 70] : null;

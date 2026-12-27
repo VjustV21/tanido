@@ -317,6 +317,12 @@ export const LEGS: Record<string, (b: Pilot) => void> = {
     b.fight(600);
   },
 };
+/** Terminado el duelo, se sale del pozo por el vano y se vuelve al atrio. */
+export function leave(b: Pilot): void {
+  b.d.until(() => b.run.progress.done, 900);
+  b.goTo('vano', pt(0, 20, -198.5));
+  b.goTo('atrio', pt(0, 10, -183), 3);
+}
 export const ORDER = ['patio', 'gradas', 'oeste', 'este', 'corro', 'atrio', 'subida', 'jefe'] as const;
 
 export const DUEL: Partial<Progress> = { checkpoint: 'cima', cleared: ['patio', 'plaza', 'cera', 'telas', 'atrio'], rung: ['gradas', 'oeste', 'este'] };

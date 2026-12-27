@@ -20,6 +20,8 @@ export interface CylinderSolid {
   r: number;
   hh: number;
   surface: Surface;
+  /** Lo dibuja su adorno, no el sólido. */
+  bare?: boolean;
 }
 export type Solid = BoxSolid | CylinderSolid;
 
@@ -94,6 +96,8 @@ export interface Goal {
   done: (p: Progress) => boolean;
   /** Puntos de paso, en orden; el último es el destino. */
   path: readonly Vec3[];
+  /** Otro camino igual de bueno: se marca el que quede más cerca. */
+  alt?: readonly Vec3[];
 }
 
 export interface BossDef {
@@ -104,6 +108,8 @@ export interface BossDef {
   zones: readonly Zone[];
   entries: readonly Spot[];
   gates: readonly string[];
+  /** Se mueven al vencerlo. */
+  moves: readonly string[];
   /** Sólidos que desaparecen al hundirse el suelo. */
   floor: readonly BoxSolid[];
 }

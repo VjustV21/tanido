@@ -1,9 +1,14 @@
 import { CHARACTERS, MAIN, type CharacterId } from '../sim/characters';
 import type { WeaponId } from '../sim/combat/types';
+import { CAIDA } from '../sim/level/caida';
+import type { Progress } from '../sim/level/types';
+import { repairProgress } from '../sim/region';
 
-/** Partida de un personaje. Por ahora, el arma con la que se empieza. */
+/** Partida de un personaje: el arma con la que empieza y lo que lleva hecho en cada región. */
 export interface SaveGame {
   weapon: WeaponId;
+  /** Sin entrada, esa región está sin empezar. */
+  regions?: Record<string, Progress>;
 }
 /** Todo lo guardado: quién está elegido y una partida por personaje. */
 export interface SaveFile {
@@ -27,8 +32,13 @@ const read = (key: string): Loose | null => {
 function repair(id: CharacterId, raw: unknown): SaveGame | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const { weapons } = CHARACTERS[id];
-  const { weapon } = raw as Partial<SaveGame>;
-  return { ...raw, weapon: weapons.includes(weapon!) ? weapon! : weapons[0] };
+  const { weapon, regions } = raw as Partial<SaveGame>;
+  const out: SaveGame = { ...raw, weapon: weapons.includes(weapon!) ? weapon! : weapons[0] };
+  if (regions === undefined) return out;
+  if (!regions || typeof regions !== 'object') delete out.regions;
+  // Las regiones que esta versión no conoce se quedan como están.
+  else if (regions['caida'] !== undefined) out.regions = { ...regions, caida: repairProgress(CAIDA.region!, regions['caida']) };
+  return out;
 }
 
 export function loadSave(): SaveFile {

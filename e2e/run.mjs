@@ -1,6 +1,7 @@
 // Verificación en navegador real. Uso: npm run build && npm run e2e [-- nombre ...]
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { build } from 'vite';
 import { advance, launch, manual } from './lib.mjs';
 
 const st = (page, expr) => page.evaluate((s) => new Function('g', `return ${s}`)(window.tanido), expr);
@@ -18,9 +19,20 @@ const until = async (page, cond, max = 600) => {
   assert.ok(n >= 0, `no se cumplió: ${cond}`);
   return n;
 };
+/** Lleva el foco a una fila del menú con las flechas y la acepta. */
+const pick = async (page, name) => {
+  for (let i = 0; !name.test(await page.locator('.fila.activa').textContent()); i++) {
+    assert.ok(i < 16, `no está en el menú: ${name}`);
+    await page.keyboard.press('ArrowDown');
+  }
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => window.tanido.ready);
+};
+const saveOf = (page, id) => st(page, `JSON.parse(localStorage.getItem('tanido.partidas.v2'))?.games?.${id}`);
+/** Entra en la sala de pruebas desde el inicio. */
 const enter = async (page, setup = '') => {
   await manual(page);
-  await page.keyboard.press('Enter');
+  await pick(page, /Sala de pruebas/);
   await advance(page, 4);
   if (setup) await page.evaluate((s) => new Function('g', s)(window.tanido), setup);
 };
@@ -139,7 +151,7 @@ const fullGame = (id, usePad) => async ({ page, shot, errors }) => {
   const press = await hands(page, usePad);
   await advance(page, 20);
   const line = () => page.locator('.fila.activa').textContent();
-  assert.match(await line(), /Continuar/);
+  assert.match(await line(), /Empezar/, 'una partida de antes de haber región no la tiene empezada');
   // Elegir: el foco no desaparece nunca y la ficha cambia con él.
   await press('down');
   assert.match(await line(), /Personajes/);
@@ -155,8 +167,9 @@ const fullGame = (id, usePad) => async ({ page, shot, errors }) => {
   await advance(page, 40);
   assert.equal(await st(page, 'g.foyer.picked ?? g.saves.chosen'), id, 'sale en la portada');
   await press('up');
-  assert.doesNotMatch(await line(), /Continuar/, 'su partida está sin empezar');
+  while (!/Sala de pruebas/.test(await line())) await press('down');
   await press('ok');
+  await page.evaluate(() => window.tanido.ready);
   await advance(page, 5);
   assert.deepEqual(await st(page, '[g.menu.open, g.sim.player.weapon]'), [false, first]);
   assert.equal(await st(page, `JSON.parse(localStorage.getItem('tanido.partidas.v2')).games.${other}.weapon`), saved.games[other].weapon, 'la otra partida, intacta');
@@ -212,14 +225,166 @@ const fullGame = (id, usePad) => async ({ page, shot, errors }) => {
   await manual(page);
   const again = await hands(page, usePad);
   await advance(page, 20);
-  assert.match(await line(), /Continuar/);
+  while (!/Sala de pruebas/.test(await line())) await again('down');
   await again('ok');
+  await page.evaluate(() => window.tanido.ready);
   await advance(page, 5);
   assert.deepEqual(await st(page, '[g.menu.open, g.who.def.id, g.sim.player.weapon]'), [false, id, second], 'continúa donde estaba');
   assert.deepEqual(errors, []);
 };
 
+/** La región entera en el juego de verdad, con una recarga a mitad. */
+const fullRegion = (id) => async ({ page, shot, errors }) => {
+  await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), { chosen: id, games: {} });
+  const load = async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await manual(page);
+    await page.addScriptTag({ content: await pilotCode, type: 'module' });
+    await page.waitForFunction(() => window.leg);
+  };
+  await load();
+  assert.match(await page.locator('.fila.activa').textContent(), /Empezar/);
+  await pick(page, /Empezar/);
+  await advance(page, 30);
+  assert.deepEqual(await st(page, '[g.level, g.menu.open, g.sim.region.checkpoint.id]'), ['caida', false, 'descansillo']);
+  assert.match(await page.locator('.region .consejo').textContent(), /W A S D/);
+  const play = async (name) => {
+    const r = await page.evaluate((n) => { const r = window.leg(window.tanido, n); window.tanido.draw(); return r; }, name);
+    await shot(`region-${id}-${name}`);
+    return r;
+  };
+  let seconds = 0;
+  for (const name of ['patio', 'gradas']) seconds += (await play(name)).seconds;
+  const before = (await saveOf(page, id)).regions.caida;
+  assert.deepEqual([before.cleared, before.rung, before.checkpoint], [['patio', 'plaza'], ['gradas'], 'plaza']);
+  await load();
+  assert.match(await page.locator('.fila.activa').textContent(), /Continuar.*Plaza de la Media Hora/);
+  await pick(page, /Continuar/);
+  await advance(page, 5);
+  assert.equal(await st(page, 'g.sim.region.checkpoint.id'), 'plaza');
+  assert.equal(await st(page, 'g.sim.hostiles'), 0, 'los vencidos no vuelven');
+  const fell = [];
+  for (const name of ['oeste', 'este', 'corro', 'atrio', 'subida', 'jefe']) {
+    const r = await play(name);
+    seconds += r.seconds;
+    fell.push(...r.fell);
+  }
+  await until(page, `g.menu.open`, 1200);
+  assert.equal(await st(page, 'g.menu.page'), 'final');
+  await shot(`region-${id}-final`);
+  await pick(page, /Seguir por el barrio/);
+  await play('salida');
+  const { caida } = (await saveOf(page, id)).regions;
+  assert.deepEqual([caida.done, caida.boss, caida.cleared.length], [true, 3, 6]);
+  await load();
+  assert.match(await page.locator('.fila.activa').textContent(), /Continuar.*terminada/);
+  console.log(`    ${id}: ${seconds} s de juego, ${caida.deaths} muertes, caídas: ${fell.join(', ') || 'ninguna'}`);
+  assert.deepEqual(errors, []);
+};
+const pilotCode = build({ configFile: false, logLevel: 'error', build: { write: false, target: 'es2022', minify: false, lib: { entry: new URL('./pilot.ts', import.meta.url).pathname, formats: ['es'] } } }).then((r) => `${[r].flat()[0].output[0].code}\nwindow.leg = leg;`);
+
 const cases = {
+  regionTanedora: fullRegion('tanedora'),
+  regionYugen: fullRegion('yugen'),
+
+  async regionMenus({ page, shot, errors }) {
+    // Con mando: empezar, pausar, volver a reunirse, salir, continuar, sala y borrar.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await manual(page);
+    const press = await hands(page, true);
+    await advance(page, 20);
+    const line = () => page.locator('.fila.activa').textContent();
+    const choose = async (name) => {
+      for (let i = 0; !name.test(await line()); i++) {
+        assert.ok(i < 16, `no está en el menú: ${name}`);
+        await press('down');
+      }
+      await press('ok');
+      await page.evaluate(() => window.tanido.ready);
+      await advance(page, 3);
+    };
+    await choose(/Empezar/);
+    assert.deepEqual(await st(page, '[g.level, g.menu.open]'), ['caida', false]);
+    await advance(page, 20);
+    assert.match(await page.locator('.region .consejo').textContent(), /Stick izq\./, 'los consejos hablan del mando');
+    await page.evaluate(() => { const { sim } = window.tanido; sim.region.skip(); sim.region.skip(); });
+    await advance(page, 60);
+    const place = await st(page, 'g.sim.region.checkpoint.name');
+    await page.evaluate(() => window.tanido.sim.player.respawnAt(8, 8.1, -104, 0));
+    await advance(page, 3);
+    await pause(page);
+    await advance(page, 2);
+    assert.match(await page.locator('.panel').first().textContent(), /Encuentros \d de 6/);
+    await shot('region-pausa');
+    await choose(/Volver al punto de reunión/);
+    await advance(page, 5);
+    assert.ok(await st(page, 'Math.hypot(g.sim.player.pos.x - g.sim.region.checkpoint.x, g.sim.player.pos.z - g.sim.region.checkpoint.z) < 1'));
+    await pause(page);
+    await choose(/Salir al inicio/);
+    await advance(page, 20);
+    await shot('region-inicio');
+    while (!/Continuar/.test(await line())) await press('up');
+    assert.ok((await line()).includes(place));
+    await choose(/Continuar/);
+    assert.equal(await st(page, 'g.sim.region.checkpoint.name'), place);
+    await pause(page);
+    await choose(/Salir al inicio/);
+    await choose(/Sala de pruebas/);
+    assert.deepEqual(await st(page, '[g.level, g.sim.region ?? null]'), ['sala', null]);
+    await advance(page, 5);
+    await shot('region-sala-despues');
+    await pause(page);
+    await choose(/Salir al inicio/);
+    await choose(/Créditos/);
+    await shot('region-creditos');
+    await press('back');
+    // Borrar pide confirmación y el foco empieza en «No».
+    await choose(/Empezar de nuevo/);
+    assert.match(await line(), /No, volver/);
+    await shot('region-borrar');
+    await press('ok');
+    assert.equal((await saveOf(page, 'tanedora')).regions.caida.checkpoint, 'plaza');
+    await choose(/Empezar de nuevo/);
+    await choose(/Sí, borrar/);
+    assert.equal(await st(page, 'g.sim.region.checkpoint.id'), 'descansillo');
+    assert.deepEqual((await saveOf(page, 'tanedora')).regions.caida.cleared, []);
+    assert.deepEqual(errors, []);
+  },
+
+  async regionTiempoReal({ page }) {
+    // El bucle de verdad, con teclas sostenidas: andar, saltar, pausar y que se guarde solo.
+    await pick(page, /Empezar/);
+    await page.waitForFunction(() => window.tanido.sim.region && window.tanido.sim.tick > 5);
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction(() => window.tanido.sim.player.pos.z < -8, null, { timeout: 20000 });
+    await page.keyboard.up('KeyW');
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => window.tanido.sim.player.pos.y > 0.6, null, { timeout: 8000 });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => window.tanido.menu.open);
+    assert.ok((await saveOf(page, 'tanedora')).regions.caida.time > 1);
+  },
+
+  async regionMemoria({ page }) {
+    // Entrar y salir no deja nada en la gráfica ni en la escena.
+    await manual(page);
+    const cycle = async () => {
+      for (const where of ['caida', 'sala']) {
+        await page.evaluate(async (w) => { const g = window.tanido; if (!g.menu.open) { g.manual = false; g.pause(); g.manual = true; } await g.go(w); await g.ready; g.advance(12); }, where);
+      }
+      return page.evaluate(() => { const g = window.tanido; const { memory, programs } = g.view.renderer.info; return { geometries: memory.geometries, textures: memory.textures, programs: programs.length, children: g.view.scene.children.length, nodes: document.querySelectorAll('*').length }; });
+    };
+    for (let i = 0; i < 2; i++) await cycle();
+    const a = await cycle();
+    let b;
+    for (let i = 0; i < 4; i++) b = await cycle();
+    console.log(`    entrar y salir: ${JSON.stringify(b)}`);
+    assert.deepEqual(b, a);
+  },
+
   partidaTanedora: fullGame('tanedora', false),
   partidaTanedoraMando: fullGame('tanedora', true),
   partidaYugen: fullGame('yugen', false),
@@ -227,7 +392,7 @@ const cases = {
 
   async tiempoReal({ page, shot }) {
     // Sin modo manual: el bucle de verdad, con teclas sostenidas.
-    await page.keyboard.press('Enter');
+    await pick(page, /Sala de pruebas/);
     await page.waitForFunction(() => window.tanido.sim.tick > 5);
     const z = await st(page, 'g.sim.player.pos.z');
     await page.keyboard.down('KeyW');
@@ -660,7 +825,7 @@ const cases = {
     await page.waitForFunction(() => window.tanido);
     await manual(page);
     await advance(page, 30);
-    assert.match(await page.locator('.fila').first().textContent(), /Continuar/);
+    assert.match(await page.locator('.fila').first().textContent(), /Empezar/);
     assert.equal(await st(page, 'g.foyer !== null && g.who.def.id'), 'tanedora');
     await shot('personajes-portada');
     await page.keyboard.press('ArrowDown');
@@ -675,7 +840,8 @@ const cases = {
     assert.ok(await st(page, 'g.selector.open'), 'con ratón');
     await page.locator('#personajes .actor.activa').click();
     assert.ok(await st(page, '!g.selector.open'));
-    await page.getByText('Continuar').click();
+    await page.getByText('Sala de pruebas').click();
+    await page.evaluate(() => window.tanido.ready);
     await advance(page, 5);
     assert.equal(await st(page, 'g.sim.player.weapon'), 'cuerdas', 'la partida de antes sigue ahí');
     assert.ok(await st(page, 'g.foyer === null'), 'el inicio se desmonta al jugar');
@@ -706,7 +872,7 @@ const cases = {
   async saxo({ page }) {
     // En tiempo real y sin dibujar, para que el ritmo no dependa de la gráfica.
     await asYugen(page, 'vigilia');
-    await page.keyboard.press('Enter');
+    await pick(page, /Sala de pruebas/);
     await page.waitForFunction(() => window.tanido.audio.horn?.takes?.length === 8, null, { timeout: 15000 });
     const r = await page.evaluate(async (A) => {
       const g = window.tanido;
@@ -908,9 +1074,7 @@ const cases = {
   },
 
   async menus({ page, shot }) {
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Enter');
+    await pick(page, /Controles/);
     await shot('13-controles');
     // Reasignar «Ataque ligero» a J con ratón y teclado de verdad.
     await page.getByRole('button', { name: /Ataque ligero/ }).click();

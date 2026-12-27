@@ -2,10 +2,15 @@ import { attackById } from '../sim/combat/arsenal';
 import type { WeaponId } from '../sim/combat/types';
 import type { SimEvent } from '../sim/events';
 import { Music } from './music';
+import { BOSS, COMBAT, LAYERS, WALK, mix } from './score';
 import { CHORD_OF_SEALS, GREETING_LINE, GREETING_SECONDS, degree, longNote, phraseOf, ringingPhrase } from './phrases';
 import { Sax } from './sax';
 import { SOUNDS, render, type SoundName } from './synth';
 import { VOICES, contactOf, type PlayOptions } from './voices';
+
+/** Dónde estamos: en la sala de pruebas nada suena al pasear; en la región, sí. */
+export type Scene = 'sala' | 'paseo' | 'jefe';
+const SILENT = new Array<number>(LAYERS).fill(0);
 
 /** Motor de sonido: capas pregeneradas, reverberación de nave de piedra y compresor final. */
 export class AudioEngine {
@@ -20,7 +25,10 @@ export class AudioEngine {
   private volumes = { fx: 0.8, music: 0.6 };
   private slow = false;
   private filter!: BiquadFilterNode;
-  private music: Music | null = null;
+  private combat: Music | null = null;
+  private walk: Music | null = null;
+  private duel: Music | null = null;
+  private scene: Scene = 'sala';
   /** Solo lo tiene quien lo toca: las muestras se preparan la primera vez que hacen falta. */
   private horn: Sax | null = null;
   private state = { rank: 0, fighting: false, repique: false };
@@ -66,14 +74,29 @@ export class AudioEngine {
       this.bank.set(name, buf);
     });
     this.drone(ctx);
-    this.music = new Music(ctx, this.musicBus, this.bank);
+    this.combat = new Music(ctx, this.musicBus, this.bank, COMBAT);
+    this.walk = new Music(ctx, this.musicBus, this.bank, WALK);
+    this.duel = new Music(ctx, this.musicBus, this.bank, BOSS);
     this.setCombat(this.state.rank, this.state.fighting, this.state.repique);
   }
 
   /** Qué capas de música tocan ahora. */
   setCombat(rank: number, fighting: boolean, repique: boolean): void {
     this.state = { rank, fighting, repique };
-    this.music?.set(rank, fighting, repique);
+    const levels = mix(rank, fighting, repique);
+    const boss = this.scene === 'jefe';
+    this.combat?.set(boss ? SILENT : levels);
+    // En el duelo, pulso, bajo y parche suenan siempre: el estilo suma encima.
+    this.duel?.set(boss ? levels.map((v, i) => (i < 3 ? 1 : v)) : SILENT);
+    this.walk?.set(SILENT.map((_, i) => (i === 0 && this.scene === 'paseo' && !levels[0] ? 1 : 0)));
+  }
+  /** Qué partitura manda. */
+  setScene(scene: Scene): void {
+    this.scene = scene;
+  }
+  /** La que está sonando: afina los golpes y da el acorde al saxofón. */
+  private get music(): Music | null {
+    return this.scene === 'jefe' ? this.duel : this.combat;
   }
   get layers(): readonly number[] {
     return this.music?.active ?? [];
@@ -420,6 +443,60 @@ export class AudioEngine {
         break;
       case 'bell':
         if (e.calls >= 10) this.play('bigToll', { at: e.pos });
+        break;
+      case 'hop':
+        this.play('gust', { at: e.pos, rate: 1.4 });
+        break;
+      case 'ring':
+        this.play('grind', { at: e.pos, gain: 0.8, rate: 1.7 });
+        break;
+      case 'chime':
+        this.play('bigToll', { at: e.pos, gain: 1.1, rate: 1.5 });
+        this.play('toll', { at: e.pos, rate: 0.75, delay: 0.18 });
+        break;
+      case 'mover':
+        if (e.look === 'puerta') this.play(e.end ? 'boom' : 'grind', { at: e.pos, gain: e.end ? 0.5 : 1 });
+        else {
+          this.play(e.end ? 'boom' : 'stones', { at: e.pos, gain: 0.9 });
+          if (e.end) this.play('stones', { at: e.pos });
+        }
+        break;
+      case 'checkpoint':
+        this.play('toll', { rate: 1.5, gain: 0.6 });
+        if (e.first) this.play('perfect', { gain: 0.5, rate: 0.75, delay: 0.1 });
+        break;
+      case 'encounter':
+        if (e.on) this.play('horn', { rate: 0.8, gain: 0.7 });
+        else this.play('toll', { rate: 0.6, gain: 0.9, delay: 0.3 });
+        break;
+      case 'echoHeard':
+        this.play('whisper');
+        this.play('glass', { gain: 0.6, rate: 0.6 });
+        break;
+      case 'learned':
+        this.play('tick', { gain: 0.5, rate: 1.5 });
+        break;
+      case 'bossEnter':
+        this.play('bigToll', { rate: 0.8 });
+        this.play('horn', { rate: 0.6, delay: 0.25 });
+        break;
+      case 'bossPhase':
+        this.play('burst', { rate: 0.7 });
+        this.play('quake', { delay: 0.1 });
+        break;
+      case 'crumble':
+        this.play('collapse');
+        break;
+      case 'bossKneel':
+        this.play('shatter', { at: e.pos, rate: 0.7 });
+        this.play('bigToll', { rate: 0.6, delay: 0.2 });
+        break;
+      case 'finale':
+        this.play('burst', { rate: 0.5, gain: 1.2 });
+        this.play('collapse', { delay: 1.4, rate: 0.8 });
+        break;
+      case 'regionDone':
+        this.play('bigToll', { rate: 1 });
         break;
     }
   }

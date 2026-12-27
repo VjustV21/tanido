@@ -45,8 +45,11 @@ export class Driver {
     let pressed = 0;
     for (const n of press) pressed |= Act[n];
     const frame: InputFrame = { mx: this.move.x, mz: this.move.z, pressed, held: this.held | pressed, camYaw: this.camYaw };
-    this.sim.step(frame);
+    this.advance(frame);
     for (const e of this.sim.events) this.log.push({ ...e, tick: this.sim.tick });
+  }
+  protected advance(frame: InputFrame): void {
+    this.sim.step(frame);
   }
   run(n: number): void {
     for (let i = 0; i < n; i++) this.tick();
