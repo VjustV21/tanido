@@ -1,4 +1,5 @@
 import { Color } from 'three';
+import { madeOf } from '../../geo';
 
 const c = (hex: string): Color => new Color(hex);
 /** Marfil, porcelana y jade: frío y claro donde la Tañedora es índigo y coral. */
@@ -30,3 +31,6 @@ export const TONE = {
   boot: c('#4a3a35'),
   leather: c('#6b4a33'),
 } as const;
+madeOf('steel', TONE.steel, TONE.steelDark, TONE.silver);
+madeOf('bronze', TONE.brass, TONE.brassDark);
+madeOf('cloth', TONE.ivory, TONE.ivoryShade, TONE.under, TONE.lead, TONE.leadDark, TONE.coal, TONE.leather, TONE.boot);

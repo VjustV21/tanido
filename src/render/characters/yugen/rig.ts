@@ -1,3 +1,4 @@
+import { cached } from '../../geo';
 import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../../../core/math';
 import { ticks } from '../../../core/time';
@@ -97,7 +98,7 @@ export class YugenRig extends BodyRig {
     super(
       scene,
       {
-        skeleton: SKELETON, parts: buildParts, clips: { ...SWORD_CLIPS, ...HORN_CLIPS },
+        skeleton: SKELETON, parts: () => cached('yugen', buildParts), clips: { ...SWORD_CLIPS, ...HORN_CLIPS },
         panels: PANELS, sole: SOLE, loose: LOOSE,
         // Peso: pisa de verdad, cae doblando las rodillas y la tela tarda en moverse y en pararse.
         gait: { cycle: [1.12, 0.66], full: 7.5, reach: 0.98, bob: 0.045 },

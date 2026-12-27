@@ -6,8 +6,8 @@ import type { Enemy } from '../../sim/enemies/enemy';
 import type { Player } from '../../sim/player/player';
 import { boneMatrix } from '../anim/ik';
 import { Batches, type Flash } from '../batch';
-import { Geo } from '../geo';
-import { stylized } from '../materials';
+import { Geo, WROUGHT } from '../geo';
+import { wornMaterial } from '../world/material';
 import { PAL } from '../palette';
 import { AIM, WHIP_FEEL, aimAt, contactTick, phaseOf } from './clips';
 import { Lash } from './lash';
@@ -130,24 +130,26 @@ export class WhipRig {
       scene,
       {
         // Plomada de bronce con una muesca encendida: marca dónde está la punta.
-        weight: new Geo()
-          .lathe([[0.008, 0.02], [0.03, 0.005], [0.036, -0.03], [0.05, -0.075], [0.03, -0.125], [0.004, -0.165]], 6, PAL.bronze, { vary: 0.22 })
+        weight: new Geo(WROUGHT)
+          .shell([[0.008, 0.02], [0.03, 0.005], [0.036, -0.03], [0.05, -0.075], [0.03, -0.125], [0.004, -0.165]], 10, PAL.bronze, { dent: 0.05 }, { vary: 0.14 })
+          .torus(0.049, 0.006, 8, PAL.patina, { at: [0, -0.078, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 })
+          .torus(0.014, 0.005, 7, PAL.bronzeDark, { at: [0, 0.024, 0], vary: 0.2 })
           .torus(0.04, 0.009, 7, PAL.coral, { at: [0, -0.045, 0], rot: [Math.PI / 2, 0, 0], glow: 1.8 })
-          .build(),
-        hook: new Geo()
+          .build(true),
+        hook: new Geo(WROUGHT)
           .box(0.03, 0.1, 0.09, PAL.bronzeDark, { at: [-0.03, 0.045, 0], vary: 0.2 })
           .torus(0.035, 0.012, 8, PAL.bronze, { at: [0.012, 0, 0], rot: [0, Math.PI / 2, 0], vary: 0.2 })
           .cyl(0.013, 0.013, 0.07, 5, PAL.bronze, { at: [-0.004, 0.045, 0], rot: [0, 0, 0.35] })
-          .ico(0.018, 0, PAL.bronze, { at: [0.03, 0.036, 0] })
-          .build(),
+          .ico(0.018, 1, PAL.bronze, { at: [0.03, 0.036, 0] })
+          .build(true),
         // Las dos vueltas que da al puño.
-        grip: new Geo()
+        grip: new Geo(WROUGHT)
           .torus(0.062, 0.021, 9, PAL.straw, { at: [0, 0.018, 0], rot: [Math.PI / 2 + 0.2, 0, 0], vary: 0.18, glow: 0.16 })
           .torus(0.064, 0.021, 9, PAL.straw, { at: [0, -0.02, 0], rot: [Math.PI / 2 - 0.16, 0, 0], vary: 0.18, glow: 0.16 })
-          .build(),
+          .build(true),
       },
       // En los giros altos la pesa pasa rozando la cámara: ahí se desvanece.
-      stylized({ instanced: true, rim: 0.8, near: [1.4, 4] }),
+      wornMaterial({ rim: 0.8, near: [1.4, 4] }),
       6,
     );
   }

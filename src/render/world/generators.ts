@@ -109,6 +109,58 @@ export function drum(rng: Rng, r: number, h: number, bevel: number, damage: numb
   return build(f);
 }
 
+export interface ShellOpts {
+  /** Abolladuras del bronce, 0..1 del radio. */
+  dent?: number;
+  /** Pliegues de la tela y su fondo, 0..1 del radio en el borde de abajo. */
+  folds?: number;
+  depth?: number;
+  /** Metros que puede colgar o faltar en el borde de abajo: jirones de tela o chorretones de cera. */
+  tear?: number;
+  drip?: number;
+}
+/**
+ * Cáscara de revolución [radio, altura] de arriba abajo, suavizada entre los puntos dados. Según las opciones es
+ * bronce golpeado, tela con pliegues y jirones o cera que chorrea: la base común de armas, enemigos y jefes.
+ */
+export function shell(rng: Rng, profile: readonly (readonly [number, number])[], seg: number, o: ShellOpts = {}, fine = 2): BufferGeometry {
+  const at = (i: number): readonly [number, number] => profile[Math.min(profile.length - 1, Math.max(0, i))]!;
+  const rows: [number, number][] = [];
+  for (let i = 0; i < profile.length - 1; i++) for (let k = 0; k < fine; k++) {
+    const t = k / fine;
+    const mid = (j: 0 | 1): number => {
+      const [a, b, c, d] = [at(i - 1)[j], at(i)[j], at(i + 1)[j], at(i + 2)[j]];
+      const v = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+      return Math.min(Math.max(b, c), Math.max(Math.min(b, c), v));
+    };
+    rows.push([mid(0), mid(1)]);
+  }
+  rows.push([...at(profile.length - 1)]);
+  const [p1, p2, p3] = [rng.range(0, 6.3), rng.range(0, 6.3), rng.range(0, 6.3)];
+  const hang = Array.from({ length: seg }, () => (o.drip ? (rng.next() < 0.4 ? -rng.range(0.3, 1) * o.drip : 0) : 0) + (o.tear ? rng.range(-0.4, 1) * o.tear : 0));
+  const down = Math.sign(at(0)[1] - at(profile.length - 1)[1]) || 1;
+  const point = (i: number, j: number): number[] => {
+    const [r, y] = rows[i]!;
+    const c = j % seg;
+    const a = (c / seg) * Math.PI * 2;
+    const t = i / (rows.length - 1);
+    const dent = (o.dent ?? 0) * (Math.sin(a * 2 + p1 + y * 9) * Math.sin(y * 13 + p2 + a) + 0.5 * Math.sin(a * 5 + p3));
+    const fold = o.folds ? (o.depth ?? 0.15) * t ** 1.3 * (Math.sin(a * o.folds + p1) + 0.35 * Math.sin(a * (o.folds * 2 + 1) + p2)) : 0;
+    const R = r * (1 + dent + fold);
+    return [Math.sin(a) * R, y + hang[c]! * down * t ** 6, Math.cos(a) * R];
+  };
+  const pos: number[] = [];
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < seg; j++) {
+    const [a, b, c, d] = [point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)];
+    if (rows[i + 1]![0] > 1e-5) pos.push(...a, ...b, ...c);
+    if (rows[i]![0] > 1e-5) pos.push(...a, ...c, ...d);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Trozo de campana de radio 1: pared con grueso, labio biselado y borde partido. */
 export function bronze(rng: Rng, bevel: number, damage: number): BufferGeometry {
   const span = rng.range(0.7, 1.5);

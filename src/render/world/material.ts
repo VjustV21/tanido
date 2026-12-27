@@ -1,7 +1,9 @@
 import type { MeshStandardMaterial } from 'three';
 import { stylized } from '../materials';
-import type { WorldLook } from './looks';
+import { WORN, type WorldLook } from './looks';
 import { environment, surfaceMaps } from './textures';
+
+let wornEnv: ReturnType<typeof environment> | null = null;
 
 /**
  * Material del mundo: el de siempre (colores por vértice, contorno, atmósfera) más relieve y aspereza
@@ -12,8 +14,12 @@ export function worldMaterial(look: WorldLook, opts: Partial<Parameters<typeof s
   const { local = false, ...rest } = opts;
   const m = stylized({ instanced: false, rim: 0.1, ...rest });
   const inner = m.customProgramCacheKey();
-  m.envMap = environment(look.env);
-  m.addEventListener('dispose', () => m.envMap?.dispose());
+  // Lo que se lleva comparte entorno entre pantallas; el de cada zona se va con ella.
+  if (look === WORN) m.envMap = wornEnv ??= environment(look.env);
+  else {
+    m.envMap = environment(look.env);
+    m.addEventListener('dispose', () => m.envMap?.dispose());
+  }
   m.envMapIntensity = look.env.intensity;
   const { tint, earth, mist } = look;
   const uniforms = {
@@ -59,14 +65,16 @@ if (vKind > -0.5) {
   vec3 p = vTri * uTexel.x, dx = dFdx(p), dy = dFdy(p);
   vec3 ownN = normalize(cross(dFdx(vTri), dFdy(vTri)));
   vec3 w = pow(abs(ownN), vec3(5.0)); w /= w.x + w.y + w.z;
-  vec2 ra; bend = triplanar(layer, p, w, dx, dy, ra);
-  vec3 tone = diffuseColor.rgb * uTint[int(layer)] * mix(0.62, 1.32, ra.y);
+  vec2 ra; bend = triplanar(layer > 5.5 ? 2.0 : layer, p, w, dx, dy, ra);
+  vec3 tone = diffuseColor.rgb * (layer < 3.5 ? uTint[int(layer)] : vec3(1.0)) * mix(0.62, 1.32, ra.y);
   worldRough = ra.x; worldMetal = 0.04;
   if (layer == 2.0) {
     // El óxido se queda en lo hundido y donde resbala el agua.
     float rust = smoothstep(0.62, 0.34, ra.y + faceN.y * 0.08);
     tone = mix(tone * 1.15, uPatina * mix(0.55, 1.0, ra.y), rust * 0.85);
     worldMetal = mix(0.85, 0.1, rust); worldRough = mix(ra.x, 0.85, rust);
+  } else if (layer > 5.5) {
+    worldMetal = 0.7; worldRough = ra.x * 0.85;
   } else if (layer < 1.5) {
     // Tierra: arriba de lo llano y salpicada al pie de los muros. Entra primero por lo hundido.
     float foot = 1.0 - smoothstep(0.0, uEarth.y, vWorld.y - uEarth.x);
@@ -97,3 +105,6 @@ if (vKind > -0.5) {
   m.customProgramCacheKey = () => `world-${local}-${inner}`;
   return m;
 }
+
+/** Armas, enemigos y personajes: el mismo programa, con la textura pegada a cada pieza y sombreado suave. */
+export const wornMaterial = (opts: Partial<Parameters<typeof stylized>[0]> = {}): MeshStandardMaterial => worldMaterial(WORN, { instanced: true, local: true, smooth: true, ...opts });

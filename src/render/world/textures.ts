@@ -51,6 +51,7 @@ function recipes(): { height: Field; rough: (h: number) => number; bump: number 
   const warp = (f: ReturnType<typeof cells>, k: number, u: number, v: number) => f(mod(u + (wx(u, v) - 0.5) * k, 1), mod(v + (wy(u, v) - 0.5) * k, 1));
   const [b1, dent] = [fbm(r, 6, 6, 4), cells(r, 9)];
   const [w1, w2] = [fbm(r, 24, 2, 3), noise(r, 5, 1)];
+  const [fold, run] = [fbm(r, 3, 3, 4), fbm(r, 9, 2, 3)];
   return [
     // Piedra: grano, desconchones y grietas finas que aparecen y se pierden.
     { height: (u, v) => 0.25 + s1(u, v) * 0.75 - (1 - smooth(0, 0.06, warp(crack, 0.22, u, v)[1])) * 0.26 * smooth(0.55, 0.75, s2(u, v)), rough: (h) => 0.95 - h * 0.28, bump: 5 },
@@ -60,6 +61,10 @@ function recipes(): { height: Field; rough: (h: number) => number; bump: number 
     { height: (u, v) => smooth(0, 0.75, dent(u, v)[0]) * 0.35 + b1(u, v) * 0.65, rough: (h) => 0.62 - h * 0.34, bump: 2.6 },
     // Madera: veta a lo alto.
     { height: (u, v) => 0.5 + 0.28 * Math.sin((u * 9 + w2(u, v) * 1.6) * Math.PI * 2) * 0.6 + (w1(u, v) - 0.5) * 0.8, rough: (h) => 0.92 - h * 0.2, bump: 3.2 },
+    // Tela: hilos cruzados sobre arrugas anchas.
+    { height: (u, v) => 0.25 + fold(u, v) * 0.5 + Math.max(Math.sin(u * Math.PI * 80) * Math.sign(Math.sin((u + v) * Math.PI * 40)), Math.sin(v * Math.PI * 80) * -Math.sign(Math.sin((u + v) * Math.PI * 40))) * 0.13, rough: () => 0.94, bump: 2.2 },
+    // Cera: chorreones blandos.
+    { height: (u, v) => 0.3 + run(u, v) * 0.6, rough: (h) => 0.6 - h * 0.2, bump: 3 },
   ];
 }
 

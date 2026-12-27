@@ -5,7 +5,7 @@ import { boneMatrix } from '../anim/ik';
 import { CLIPS as HAMMER_CLIPS, type Pose } from '../anim/pose';
 import { BodyRig, Carried, type ArmFrame, type Rest, type Skeleton } from '../bodyRig';
 import type { Effects } from '../fx/effects';
-import { Geo } from '../geo';
+import { Geo, PLAIN, WROUGHT, cached } from '../geo';
 import { PAL } from '../palette';
 import { WHIP_CLIPS } from '../whips/clips';
 import { WhipRig, type WhipFrame } from '../whips/whipRig';
@@ -14,8 +14,34 @@ const RAD = Math.PI / 180;
 const SKELETON: Skeleton = { hip: 0.94, shoulder: 0.5, shoulderR: 0.215, shoulderL: 0.2, upper: 0.31, fore: 0.33, thigh: 0.47, shin: 0.48 };
 const { upper: UPPER, fore: FORE, thigh: THIGH, shin: SHIN } = SKELETON;
 
+/** El Badajo: asta de madera que engorda donde se agarra y, por cabeza, la lágrima de una campana. */
+function badajo(): Geo {
+  const g = new Geo({ ...WROUGHT, seed: 5 });
+  g.shell([[0.012, 1.1], [0.025, 1.06], [0.022, 0.7], [0.026, 0.42], [0.031, 0.2], [0.026, 0.03], [0.031, -0.14], [0.029, -0.34], [0.034, -0.5], [0.02, -0.52]], 10, PAL.wood, { dent: 0.05 }, { vary: 0.08 });
+  // Cuero en los dos agarres, vuelta a vuelta.
+  for (const y0 of [-0.42, -0.06]) for (let i = 0; i < 9; i++) g.torus(0.03, 0.0065, 8, i % 4 ? PAL.waxDark : PAL.straw, { at: [0, y0 + i * 0.024, 0], rot: [Math.PI / 2 + (i % 2 ? 0.1 : -0.06), 0, 0], vary: 0.14 });
+  for (const y of [-0.14, 0.2, 0.52]) g.shell([[0.028, 0.03], [0.044, 0.018], [0.047, 0], [0.044, -0.018], [0.028, -0.03]], 10, PAL.bronze, { dent: 0.04 }, { at: [0, y, 0], vary: 0.12 });
+  g.shell([[0.03, 0.04], [0.052, 0.01], [0.042, -0.04], [0.016, -0.09], [0, -0.12]], 9, PAL.bronze, { dent: 0.05 }, { at: [0, -0.5, 0], vary: 0.14 });
+  // Cabeza abollada, con dos cordones en relieve como los de una campana y remaches entre ellos.
+  g.shell([[0, 1.64], [0.1, 1.6], [0.13, 1.52], [0.2, 1.47], [0.25, 1.42], [0.27, 1.29], [0.21, 1.15], [0.1, 1.03], [0.05, 0.94], [0.026, 0.9]], 18, PAL.bronze, { dent: 0.045 }, { vary: 0.14 });
+  for (const [y, r, t] of [[1.29, 0.262, 0.026], [1.35, 0.262, 0.011], [1.225, 0.243, 0.011], [1.5, 0.155, 0.014], [1.04, 0.108, 0.013]] as const) g.torus(r, t, 14, t > 0.02 ? PAL.patina : PAL.bronzeDark, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], vary: 0.16 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.ico(0.015, 1, PAL.gold, { at: [Math.sin(a) * 0.287, 1.29, Math.cos(a) * 0.287], vary: 0.2 });
+    if (i % 2) g.box(0.012, 0.1, 0.016, PAL.bronzeDark, { at: [Math.sin(a) * 0.236, 1.43, Math.cos(a) * 0.236], rot: [-0.45, a, 0], vary: 0.2 });
+  }
+  // Grietas encendidas: quebradas, no rectas.
+  for (const [x, y, z, ry, rz, l] of [[0, 1.32, 0.255, 0, 0.45, 0.27], [0.215, 1.36, -0.15, 2.18, -0.3, 0.2], [-0.215, 1.28, -0.15, -2.18, 0.5, 0.24]] as const) {
+    for (const [k, turn] of [[-0.32, 0.35], [0, -0.3], [0.32, 0.28]] as const) {
+      const [u, v] = [-Math.sin(rz) * l * k, Math.cos(rz) * l * k];
+      g.box(0.026 - Math.abs(k) * 0.03, l * 0.42, 0.026, PAL.coral, { at: [x + Math.cos(ry) * u, y + v, z - Math.sin(ry) * u], rot: [0, ry, rz + turn], glow: 3 });
+    }
+  }
+  return g;
+}
+
 function buildParts() {
-  const g = () => new Geo();
+  const g = () => new Geo(PLAIN);
   const pelvis = g()
     .cyl(0.135, 0.19, 0.2, 8, PAL.coat, { at: [0, 0.04, 0], scale: [1, 1, 0.8] })
     .cyl(0.155, 0.155, 0.05, 8, PAL.bronze, { at: [0, 0.13, 0], scale: [1, 1, 0.82] })
@@ -60,19 +86,9 @@ function buildParts() {
     .box(0.2, 0.62, 0.022, PAL.coat, { at: [0, -0.31, 0], vary: 0.05 })
     .box(0.215, 0.045, 0.028, PAL.bronze, { at: [0, -0.6, 0] })
     .box(0.14, 0.03, 0.028, PAL.coatLight, { at: [0, -0.5, 0] });
-  const hammer = g()
-    .cyl(0.024, 0.03, 1.62, 6, PAL.wood, { at: [0, 0.3, 0] })
-    .torus(0.036, 0.013, 6, PAL.bronze, { at: [0, -0.14, 0], rot: [Math.PI / 2, 0, 0] })
-    .torus(0.036, 0.013, 6, PAL.bronze, { at: [0, 0.2, 0], rot: [Math.PI / 2, 0, 0] })
-    .cone(0.05, 0.12, 6, PAL.bronze, { at: [0, -0.55, 0], rot: [Math.PI, 0, 0] })
-    // Cabeza: la lágrima de un badajo de campana.
-    .lathe([[0, 0.92], [0.05, 0.94], [0.1, 1.03], [0.21, 1.15], [0.27, 1.29], [0.245, 1.43], [0.13, 1.52], [0.1, 1.6], [0, 1.64]], 9, PAL.bronze, { vary: 0.22 })
-    .torus(0.262, 0.024, 10, PAL.patina, { at: [0, 1.29, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 })
-    .box(0.03, 0.27, 0.03, PAL.coral, { at: [0, 1.32, 0.245], rot: [0.05, 0, 0.45], glow: 3 })
-    .box(0.03, 0.2, 0.03, PAL.coral, { at: [0.2, 1.36, -0.14], rot: [0, 0.6, -0.3], glow: 3 })
-    .box(0.03, 0.24, 0.03, PAL.coral, { at: [-0.2, 1.28, -0.14], rot: [0, -0.6, 0.5], glow: 3 });
+  const hammer = badajo();
   const parts = { pelvis, chest, head, uarmL, farmL, uarmR, farmR, thigh, shin, boot, panel, hammer };
-  return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build()])) as Record<keyof typeof parts, ReturnType<Geo['build']>>;
+  return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build(true)])) as Record<keyof typeof parts, ReturnType<Geo['build']>>;
 }
 
 /** La Tañedora: el Badajo a la espalda o en las manos y una Cuerda en cada cadera. */
@@ -90,7 +106,7 @@ export class TanedoraRig extends BodyRig {
     super(
       scene,
       {
-        skeleton: SKELETON, parts: buildParts, clips: { ...HAMMER_CLIPS, ...WHIP_CLIPS },
+        skeleton: SKELETON, parts: () => cached('tanedora', buildParts), clips: { ...HAMMER_CLIPS, ...WHIP_CLIPS },
         panels: [-2.5, -1.35, 1.35, 2.5, 3.14159].map((phi) => ({ phi })),
         ghost: [1, 0.36, 0.34], ghostly: ['plunge', 'lh'],
       },

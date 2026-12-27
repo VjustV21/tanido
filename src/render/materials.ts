@@ -34,12 +34,12 @@ export const focus = { value: new Vector3() };
  * Material único del juego: colores por vértice, brillo propio por vértice (`glow`), destello por
  * instancia (`iFlash`), luz de contorno para que las siluetas se lean y niebla con altura.
  */
-export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number; veil?: boolean; braid?: boolean; near?: readonly [number, number]; soft?: boolean }): MeshStandardMaterial {
+export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number; veil?: boolean; braid?: boolean; near?: readonly [number, number]; soft?: boolean; smooth?: boolean }): MeshStandardMaterial {
   const fades = opts.instanced || opts.near !== undefined;
   const near = opts.near ?? (opts.veil ? [1.6, 4.4] : [1.1, 3.4]);
   const m = new MeshStandardMaterial({
     vertexColors: true,
-    flatShading: !opts.braid,
+    flatShading: !opts.braid && !opts.smooth,
     roughness: opts.roughness ?? 0.72,
     metalness: opts.metalness ?? 0.12,
     side: DoubleSide,
@@ -73,6 +73,10 @@ vWorld = (modelMatrix * wp).xyz;
 ${opts.instanced ? 'vFlash = iFlash;' : ''}
 ${opts.braid ? 'vWeave = weave;' : ''}`,
       );
+    // Los cabos de la cuerda tienen bulto, no solo dibujo.
+    if (opts.braid) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1);
+  normal = normalize(abs(det) * normal - 0.006 * (1.0 - fade) * sign(det) * (dFdx(groove) * r1 + dFdy(groove) * r2)); }`);
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
@@ -133,7 +137,7 @@ ${opts.instanced ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,
 }`,
       );
   };
-  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}-${opts.veil ?? false}-${opts.braid ?? false}-${near.join()}${opts.soft ? '-soft' : ''}`;
+  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}-${opts.veil ?? false}-${opts.braid ?? false}-${near.join()}${opts.soft ? '-soft' : ''}${opts.smooth ? '-smooth' : ''}`;
   return m;
 }
 

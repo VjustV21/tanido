@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, type Color } from 'three';
 import type { Skeleton } from '../../bodyRig';
-import { Geo, type Soft } from '../../geo';
+import { Geo, PLAIN, type Soft } from '../../geo';
 import type { Give } from '../../anim/slack';
 import { TONE } from './tones';
 
@@ -176,7 +176,7 @@ function strap(g: Geo, path: readonly (readonly [number, number])[], width: numb
 }
 
 function chest(): Geo {
-  const g = new Geo();
+  const g = new Geo(PLAIN);
   // Camiseta gris plomo: pecho ancho y cintura firme.
   drape(g, [
     { y: -0.07, rx: 0.165, rz: 0.13 }, { y: 0.1, rx: 0.168, rz: 0.134 }, { y: 0.27, rx: 0.198, rz: 0.15, z: 0.002 }, { y: 0.39, rx: 0.215, rz: 0.158, z: 0 },
@@ -227,7 +227,7 @@ function skull(y: number, lift = 0, arc?: readonly [number, number]): Cut {
 }
 
 function head(): Geo {
-  const g = new Geo();
+  const g = new Geo(PLAIN);
   drape(g, SKULL.map(([y]) => skull(y)), TONE.skin, { seg: 12, square: 0.9, vary: 0.025, caps: true });
   // Nariz ancha y rota de lado, orejas.
   for (const s of [-1, 1]) {
@@ -330,7 +330,7 @@ function goggles(g: Geo): void {
 }
 
 function pelvis(): Geo {
-  const g = new Geo();
+  const g = new Geo(PLAIN);
   drape(g, [{ y: 0.1, rx: 0.17, rz: 0.134 }, { y: 0.02, rx: 0.186, rz: 0.146 }, { y: -0.08, rx: 0.2, rz: 0.15 }, { y: -0.16, rx: 0.18, rz: 0.14 }, { y: -0.215, rx: 0.1, rz: 0.1 }], TONE.coal, { seg: 12, square: 0.88, vary: 0.07, caps: true });
   drape(g, [{ y: 0.05, rx: 0.188, rz: 0.147 }, { y: 0.095, rx: 0.182, rz: 0.142 }], TONE.leather, { seg: 12, square: 0.88, thick: 0.014, vary: 0.08 });
   // Hebilla: la boca de una campana vista de frente.
@@ -341,7 +341,7 @@ function pelvis(): Geo {
 
 /** Un trozo del bajo de la chaqueta: canales y borde de punto. Cuelga de la cintura; por detrás, más largo. */
 function hem(width: number, channels: 1 | 2): Geo {
-  const g = new Geo();
+  const g = new Geo(PLAIN);
   const all = [[0.045, 0.5, 0], [0.02, 0.51, 0.024], [-0.045, 0.52, 0.028], [-0.075, 0.525, 0.008], [-0.1, 0.53, 0.027], [-0.165, 0.54, 0.027], [-0.19, 0.53, 0.008]] as const;
   const rows = channels === 2 ? all : all.slice(0, 4);
   const end = rows.at(-1)![0];
@@ -368,11 +368,11 @@ const SHOULDER = [[0.112, 0.002], [0.104, 0.045], [0.072, 0.092], [0.02, 0.118]]
 
 /** Mano con guante de cuero sin dedos. El puño se cierra alrededor de su +Z, a la altura de la muñeca. */
 function hand(side: 1 | -1): { palm: Geo; fist: Geo } {
-  const palm = new Geo()
+  const palm = new Geo(PLAIN)
     .cyl(0.043, 0.046, 0.04, 8, TONE.leather, { at: [0, -FORE + 0.078, 0] })
     .box(0.034, 0.088, 0.086, TONE.leather, { at: [side * 0.03, -FORE + 0.012, 0.002], rot: [0, 0, side * 0.12], vary: 0.08 });
   // Los dedos rodean lo que agarre: nudillos por fuera, yemas de vuelta.
-  const fist = new Geo();
+  const fist = new Geo(PLAIN);
   for (let i = 0; i < 4; i++) {
     const z = 0.033 - i * 0.021;
     fist.box(0.05, 0.026, 0.019, TONE.skin, { at: [side * 0.012, -FORE - 0.04, z], rot: [0, 0, side * 0.3], vary: 0.03 });
@@ -384,7 +384,7 @@ function hand(side: 1 | -1): { palm: Geo; fist: Geo } {
 
 /** Bota pesada: suela gruesa, empeine, caña y puntera de acero. El tobillo, en el origen. */
 function boot(): Geo {
-  const g = new Geo();
+  const g = new Geo(PLAIN);
   const y0 = -SOLE + 0.026;
   // Secciones de talón a punta: [z, medio ancho, alto].
   const cuts = [[-0.082, 0.044, 0.1], [-0.05, 0.056, 0.13], [0.03, 0.058, 0.125], [0.09, 0.062, 0.085], [0.135, 0.065, 0.07]] as const;
@@ -432,7 +432,7 @@ export function sunk(cuts: readonly Cut[], x: number, y: number, z: number): num
 
 /** El cuerpo de Yugen, sin armas. */
 export function buildBody() {
-  const g = (): Geo => new Geo();
+  const g = (): Geo => new Geo(PLAIN);
   const L = hand(1);
   const R = hand(-1);
   // Izquierda: manga entera, con puño de punto.

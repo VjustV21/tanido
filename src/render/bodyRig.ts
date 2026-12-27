@@ -11,7 +11,8 @@ import { Footing, type Gait } from './anim/footing';
 import { Slack, type Give } from './anim/slack';
 import { Batches, type Flash } from './batch';
 import type { Effects } from './fx/effects';
-import { stylized } from './materials';
+import {  } from './materials';
+import { wornMaterial } from './world/material';
 
 /** Medidas del esqueleto, en metros. La derecha es -X. */
 export interface Skeleton {
@@ -181,7 +182,7 @@ export abstract class BodyRig {
     this.weapon = this.armed = weapons[0]!;
     this.footing = body.gait ? new Footing(body.gait) : null;
     this.swing = body.panels.map(() => ({ a: 0.12, v: 0 }));
-    this.solid = new Batches(scene, body.parts(), stylized({ instanced: true, rim: 0.75, soft: body.loose !== undefined }), 8);
+    this.solid = new Batches(scene, body.parts(), wornMaterial({ rim: 0.75, soft: body.loose !== undefined }), 8);
     this.ghost = new Batches(scene, body.parts(), ghostMaterial(), 40, false);
   }
 

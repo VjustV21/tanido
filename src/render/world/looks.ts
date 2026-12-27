@@ -2,6 +2,8 @@ import { Color } from 'three';
 
 /** Capas de la textura común. El orden es el del `sampler2DArray`. */
 export const LAYER = { stone: 0, earth: 1, bronze: 2, wood: 3 } as const;
+/** Las de lo que se lleva o se mueve. `steel` usa el martillado del bronce, sin óxido. */
+export const WORN_LAYER = { ...LAYER, cloth: 4, wax: 5, steel: 6 } as const;
 export type Layer = keyof typeof LAYER;
 
 /** Todo lo que distingue un sitio de otro. Una zona nueva es una entrada en `ZONES`, no código. */
@@ -80,4 +82,6 @@ export const ROOM = vary(0, 7, { density: { ruins: 0.15 } });
 export const LOOSE = vary(-1e4, 5, { scale: 2, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
 /** La Campana y las agujas: la misma textura a escala de montaña. */
 export const HORIZON = vary(-1e4, 5, { scale: 46, relief: 0.7, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
+/** Armas, enemigos y personajes: textura menuda y óxido apagado. */
+export const WORN = vary(-1e4, 5, { scale: 0.62, relief: 0.8, patina: c('#4c5a4a') as never, env: { intensity: 0.55 }, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
 export const FINISH = { bevel: 0.05, damage: 0.12, wear: 0.18 };
