@@ -222,45 +222,83 @@ function recipes(batch: number) {
       .shell([[0.03, 0.04], [0.052, 0.02], [0.052, -0.02], [0.03, -0.04]], 9, PAL.bronzeDark, { dent: 0.05 }, { at: [0, -0.8, 0], vary: 0.1 })
       .ico(0.09, 1, PAL.coral, { at: [0, -1.33, 0], glow: 2.6 }),
     // --- El Campanero Hueco: ropa de campanero sobre aros de bronce, y dentro nadie. Por cabeza, una campana vacía.
-    camRobe: () => g()
-      .lathe([[0.24, 1.04], [0.33, 0.8], [0.37, 0.52], [0.48, 0.2]], 9, PAL.coat, { vary: 0.3 })
-      // Bajos en jirones, y por la abertura se ve la luz.
-      .cone(0.13, 0.44, 4, PAL.coat, { at: [0.34, 0.16, 0.2], rot: [Math.PI, 0.3, 0.1], vary: 0.25 })
-      .cone(0.13, 0.5, 4, PAL.coat, { at: [-0.34, 0.14, 0.18], rot: [Math.PI, -0.3, -0.1], vary: 0.25 })
-      .cone(0.14, 0.42, 4, PAL.coatLight, { at: [0.3, 0.17, -0.26], rot: [Math.PI, 0, 0], vary: 0.25 })
-      .cone(0.14, 0.52, 4, PAL.coat, { at: [-0.24, 0.13, -0.32], rot: [Math.PI, 0, 0], vary: 0.25 })
-      .cone(0.13, 0.4, 4, PAL.coatLight, { at: [0.02, 0.17, -0.42], rot: [Math.PI, 0, 0], vary: 0.25 })
-      .box(0.13, 0.62, 0.03, PAL.coral, { at: [0, 0.62, 0.36], rot: [-0.16, 0, 0], glow: 0.9 })
-      .box(0.1, 0.78, 0.05, PAL.coatLight, { at: [0.12, 0.6, 0.37], rot: [-0.16, 0, 0.05], vary: 0.2 })
-      .box(0.1, 0.78, 0.05, PAL.coatLight, { at: [-0.12, 0.6, 0.37], rot: [-0.16, 0, -0.05], vary: 0.2 })
-      .torus(0.35, 0.035, 9, PAL.straw, { at: [0, 0.78, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 }),
-    camTorso: () => g()
-      .torus(0.24, 0.03, 9, PAL.bronze, { at: [0, 0.02, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 })
-      .torus(0.3, 0.035, 9, PAL.bronze, { at: [0, 0.16, 0], rot: [Math.PI / 2, 0, 0], scale: [1.1, 0.85, 1], vary: 0.2 })
-      .torus(0.31, 0.035, 9, PAL.bronze, { at: [0, 0.3, 0], rot: [Math.PI / 2, 0, 0], scale: [1.15, 0.85, 1], vary: 0.2 })
-      .ico(0.13, 0, PAL.coral, { at: [0, 0.18, 0], scale: [0.9, 1.6, 0.9], glow: 1.8 })
-      // Capa corta de lluvia y hombreras de campana.
-      .lathe([[0.1, 0.52], [0.26, 0.47], [0.42, 0.33], [0.46, 0.2]], 8, PAL.coat, { scale: [1.12, 1, 0.9], vary: 0.3 })
-      .box(0.05, 0.42, 0.04, PAL.bronzeDark, { at: [0, 0.18, -0.27], vary: 0.2 })
-      .lathe([[0.02, 0.2], [0.11, 0.15], [0.17, 0], [0.22, -0.1]], 7, PAL.bronze, { at: [0.42, 0.36, 0], rot: [0, 0, -0.6], vary: 0.25 })
-      .lathe([[0.02, 0.2], [0.11, 0.15], [0.17, 0], [0.22, -0.1]], 7, PAL.patina, { at: [-0.42, 0.36, 0], rot: [0, 0, 0.6], vary: 0.25 }),
-    camMask: () => g()
-      .lathe([[0.02, 0.5], [0.11, 0.48], [0.17, 0.36], [0.2, 0.14], [0.27, -0.02], [0.31, -0.08], [0.27, -0.06]], 11, PAL.bronze, { vary: 0.24 })
-      .torus(0.205, 0.018, 11, PAL.patina, { at: [0, 0.14, 0], rot: [Math.PI / 2, 0, 0] })
-      .torus(0.06, 0.02, 7, PAL.bronzeDark, { at: [0, 0.54, 0] })
-      // Grieta: por ahí se escapa lo que queda dentro.
-      .box(0.025, 0.17, 0.02, PAL.coral, { at: [0.05, 0.02, 0.265], rot: [-0.42, 0.2, 0.3], glow: 2.6 })
-      .box(0.02, 0.18, 0.02, PAL.coral, { at: [0.035, 0.18, 0.2], rot: [-0.1, 0.1, -0.35], glow: 2.6 }),
+    camRobe: () => {
+      const q = rags(g(), [[0.235, 1.05], [0.3, 0.86], [0.345, 0.7], [0.39, 0.5], [0.47, 0.28], [0.52, 0.06]], PAL.coat, 13);
+      // Abierta por delante: dos solapas y, dentro, la luz.
+      q.box(0.13, 0.66, 0.03, PAL.coral, { at: [0, 0.6, 0.375], rot: [-0.24, 0, 0], glow: 0.9 });
+      for (const s of [1, -1]) {
+        q.box(0.095, 0.8, 0.045, PAL.coatLight, { at: [s * 0.118, 0.6, 0.392], rot: [-0.24, s * 0.12, s * 0.06], vary: 0.14 });
+        for (let i = 0; i < 4; i++) q.ico(0.018, 1, PAL.bronze, { at: [s * (0.108 + i * 0.008), 0.88 - i * 0.18, 0.348 + i * 0.044], vary: 0.2 });
+      }
+      // Tirantes de bronce por fuera del paño, como los nervios de una campana.
+      for (const a of [1.15, 1.95, 2.75, 3.53, 4.33, 5.13]) q.add(rib([[0.25, 1.02, 0], [0.335, 0.8, 0], [0.4, 0.55, 0], [0.485, 0.33, 0]], 0.017), PAL.bronzeDark, { rot: [0, a, 0], vary: 0.16 });
+      // Cuerda de campanero: tres vueltas y dos cabos que cuelgan.
+      for (const [y, r] of [[0.75, 0.352], [0.785, 0.343], [0.82, 0.336]] as const) q.torus(r, 0.023, 20, PAL.straw, { at: [0, y, 0], rot: [Math.PI / 2 + 0.05, 0, 0], vary: 0.2 });
+      q.ico(0.055, 1, PAL.straw, { at: [0.23, 0.77, 0.27], vary: 0.2 });
+      q.shell([[0.012, 0.03], [0.024, 0], [0.02, -0.2], [0.028, -0.4], [0.04, -0.47], [0.01, -0.49]], 8, PAL.straw, { dent: 0.12 }, { at: [0.25, 0.74, 0.31], rot: [-0.2, 0, 0.1], vary: 0.2 });
+      return q.shell([[0.012, 0.03], [0.022, 0], [0.018, -0.14], [0.026, -0.28], [0.036, -0.34], [0.01, -0.36]], 8, PAL.straw, { dent: 0.12 }, { at: [0.19, 0.74, 0.34], rot: [-0.24, 0, -0.06], vary: 0.2 });
+    },
+    camTorso: () => {
+      const q = g();
+      // Aros de bronce batido y, dentro, nadie: solo la brasa.
+      for (const [y, r, k] of [[0.02, 0.24, 1], [0.1, 0.275, 1.05], [0.19, 0.3, 1.1], [0.29, 0.31, 1.15]] as const) {
+        q.shell([[r - 0.012, 0.03], [r + 0.012, 0.024], [r + 0.02, 0], [r + 0.012, -0.024], [r - 0.012, -0.03]], 20, PAL.bronze, { dent: 0.025 }, { at: [0, y, 0], scale: [k, 1, 0.88], vary: 0.14 });
+        for (const s of [1, -1]) q.ico(0.017, 1, PAL.gold, { at: [s * 0.11 * k, y, Math.sqrt(1 - 0.13) * (r + 0.018) * 0.88], vary: 0.2 });
+      }
+      for (const a of [0.55, -0.55, 2.2, -2.2]) q.box(0.034, 0.36, 0.018, PAL.bronzeDark, { at: [Math.sin(a) * 0.295, 0.16, Math.cos(a) * 0.25], rot: [-0.12 * Math.cos(a), a, 0], vary: 0.16 });
+      q.ico(0.13, 2, PAL.coral, { at: [0, 0.18, 0], scale: [0.9, 1.6, 0.9], glow: 1.8 });
+      q.box(0.055, 0.44, 0.045, PAL.bronzeDark, { at: [0, 0.18, -0.275], vary: 0.2 });
+      // Capa corta de lluvia, rota por abajo, con su cadena; y una hombrera de campana a cada lado.
+      q.shell([[0.1, 0.53], [0.2, 0.505], [0.33, 0.43], [0.42, 0.32], [0.47, 0.17]], 39, PAL.coat, { folds: 11, depth: 0.1, tear: 0.08 }, { scale: [1.12, 1, 0.9], vary: 0.12 });
+      q.shell([[0.1, 0.5], [0.3, 0.42], [0.41, 0.28]], 24, PAL.coat, { folds: 9, depth: 0.08 }, { scale: [1.08, 1, 0.86], vary: 0.12 });
+      for (let i = 0; i < 9; i++) {
+        const t = (i - 4) / 4;
+        q.torus(0.026, 0.008, 7, PAL.bronze, { at: [t * 0.2, 0.335 + t * t * 0.09, 0.425 - t * t * 0.07], rot: [0.5, i % 2 ? 1.3 : 0.2, 0], scale: [1.25, 0.8, 1], vary: 0.2 });
+      }
+      for (const s of [1, -1]) {
+        const o = { at: [s * 0.42, 0.36, 0] as const, rot: [0, 0, -s * 0.6] as const };
+        const c = s > 0 ? PAL.bronze : PAL.patina;
+        q.shell([[0.012, 0.23], [0.07, 0.215], [0.115, 0.15], [0.16, 0.03], [0.185, -0.04], [0.235, -0.11], [0.215, -0.115], [0.16, -0.02]], 18, c, { dent: 0.05 }, { at: [...o.at], rot: [...o.rot], vary: 0.14 });
+        q.shell([[0.14, 0.085], [0.158, 0.075], [0.163, 0.06], [0.156, 0.045]], 18, PAL.bronzeDark, {}, { at: [...o.at], rot: [...o.rot] });
+        q.shell([[0.215, -0.09], [0.238, -0.095], [0.244, -0.108], [0.232, -0.12], [0.21, -0.118]], 18, s > 0 ? PAL.patina : PAL.bronze, {}, { at: [...o.at], rot: [...o.rot], vary: 0.1 });
+        q.torus(0.035, 0.012, 9, PAL.bronzeDark, { at: [s * 0.555, 0.57, 0], rot: [0, Math.PI / 2, 0] });
+      }
+      return q;
+    },
+    camMask: () => {
+      const q = g();
+      // Por cabeza, una campana vacía, con el borde mellado y los cordones en relieve.
+      q.shell([[0.015, 0.505], [0.08, 0.5], [0.125, 0.46], [0.165, 0.37], [0.185, 0.24], [0.205, 0.12], [0.24, 0.02], [0.292, -0.055], [0.316, -0.085], [0.296, -0.092], [0.235, -0.01], [0.185, 0.1]], 28, PAL.bronze, { dent: 0.045, tear: 0.012 }, { vary: 0.14 });
+      for (const [y, r, t, c] of [[0.14, 0.2, 0.017, PAL.patina], [0.105, 0.209, 0.008, PAL.bronzeDark], [0.175, 0.194, 0.008, PAL.bronzeDark], [0.385, 0.158, 0.011, PAL.bronzeDark], [-0.045, 0.287, 0.012, PAL.patina]] as const) q.torus(r, t, 24, c, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], vary: 0.1 });
+      // Asas de la corona y el perno del que colgaba.
+      q.torus(0.06, 0.02, 12, PAL.bronzeDark, { at: [0, 0.54, 0] }).torus(0.05, 0.016, 10, PAL.bronzeDark, { at: [0, 0.525, 0], rot: [0, Math.PI / 2, 0] }).ico(0.032, 1, PAL.bronze, { at: [0, 0.6, 0] });
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + 0.26;
+        q.box(0.018, 0.085, 0.014, PAL.bronzeDark, { at: [Math.sin(a) * 0.182, 0.28, Math.cos(a) * 0.182], rot: [-0.13 * Math.cos(a), a, 0], vary: 0.2 });
+        if (i % 2) q.ico(0.013, 1, PAL.gold, { at: [Math.sin(a) * 0.225, 0.06, Math.cos(a) * 0.225], vary: 0.2 });
+      }
+      // Grieta: por ahí se escapa lo que queda dentro. Sube quebrada desde el borde.
+      const path = [[0.075, -0.085], [0.04, -0.02], [0.07, 0.05], [0.028, 0.115], [0.055, 0.19], [0.022, 0.26], [0.04, 0.32]] as const;
+      const wall = (y: number): number => 0.186 + 0.115 * Math.min(1, Math.max(0, (0.13 - y) / 0.21)) ** 1.35;
+      for (let i = 0; i < path.length - 1; i++) {
+        const [[x0, y0], [x1, y1]] = [path[i]!, path[i + 1]!];
+        const [z0, z1] = [Math.sqrt(wall(y0) ** 2 - x0 * x0), Math.sqrt(wall(y1) ** 2 - x1 * x1)];
+        q.box(0.031 - i * 0.0035, Math.hypot(x1 - x0, y1 - y0, z1 - z0) * 1.1, 0.024, PAL.coral, { at: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2 + 0.002], rot: [Math.atan2(z1 - z0, y1 - y0), 0, -Math.atan2(x1 - x0, y1 - y0)], glow: 2.6 });
+      }
+      return q;
+    },
     // Pértiga de tocar: madera larga con una campana rajada en la punta.
-    pole: () => g()
-      .cyl(0.032, 0.038, 2.15, 6, PAL.wood, { at: [0, -0.2, 0], vary: 0.2 })
-      .torus(0.05, 0.02, 7, PAL.bronze, { at: [0, -0.35, 0], rot: [Math.PI / 2, 0, 0] })
-      .torus(0.05, 0.02, 7, PAL.bronze, { at: [0, 0.3, 0], rot: [Math.PI / 2, 0, 0] })
-      .cone(0.05, 0.2, 5, PAL.bronze, { at: [0, 0.95, 0] })
-      .lathe([[0.02, 0.24], [0.1, 0.22], [0.16, 0.08], [0.2, -0.14], [0.3, -0.27], [0.27, -0.28]], 10, PAL.bronze, { at: [0, -1.26, 0], vary: 0.25 })
-      .torus(0.19, 0.018, 10, PAL.patina, { at: [0, -1.34, 0], rot: [Math.PI / 2, 0, 0] })
-      .box(0.03, 0.3, 0.02, PAL.coral, { at: [0, -1.38, 0.21], rot: [0.2, 0, 0.25], glow: 2.4 })
-      .ico(0.09, 0, PAL.coral, { at: [0, -1.52, 0], glow: 2.4 }),
+    pole: () => {
+      const q = g();
+      q.shell([[0.012, 0.88], [0.034, 0.86], [0.031, 0.5], [0.036, 0.1], [0.033, -0.3], [0.037, -0.8], [0.034, -1.26]], 11, PAL.wood, { dent: 0.06 }, { vary: 0.1 });
+      for (const y0 of [0.02, -0.68]) for (let i = 0; i < 8; i++) q.torus(0.037, 0.0085, 9, i % 3 ? PAL.straw : PAL.clothLight, { at: [0, y0 + i * 0.03, 0], rot: [Math.PI / 2 + (i % 2 ? 0.1 : -0.08), 0, 0], vary: 0.16 });
+      for (const y of [-0.35, 0.3, -0.98]) q.shell([[0.034, 0.036], [0.056, 0.024], [0.061, 0], [0.056, -0.024], [0.034, -0.036]], 12, PAL.bronze, { dent: 0.04 }, { at: [0, y, 0], vary: 0.12 });
+      q.shell([[0.004, 0.2], [0.022, 0.1], [0.05, -0.02], [0.056, -0.06], [0.03, -0.1]], 11, PAL.bronze, { dent: 0.05 }, { at: [0, 0.9, 0], vary: 0.12 });
+      q.shell([[0.015, 0.245], [0.085, 0.235], [0.13, 0.17], [0.16, 0.06], [0.185, -0.08], [0.23, -0.19], [0.302, -0.275], [0.282, -0.284], [0.21, -0.18], [0.16, -0.05]], 24, PAL.bronze, { dent: 0.045 }, { at: [0, -1.26, 0], vary: 0.14 });
+      for (const [y, r, t, c] of [[-1.34, 0.186, 0.017, PAL.patina], [-1.3, 0.176, 0.008, PAL.bronzeDark], [-1.38, 0.2, 0.008, PAL.bronzeDark], [-1.52, 0.29, 0.014, PAL.bronzeDark]] as const) q.torus(r, t, 20, c, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], vary: 0.1 });
+      for (const [x, y, z, r] of [[0.02, -1.24, 0.168, 0.4], [-0.005, -1.34, 0.196, -0.35], [0.02, -1.44, 0.238, 0.4]] as const) q.box(0.028, 0.12, 0.024, PAL.coral, { at: [x, y, z], rot: [-0.3, 0, r], glow: 2.4 });
+      return q.shell([[0.014, 0.12], [0.022, 0.02], [0.05, -0.03], [0.088, -0.08], [0.08, -0.14], [0, -0.17]], 12, PAL.coral, {}, { at: [0, -1.44, 0], glow: 2.4 });
+    },
     // --- Muñecos
     dummy: () => g()
       .cyl(0.05, 0.06, 0.9, 6, PAL.wood, { at: [0, 0.45, 0] })

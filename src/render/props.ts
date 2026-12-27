@@ -33,7 +33,10 @@ class Bench {
     this.g.torus(r * this.k, t * this.k, n, c, this.place(p));
   }
   lathe(prof: readonly (readonly [number, number])[], n: number, c: typeof PAL.stone, p: Place): void {
-    this.g.lathe(prof.map(([r, y]) => [r * this.k, y * this.k] as const), n, c, this.place(p));
+    const cut = prof.map(([r, y]) => [r * this.k, y * this.k] as const);
+    // De arriba abajo es una campana: bronce golpeado. Lo demás, torno liso.
+    if (prof[0]![1] > prof.at(-1)![1]) this.g.shell(cut, Math.round(n * 1.75), c, { dent: 0.025 }, this.place({ ...p, vary: 0.12 }));
+    else this.g.lathe(cut, n, c, this.place(p));
   }
 }
 
