@@ -1,0 +1,80 @@
+import type { HitWindow } from './types';
+
+export type Difficulty = 'historia' | 'normal' | 'frenesi';
+
+export interface DifficultyDef {
+  name: string;
+  hint: string;
+  /** Multiplica el daño que recibe la Tañedora. */
+  enemyDamage: number;
+  maxAttackers: number;
+  /** Separación mínima entre arranques de ataque enemigos, en ms. */
+  attackGap: number;
+  /** Multiplica la pausa entre ataques de cada enemigo. */
+  patience: number;
+}
+
+export const DIFFICULTY: Record<Difficulty, DifficultyDef> = {
+  historia: { name: 'Historia', hint: 'Dos atacantes, golpes suaves.', enemyDamage: 0.4, maxAttackers: 2, attackGap: 900, patience: 1.6 },
+  normal: { name: 'Normal', hint: 'Tres atacantes a la vez.', enemyDamage: 1, maxAttackers: 3, attackGap: 420, patience: 1 },
+  frenesi: { name: 'Frenesí', hint: 'Tres atacantes, sin respiro.', enemyDamage: 1.6, maxAttackers: 3, attackGap: 160, patience: 0.45 },
+};
+
+/** Con la guardia en pie solo pasa una parte del daño. */
+export const GUARD_LEAK = 0.3;
+/** Un enemigo aturdido o con la guardia rota recibe más. */
+export const BROKEN_BONUS = 1.3;
+
+export interface Defense {
+  /** Guardia restante; 0 = sin guardia o rota. */
+  guard: number;
+  /** `true` si tuvo guardia y ahora está rota, o si fue parado. */
+  broken: boolean;
+  airborne: boolean;
+  /** Los enemigos anclados (campanas, metrónomo) no se mueven. */
+  anchored: boolean;
+}
+
+export type Reaction = 'nada' | 'guardia' | 'rotura' | 'retroceso' | 'lanzado' | 'estrellado';
+
+export interface HitResult {
+  damage: number;
+  guardAfter: number;
+  reaction: Reaction;
+}
+
+export interface HitModifiers {
+  /** 0..1 de carga y multiplicador a carga completa. */
+  charge?: number;
+  chargeMul?: number;
+}
+
+/** Resolución pura de un golpe de la Tañedora: daño, guardia y reacción. */
+export function resolveHit(hit: HitWindow, def: Defense, mod: HitModifiers = {}): HitResult {
+  const charge = 1 + ((mod.chargeMul ?? 1) - 1) * (mod.charge ?? 0);
+  const raw = hit.damage * charge;
+
+  if (def.guard > 0) {
+    const guardAfter = Math.max(0, def.guard - hit.guardDamage * charge);
+    if (guardAfter > 0) {
+      return { damage: Math.max(1, Math.round(raw * GUARD_LEAK)), guardAfter, reaction: 'guardia' };
+    }
+    return { damage: Math.round(raw), guardAfter: 0, reaction: 'rotura' };
+  }
+
+  const damage = Math.max(1, Math.round(raw * (def.broken ? BROKEN_BONUS : 1)));
+  let reaction: Reaction = 'retroceso';
+  if (def.anchored) reaction = 'nada';
+  else if (hit.slam && def.airborne) reaction = 'estrellado';
+  else if (hit.lift > 0 && (def.airborne || hit.lift >= LAUNCH_THRESHOLD)) reaction = 'lanzado';
+  return { damage, guardAfter: 0, reaction };
+}
+
+/** Por debajo de este impulso, un enemigo en el suelo se tambalea pero no despega. */
+export const LAUNCH_THRESHOLD = 5;
+
+/** Vida que recupera un golpe: poca por impacto, y con techo al golpear grupos. */
+export function healFor(power: HitWindow['power'], targetsAlreadyHit: number): number {
+  const base = power === 'ligero' ? 1.2 : power === 'pesado' ? 2.2 : 10;
+  return base / (1 + targetsAlreadyHit * 0.6);
+}

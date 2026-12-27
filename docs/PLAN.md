@@ -1,0 +1,21 @@
+# TAÑIDO — plan por fases
+
+La regla: si hay que recortar, se recorta contenido, nunca la sensación de combate.
+
+| Fase | Entrega | Criterio de cierre |
+| --- | --- | --- |
+| 1. Sala de pruebas | Movimiento, cámara, fijado, Badajo completo, muñecos, un enemigo (Pábilo), modo debug, tests | Pelear en la sala es divertido (lo juzga una persona) |
+| 2. Combate completo | Cuerdas y cambio de arma en combo, gancho, Resonancia, Repique, cinco tipos de enemigo, oleadas, capas musicales | Un combate de 20 enemigos se lee y se expresa |
+| 3. Porción vertical | Una región, El Campanero Hueco, menús, audio, guardado de partida | Se juega de principio a fin sin ayuda |
+| 4. Contenido | Nodo central, dos regiones más, dos jefes, habilidades y reliquias | Juego completable |
+| 5. Pulido | Equilibrio, rendimiento, accesibilidad, errores | 60 fps a 1080p con 20 enemigos en portátil medio |
+
+## Reparto de lo que el encargo no asigna a una fase
+
+- **Fase 1**: doble salto, carrera por paredes, reaparición, reasignación de controles, opciones de
+  sacudida y destellos, dificultad y límite de atacantes simultáneos. Son la base sobre la que se
+  juzga el combate y salen más caros si se añaden después.
+- **Fase 2**: el gancho, porque comparte lógica con las Cuerdas (atraer / ir hacia el enemigo).
+- **Fase 3**: guardado de partida. En la fase 1 solo se guardan opciones y controles: aún no hay
+  progreso que guardar.
+- **Fase 4**: árbol de habilidades, reliquias, atajos y secretos.

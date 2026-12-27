@@ -1,0 +1,34 @@
+import { ticks } from '../../core/time';
+
+/** Ventanas defensivas de la Tañedora, en ms. Valores fijados por el encargo. */
+export const DODGE_MS = 280;
+export const DODGE_INVULN_MS = 200;
+export const PERFECT_MS = 150;
+export const SLOW_MS = 1000;
+export const SLOW_SCALE = 0.18;
+export const PARRY_MS = 150;
+export const PARRY_RECOVERY_MS = 220;
+export const COUNTER_MS = 700;
+
+export interface DefenseState {
+  /** Ticks desde que empezó la esquiva, o null si no está esquivando. */
+  dodgeT: number | null;
+  /** Ticks desde que empezó la parada, o null. */
+  parryT: number | null;
+  /** Invulnerabilidad residual (tras recibir un golpe, contraataque, reaparición). */
+  invuln: number;
+}
+
+export type Incoming = 'golpe' | 'parada' | 'perfecta' | 'evitado';
+
+export const dodgeInvulnerable = (t: number): boolean => t < ticks(DODGE_INVULN_MS);
+export const parryActive = (t: number): boolean => t < ticks(PARRY_MS);
+
+/** Qué ocurre cuando un ataque enemigo alcanza a la Tañedora en este tick. */
+export function resolveIncoming(d: DefenseState, parryable: boolean): Incoming {
+  if (d.parryT !== null && parryActive(d.parryT) && parryable) return 'parada';
+  if (d.dodgeT !== null && dodgeInvulnerable(d.dodgeT)) {
+    return d.dodgeT < ticks(PERFECT_MS) ? 'perfecta' : 'evitado';
+  }
+  return d.invuln > 0 ? 'evitado' : 'golpe';
+}

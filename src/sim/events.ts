@@ -1,0 +1,42 @@
+import type { Vec3 } from '../core/math';
+import type { Reaction } from './combat/damage';
+import type { Power } from './combat/types';
+
+/**
+ * La simulación no dibuja ni suena: anuncia lo que pasa. Render, audio e interfaz escuchan.
+ * Los eventos de un tick viven hasta que empieza el siguiente.
+ */
+export type SimEvent =
+  | {
+      type: 'hit';
+      targetId: number;
+      pos: Vec3;
+      yaw: number;
+      power: Power;
+      reaction: Reaction;
+      damage: number;
+      hitstop: number;
+      lethal: boolean;
+      bell: boolean;
+    }
+  | { type: 'swing'; attack: string; power: Power }
+  | { type: 'shock'; pos: Vec3; radius: number; power: Power }
+  | { type: 'charge'; full: boolean }
+  | { type: 'dodge'; pos: Vec3; yaw: number; air: boolean }
+  | { type: 'perfect'; pos: Vec3 }
+  | { type: 'parryStart' }
+  | { type: 'parry'; pos: Vec3 }
+  | { type: 'playerHit'; pos: Vec3; yaw: number; damage: number; staggered: boolean }
+  | { type: 'playerDeath'; pos: Vec3 }
+  | { type: 'respawn'; pos: Vec3 }
+  | { type: 'jump'; pos: Vec3; kind: 'suelo' | 'doble' | 'pisotón' | 'pared' }
+  | { type: 'land'; pos: Vec3; speed: number }
+  | { type: 'wallrun'; pos: Vec3 }
+  | { type: 'telegraph'; enemyId: number; pos: Vec3 }
+  | { type: 'glint'; enemyId: number; pos: Vec3; parryable: boolean }
+  | { type: 'enemySwing'; pos: Vec3 }
+  | { type: 'crash'; pos: Vec3 }
+  | { type: 'guardBreak'; pos: Vec3 }
+  | { type: 'death'; enemyId: number; pos: Vec3; yaw: number; last: boolean }
+  | { type: 'spawn'; pos: Vec3 }
+  | { type: 'bell'; pos: Vec3; calls: number };

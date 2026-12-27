@@ -1,0 +1,712 @@
+import { StateMachine, type StateDef } from '../../core/fsm';
+import {
+  clamp,
+  copy,
+  dampAngle,
+  distXZ,
+  lerpAngle,
+  moveToward,
+  v3,
+  wrapAngle,
+  yawTo,
+  type Vec3,
+} from '../../core/math';
+import { DT, ticks } from '../../core/time';
+import { Act, NO_INPUT, type ActionName, type InputFrame } from '../../input/actions';
+import { InputBuffer } from '../../input/buffer';
+import { attackById } from '../combat/badajo';
+import { canCancel, nextAttackId, type AttackButton } from '../combat/cancel';
+import { healFor } from '../combat/damage';
+import {
+  COUNTER_MS,
+  DODGE_MS,
+  PARRY_MS,
+  PARRY_RECOVERY_MS,
+  SLOW_MS,
+  parryActive,
+  resolveIncoming,
+} from '../combat/defense';
+import { overlaps, type Hurtbox } from '../combat/shapes';
+import { attackLength, type AttackDef, type HitWindow } from '../combat/types';
+import type { Enemy } from '../enemies/enemy';
+import type { CharacterBody } from '../physics';
+import type { Simulation } from '../sim';
+import { LOCK_BREAK, cycleTarget, lockCandidate, softTarget } from './targeting';
+
+export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'muerta';
+
+/** Sensación de movimiento. Metros y segundos. */
+export const MOVE = {
+  run: 8.8,
+  sprint: 12,
+  accel: 95,
+  brake: 75,
+  airAccel: 46,
+  gravity: 33,
+  fallGravity: 41,
+  maxFall: 34,
+  jump: 12,
+  doubleJump: 11.2,
+  stomp: 11.5,
+  coyote: ticks(110),
+  dodgeDist: 5.2,
+  wallSpeed: 11,
+  wallTime: ticks(950),
+  wallJumpUp: 11.5,
+  wallJumpOut: 8,
+} as const;
+
+const MAX_HP = 100;
+const RESPAWN = ticks(1700);
+const HURT = ticks(330);
+const HURT_ESCAPE = ticks(120);
+const COMBO_MEMORY = ticks(320);
+/** Distancia que deja al objetivo al terminar un avance: el martillo pega con la cabeza. */
+const STANDOFF = 1.25;
+
+export class Player implements Hurtbox {
+  readonly pos: Vec3;
+  readonly prevPos: Vec3;
+  readonly vel = v3();
+  readonly radius = 0.4;
+  readonly height = 1.75;
+  readonly maxHp = MAX_HP;
+  yaw: number;
+  prevYaw: number;
+  hp = MAX_HP;
+  grounded = true;
+  freeze = 0;
+  invuln = 0;
+  /** Ticks restantes para lanzar la Contracampana tras una parada. */
+  counter = 0;
+  sprint = false;
+  input: InputFrame = NO_INPUT;
+  readonly buffer = new InputBuffer();
+  readonly fsm: StateMachine<Player, PlayerState>;
+
+  attack: AttackDef | null = null;
+  attackButton: AttackButton = 'light';
+  /** Número de ataque: cambia en cada arranque para que el dibujo sepa que empieza otro. */
+  attackSerial = 0;
+  connected = false;
+  charge = 0;
+  private chargeT = 0;
+  private target: Enemy | null = null;
+  private readonly hitSets: Set<number>[] = [];
+  private lungeSpeed = 0;
+  private aimYaw = 0;
+  private memory: { def: AttackDef; ttl: number } | null = null;
+  private dodgeAge = 9999;
+  dodgeYaw = 0;
+  private readonly dodgeOrigin = v3();
+  private airJumps = 1;
+  private airDodged = false;
+  private airLauncher = false;
+  private airT = 0;
+  private fallSpeed = 0;
+  wallSide: 1 | -1 = 1;
+  private readonly wallN = v3();
+  private wallCooldown = 0;
+  lock: Enemy | null = null;
+  /** Último atacante parado: objetivo natural del contraataque. */
+  private parriedBy: Enemy | null = null;
+
+  constructor(
+    readonly sim: Simulation,
+    readonly body: CharacterBody,
+  ) {
+    const s = sim.level.spawn;
+    this.pos = v3(s.x, s.y, s.z);
+    this.prevPos = v3(s.x, s.y, s.z);
+    this.yaw = this.prevYaw = s.yaw;
+    this.fsm = new StateMachine<Player, PlayerState>(this, STATES, 'suelo');
+  }
+
+  get state(): PlayerState {
+    return this.fsm.current;
+  }
+  get alive(): boolean {
+    return this.fsm.current !== 'muerta';
+  }
+  get stick(): number {
+    return Math.hypot(this.input.mx, this.input.mz);
+  }
+  get speed(): number {
+    return Math.hypot(this.vel.x, this.vel.z);
+  }
+
+  /** Mientras dura la ventana perfecta también cuenta el sitio desde el que se esquivó. */
+  hurtboxes(): Hurtbox[] {
+    if (this.state !== 'esquiva' || this.fsm.t >= ticks(150)) return [this];
+    return [this, { pos: this.dodgeOrigin, radius: this.radius, height: this.height }];
+  }
+
+  step(input: InputFrame): void {
+    this.input = input;
+    copy(this.prevPos, this.pos);
+    this.prevYaw = this.yaw;
+    this.buffer.press(input.pressed);
+    this.updateLock(input);
+    if (this.freeze > 0) {
+      // La esquiva manda incluso sobre el hitstop: se nota el golpe, pero no roba el control.
+      if (this.buffer.has('dodge') && this.freeze <= ticks(60)) this.freeze = 0;
+      else this.freeze--;
+      if (this.freeze > 0) return;
+    }
+    if (this.invuln > 0) this.invuln--;
+    if (this.counter > 0 && this.state !== 'ataque') this.counter--;
+    if (this.wallCooldown > 0) this.wallCooldown--;
+    if (this.memory && this.state !== 'ataque' && --this.memory.ttl <= 0) this.memory = null;
+    this.dodgeAge++;
+    this.fsm.update(1);
+    this.integrate();
+    this.buffer.tick();
+    if (this.pos.y < this.sim.level.voidY && this.alive) this.sim.respawnPlayer(false);
+  }
+
+  private integrate(): void {
+    const snap = this.grounded && this.vel.y <= 0;
+    this.fallSpeed = -this.vel.y;
+    const m = this.body.move(this.pos, this.vel.x * DT, this.vel.y * DT, this.vel.z * DT, snap);
+    this.pos.x += m.dx;
+    this.pos.y += m.dy;
+    this.pos.z += m.dz;
+    // Techo: sin esto se queda pegada hasta que la gravedad vence al impulso.
+    if (this.vel.y > 1 && m.dy < this.vel.y * DT * 0.2) this.vel.y = 0;
+    const was = this.grounded;
+    this.grounded = m.grounded && this.vel.y <= 0.01;
+    if (this.grounded) {
+      this.vel.y = 0;
+      this.airT = 0;
+      if (!was) this.touchDown();
+    } else {
+      this.airT++;
+    }
+  }
+
+  private touchDown(): void {
+    this.refreshAir();
+    this.sim.emit({ type: 'land', pos: v3(this.pos.x, this.pos.y, this.pos.z), speed: this.fallSpeed });
+  }
+
+  /** Recupera saltos y recursos aéreos: al tocar suelo, pared o cabeza enemiga. */
+  refreshAir(): void {
+    this.airJumps = 1;
+    this.airDodged = false;
+    this.airLauncher = false;
+  }
+
+  // --- Fijado -------------------------------------------------------------
+
+  private updateLock(input: InputFrame): void {
+    const { enemies } = this.sim;
+    if (input.pressed & Act.lock) {
+      this.lock = this.lock ? null : lockCandidate(this.pos, input.camYaw, enemies);
+    }
+    if (!this.lock) return;
+    if (!this.lock.alive) {
+      // Muere el objetivo: salta al siguiente enemigo de verdad, no a un muñeco.
+      this.lock = lockCandidate(this.pos, input.camYaw, enemies.filter((e) => e.def.brain === 'acoso'));
+    } else if (distXZ(this.pos, this.lock.pos) > LOCK_BREAK) {
+      this.lock = null;
+    } else if (input.pressed & Act.targetNext) {
+      this.lock = cycleTarget(this.pos, this.lock, 1, enemies);
+    } else if (input.pressed & Act.targetPrev) {
+      this.lock = cycleTarget(this.pos, this.lock, -1, enemies);
+    }
+  }
+
+  // --- Movimiento ---------------------------------------------------------
+
+  runMove(max: number, accel: number, turn: number): void {
+    const { mx, mz } = this.input;
+    if (this.stick > 0.12) {
+      this.vel.x = moveToward(this.vel.x, mx * max, accel * DT * (0.35 + Math.abs(mx)));
+      this.vel.z = moveToward(this.vel.z, mz * max, accel * DT * (0.35 + Math.abs(mz)));
+      this.yaw = wrapAngle(dampAngle(this.yaw, Math.atan2(mx, mz), turn, DT));
+    } else {
+      this.brake(MOVE.brake);
+      this.sprint = false;
+    }
+  }
+
+  brake(rate: number): void {
+    const s = this.speed;
+    if (s < 1e-4) return;
+    const k = Math.max(0, s - rate * DT) / s;
+    this.vel.x *= k;
+    this.vel.z *= k;
+  }
+
+  fall(scale = 1): void {
+    const g = this.vel.y < 0 ? MOVE.fallGravity : MOVE.gravity;
+    this.vel.y = Math.max(this.vel.y - g * scale * DT, -MOVE.maxFall);
+  }
+
+  private stompTarget(): Enemy | null {
+    if (this.grounded) return null;
+    for (const e of this.sim.enemies) {
+      if (!e.alive) continue;
+      const dy = this.pos.y - e.pos.y;
+      if (distXZ(this.pos, e.pos) < 1.7 && dy > -1.2 && dy < e.height + 0.9) return e;
+    }
+    return null;
+  }
+
+  private canJump(): boolean {
+    return this.grounded || this.airT <= MOVE.coyote || this.airJumps > 0 || this.stompTarget() !== null;
+  }
+
+  private jump(): void {
+    let kind: 'suelo' | 'doble' | 'pisotón' = 'suelo';
+    if (this.grounded || (this.airT <= MOVE.coyote && this.vel.y <= 0)) {
+      this.vel.y = MOVE.jump;
+    } else if (this.stompTarget()) {
+      kind = 'pisotón';
+      this.vel.y = MOVE.stomp;
+      this.refreshAir();
+    } else {
+      kind = 'doble';
+      this.airJumps--;
+      this.vel.y = MOVE.doubleJump;
+      // El doble salto redirige: no arrastra la inercia contraria.
+      if (this.stick > 0.3) {
+        const s = Math.max(this.speed, MOVE.run * 0.8);
+        this.vel.x = this.input.mx * s;
+        this.vel.z = this.input.mz * s;
+      }
+    }
+    this.grounded = false;
+    this.airT = 999;
+    this.memory = null;
+    this.sim.emit({ type: 'jump', pos: v3(this.pos.x, this.pos.y, this.pos.z), kind });
+    this.fsm.go('aire');
+  }
+
+  // --- Acciones y cancelaciones -------------------------------------------
+
+  /**
+   * Punto único de decisión: intenta ejecutar lo que haya en el buffer.
+   * `allowed` lo aporta cada estado según sus ventanas de cancelación.
+   */
+  act(allowed: (a: ActionName) => boolean): boolean {
+    const a = this.buffer.take((n) => {
+      if (!allowed(n)) return false;
+      if (n === 'jump') return this.canJump();
+      if (n === 'light' || n === 'heavy' || n === 'launcher') return this.chain(n) !== null;
+      return true;
+    });
+    if (!a) return false;
+    if (a === 'dodge') this.fsm.go('esquiva');
+    else if (a === 'parry') this.fsm.go('parada');
+    else if (a === 'jump') this.jump();
+    else if (a === 'light' || a === 'heavy' || a === 'launcher') {
+      this.attackButton = a;
+      this.startAttack(this.chain(a)!);
+    }
+    return true;
+  }
+
+  private chain(button: AttackButton): string | null {
+    return nextAttackId(button, {
+      airborne: !this.grounded,
+      current: this.state === 'ataque' ? this.attack : (this.memory?.def ?? null),
+      counterReady: this.counter > 0,
+      fromDodge: this.state === 'esquiva' || this.dodgeAge < ticks(130),
+      airLauncherUsed: this.airLauncher,
+    });
+  }
+
+  startAttack(id: string): void {
+    const def = attackById(id);
+    this.attack = def;
+    this.attackSerial++;
+    this.memory = null;
+    this.connected = false;
+    this.charge = this.chargeT = 0;
+    this.sprint = false;
+    this.hitSets.length = 0;
+    for (let i = 0; i < def.hits.length; i++) this.hitSets.push(new Set());
+    if (id === 'relift') this.airLauncher = true;
+
+    const steering = this.stick > 0.25;
+    const aim = steering ? Math.atan2(this.input.mx, this.input.mz) : this.yaw;
+    if (id === 'contra' && this.parriedBy?.alive) this.target = this.parriedBy;
+    else if (this.lock && distXZ(this.pos, this.lock.pos) < 14) this.target = this.lock;
+    else this.target = softTarget(this.pos, aim, steering, !this.grounded, this.sim.enemies);
+    this.aimYaw = this.target ? yawTo(this.pos, this.target.pos) : aim;
+    this.counter = 0;
+    this.fsm.go('ataque');
+    this.sim.emit({ type: 'swing', attack: id, power: def.hits[0]!.power });
+  }
+
+  updateAttack(): void {
+    const def = this.attack!;
+    const t0 = ticks(def.startup);
+    this.updateCharge(def);
+    const t = this.fsm.t;
+
+    // Orientación: rápida durante el arranque, fija después.
+    if (t <= t0 + 1) {
+      if (this.target?.alive) this.aimYaw = yawTo(this.pos, this.target.pos);
+      else if (this.stick > 0.25) this.aimYaw = Math.atan2(this.input.mx, this.input.mz);
+      this.yaw = wrapAngle(lerpAngle(this.yaw, this.aimYaw, 0.45));
+    }
+
+    this.moveAttack(def, t, t0);
+
+    if (t === t0 + 1) {
+      if (def.selfLift) this.vel.y = def.selfLift;
+      if (def.follow && this.input.held & Act[this.attackButton]) {
+        this.vel.y = def.follow;
+        this.grounded = false;
+        this.airT = 999;
+      }
+    }
+
+    this.checkHits(def, t);
+    if (this.fsm.current !== 'ataque' || this.attack !== def) return;
+
+    if (def.plunge && this.grounded && t > t0) return this.startAttack(def.plunge.onLand);
+    if (def.aerial && !def.plunge && this.grounded && t > 2) return this.endAttack();
+
+    if (this.act((a) => canCancel(def, t, a === 'light' || a === 'heavy' || a === 'launcher' ? 'attack' : (a as 'jump' | 'dodge' | 'parry'), this.connected))) return;
+    if (this.stick > 0.5 && this.grounded && canCancel(def, t, 'move', this.connected)) return this.endAttack();
+    if (t >= ticks(attackLength(def))) this.endAttack();
+  }
+
+  private updateCharge(def: AttackDef): void {
+    const c = def.charge;
+    if (!c || this.fsm.t !== ticks(c.at) || !(this.input.held & Act[this.attackButton])) return;
+    if (this.chargeT >= ticks(c.max)) return;
+    // Congela el ataque en la pose de carga mientras se mantenga el botón.
+    this.fsm.t -= 1;
+    this.chargeT++;
+    this.charge = this.chargeT / ticks(c.max);
+    if (this.chargeT === ticks(140)) this.sim.emit({ type: 'charge', full: false });
+    if (this.charge >= 1) {
+      this.sim.emit({ type: 'charge', full: true });
+      this.fsm.t += 1;
+    }
+  }
+
+  private moveAttack(def: AttackDef, t: number, t0: number): void {
+    const tgt = this.target?.alive ? this.target : null;
+    const l = def.lunge;
+    if (l && t === ticks(l.from) + 1) {
+      const span = Math.max(1, ticks(l.to) - ticks(l.from)) * DT;
+      let dist = l.dist;
+      if (tgt) {
+        const gap = distXZ(this.pos, tgt.pos) - STANDOFF - tgt.radius;
+        dist = gap <= l.magnet ? Math.max(0, gap) : l.dist;
+      }
+      this.lungeSpeed = dist / span;
+    }
+    if (l && t > ticks(l.from) && t <= ticks(l.to)) {
+      this.vel.x = Math.sin(this.aimYaw) * this.lungeSpeed;
+      this.vel.z = Math.cos(this.aimYaw) * this.lungeSpeed;
+    } else {
+      this.brake(def.aerial ? 30 : 60);
+    }
+
+    if (this.grounded) return;
+    if (def.plunge && t > t0) {
+      this.vel.y = -def.plunge.speed;
+    } else if (def.stall && t < ticks(def.stall)) {
+      // Se cuelga del aire y busca la altura del objetivo.
+      const want = tgt && !tgt.grounded ? clamp((tgt.pos.y - this.pos.y) * 9, -9, 9) : 0;
+      this.vel.y += (want - this.vel.y) * 0.3;
+    } else {
+      this.fall(def.aerial ? 0.8 : 1);
+    }
+  }
+
+  private checkHits(def: AttackDef, t: number): void {
+    for (let i = 0; i < def.hits.length; i++) {
+      const h = def.hits[i]!;
+      const from = ticks(h.from ?? def.startup);
+      const to = ticks(h.to ?? def.startup + def.active);
+      if (t <= from || t > to) continue;
+      const reach = 1 + ((def.charge?.radiusMul ?? 1) - 1) * this.charge;
+      if (t === from + 1 && h.shock) {
+        const off = h.shape.kind === 'sphere' ? h.shape.offset[2] : 0;
+        this.sim.emit({
+          type: 'shock',
+          pos: v3(this.pos.x + Math.sin(this.yaw) * off, this.pos.y, this.pos.z + Math.cos(this.yaw) * off),
+          radius: h.shock * reach,
+          power: h.power,
+        });
+      }
+      this.strike(def, h, this.hitSets[i]!, reach);
+    }
+  }
+
+  private strike(def: AttackDef, h: HitWindow, done: Set<number>, reach: number): void {
+    const first = done.size === 0;
+    for (const e of this.sim.enemies) {
+      if (!e.alive || done.has(e.id) || !overlaps(h.shape, this.pos, this.yaw, e, reach)) continue;
+      const out = distXZ(this.pos, e.pos) > 0.3 ? yawTo(this.pos, e.pos) : this.yaw;
+      const yaw = lerpAngle(this.yaw, out, h.shape.kind === 'arc' && h.shape.halfAngle >= 180 ? 1 : 0.5);
+      if (e.def.brain !== 'campana') this.heal(healFor(h.power, done.size));
+      done.add(e.id);
+      this.connected = true;
+      this.sim.hitEnemy(e, h, yaw, { charge: this.charge, chargeMul: def.charge?.damageMul });
+    }
+    if (first && done.size > 0) this.freeze = Math.max(this.freeze, ticks(h.hitstop));
+  }
+
+  private heal(n: number): void {
+    this.hp = Math.min(this.maxHp, this.hp + n);
+  }
+
+  endAttack(): void {
+    this.memory = this.attack ? { def: this.attack, ttl: COMBO_MEMORY } : null;
+    this.fsm.go(this.grounded ? 'suelo' : 'aire');
+  }
+
+  // --- Defensa ------------------------------------------------------------
+
+  startDodge(): void {
+    const steering = this.stick > 0.25;
+    this.dodgeYaw = steering ? Math.atan2(this.input.mx, this.input.mz) : wrapAngle(this.yaw + Math.PI);
+    if (steering) this.yaw = this.dodgeYaw;
+    copy(this.dodgeOrigin, this.pos);
+    if (!this.grounded) {
+      // La primera esquiva aérea sostiene; las siguientes siguen siendo gratis, pero caen.
+      if (!this.airDodged) this.vel.y = 0;
+      this.airDodged = true;
+    }
+    this.memory = null;
+    this.sim.emit({ type: 'dodge', pos: v3(this.pos.x, this.pos.y, this.pos.z), yaw: this.dodgeYaw, air: !this.grounded });
+  }
+
+  updateDodge(): void {
+    const n = ticks(DODGE_MS);
+    const t = this.fsm.t;
+    const k = 1.55 - (1.1 * t) / n;
+    const s = (MOVE.dodgeDist / (n * DT)) * k;
+    this.vel.x = Math.sin(this.dodgeYaw) * s;
+    this.vel.z = Math.cos(this.dodgeYaw) * s;
+    if (!this.grounded && (t > n * 0.6 || this.vel.y < 0)) this.fall();
+    if (
+      this.act((a) => {
+        if (a === 'jump') return t >= ticks(80);
+        if (a === 'parry') return t >= ticks(120);
+        return a !== 'dodge' && t >= ticks(130);
+      })
+    ) {
+      return;
+    }
+    if (t < n) return;
+    this.dodgeAge = 0;
+    this.sprint = this.stick > 0.5;
+    this.fsm.go(this.grounded ? 'suelo' : 'aire');
+  }
+
+  updateParry(): void {
+    this.brake(70);
+    if (!this.grounded) this.fall(0.35);
+    if (this.lock) this.yaw = wrapAngle(lerpAngle(this.yaw, yawTo(this.pos, this.lock.pos), 0.4));
+    const t = this.fsm.t;
+    if (this.act((a) => a === 'dodge' || !parryActive(t))) return;
+    if (t >= ticks(PARRY_MS + PARRY_RECOVERY_MS)) this.fsm.go(this.grounded ? 'suelo' : 'aire');
+  }
+
+  /** Un ataque enemigo alcanza a la Tañedora. */
+  receive(from: Enemy, damage: number, push: number, parryable: boolean): void {
+    if (!this.alive) return;
+    const outcome = resolveIncoming(
+      {
+        dodgeT: this.state === 'esquiva' ? this.fsm.t : null,
+        parryT: this.state === 'parada' ? this.fsm.t : null,
+        invuln: this.invuln,
+      },
+      parryable,
+    );
+    const mid = v3(this.pos.x, this.pos.y + 1.1, this.pos.z);
+
+    if (outcome === 'parada') {
+      this.yaw = yawTo(this.pos, from.pos);
+      from.parried(this.yaw);
+      from.freeze = ticks(130);
+      this.freeze = ticks(110);
+      this.counter = ticks(COUNTER_MS);
+      this.invuln = ticks(350);
+      this.parriedBy = from;
+      this.sim.slow(0.45, 8);
+      this.sim.emit({ type: 'parry', pos: v3(mid.x + Math.sin(this.yaw) * 0.8, mid.y + 0.2, mid.z + Math.cos(this.yaw) * 0.8) });
+      this.fsm.go(this.grounded ? 'suelo' : 'aire');
+      return;
+    }
+    if (outcome === 'perfecta') {
+      this.sim.slowEnemies(ticks(SLOW_MS));
+      this.sim.emit({ type: 'perfect', pos: mid });
+      return;
+    }
+    if (outcome === 'evitado' || this.sim.debug.invincible) return;
+
+    const taken = damage * this.sim.difficulty.enemyDamage;
+    this.hp -= taken;
+    this.invuln = ticks(500);
+    const yaw = yawTo(from.pos, this.pos);
+    // Los golpes pesados aguantan: el daño entra, pero el martillo no se detiene.
+    const armored = this.state === 'ataque' && this.attack?.armor === true;
+    this.sim.emit({ type: 'playerHit', pos: mid, yaw, damage: taken, staggered: !armored });
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.fsm.go('muerta');
+      return;
+    }
+    if (armored) return;
+    this.freeze = ticks(60);
+    this.vel.x = Math.sin(yaw) * push;
+    this.vel.z = Math.cos(yaw) * push;
+    if (!this.grounded) this.vel.y = 4;
+    this.yaw = wrapAngle(yaw + Math.PI);
+    this.memory = null;
+    this.fsm.go('herida');
+  }
+
+  respawnAt(x: number, y: number, z: number, yaw: number): void {
+    this.pos.x = x;
+    this.pos.y = y;
+    this.pos.z = z;
+    copy(this.prevPos, this.pos);
+    this.vel.x = this.vel.y = this.vel.z = 0;
+    this.yaw = this.prevYaw = yaw;
+    this.grounded = true;
+    this.freeze = 0;
+    this.memory = null;
+    this.lock = null;
+    this.counter = 0;
+    this.buffer.clear();
+    this.refreshAir();
+    this.fsm.go('suelo');
+  }
+
+  // --- Carrera por paredes ------------------------------------------------
+
+  /** Busca pared corrible a los lados del rumbo de carrera. */
+  tryWall(): boolean {
+    if (this.wallCooldown > 0 || this.stick < 0.5 || this.speed < 5 || this.vel.y < -14) return false;
+    const heading = Math.atan2(this.vel.x, this.vel.z);
+    for (const side of [1, -1] as const) {
+      for (const spread of [1.35, 0.8]) {
+        const a = heading + side * spread;
+        const hit = this.sim.physics.raycast(this.pos.x, this.pos.y + 0.9, this.pos.z, Math.sin(a), 0, Math.cos(a), 0.95);
+        if (!hit?.runnable || Math.abs(hit.ny) > 0.2) continue;
+        // La carrera va por la tangente: de frente contra la pared no hay carrera.
+        const along = Math.abs(this.input.mx * hit.nz - this.input.mz * hit.nx);
+        if (along < 0.45 * this.stick) continue;
+        this.wallN.x = hit.nx;
+        this.wallN.z = hit.nz;
+        this.wallSide = side;
+        this.fsm.go('pared');
+        return true;
+      }
+    }
+    return false;
+  }
+
+  startWall(): void {
+    this.refreshAir();
+    this.vel.y = Math.max(this.vel.y * 0.5, 3.2);
+    this.sim.emit({ type: 'wallrun', pos: v3(this.pos.x, this.pos.y, this.pos.z) });
+  }
+
+  updateWall(): void {
+    const { x: nx, z: nz } = this.wallN;
+    // Tangente en el sentido de la marcha.
+    let tx = nz;
+    let tz = -nx;
+    if (tx * this.vel.x + tz * this.vel.z < 0) {
+      tx = -tx;
+      tz = -tz;
+    }
+    this.vel.x = tx * MOVE.wallSpeed - nx * 1.5;
+    this.vel.z = tz * MOVE.wallSpeed - nz * 1.5;
+    this.vel.y = Math.max(this.vel.y - 7.5 * DT, -3);
+    this.yaw = wrapAngle(lerpAngle(this.yaw, Math.atan2(tx, tz), 0.35));
+
+    if (this.buffer.take((a) => a === 'jump')) {
+      this.vel.x = tx * MOVE.run + nx * MOVE.wallJumpOut;
+      this.vel.z = tz * MOVE.run + nz * MOVE.wallJumpOut;
+      this.vel.y = MOVE.wallJumpUp;
+      this.wallCooldown = 16;
+      this.sim.emit({ type: 'jump', pos: v3(this.pos.x, this.pos.y, this.pos.z), kind: 'pared' });
+      return this.fsm.go('aire');
+    }
+    if (this.act((a) => a !== 'jump')) return;
+    const still = this.sim.physics.raycast(this.pos.x, this.pos.y + 0.6, this.pos.z, -nx, 0, -nz, 1.1);
+    if (this.grounded) return this.fsm.go('suelo');
+    if (!still?.runnable || this.stick < 0.3 || this.fsm.t > MOVE.wallTime) {
+      this.wallCooldown = 20;
+      this.fsm.go('aire');
+    }
+  }
+}
+
+const any = (): boolean => true;
+
+const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
+  suelo: {
+    update(p) {
+      if (!p.grounded) return p.fsm.go('aire');
+      p.runMove(p.sprint ? MOVE.sprint : MOVE.run, MOVE.accel, 20);
+      p.vel.y = -1;
+      p.act(any);
+    },
+  },
+  aire: {
+    update(p) {
+      // Soltar salto recorta la subida; altura a voluntad.
+      const cut = p.vel.y > 4 && !(p.input.held & Act.jump) && p.fsm.t > 3;
+      p.fall(cut ? 1.9 : 1);
+      const top = Math.max(MOVE.run, Math.min(p.speed, MOVE.sprint));
+      if (p.stick > 0.12) p.runMove(top, MOVE.airAccel, 11);
+      else p.brake(8);
+      if (p.act(any)) return;
+      if (p.grounded) return p.fsm.go('suelo');
+      p.tryWall();
+    },
+  },
+  esquiva: {
+    enter: (p) => p.startDodge(),
+    update: (p) => p.updateDodge(),
+  },
+  ataque: {
+    update: (p) => p.updateAttack(),
+    exit(p, to) {
+      if (to !== 'ataque') p.attack = null;
+      p.charge = 0;
+    },
+  },
+  parada: {
+    enter: (p) => p.sim.emit({ type: 'parryStart' }),
+    update: (p) => p.updateParry(),
+  },
+  herida: {
+    update(p) {
+      p.brake(22);
+      p.fall();
+      if (p.fsm.t >= HURT_ESCAPE && p.act((a) => a === 'dodge' || a === 'parry' || a === 'jump')) return;
+      if (p.fsm.t >= HURT) p.fsm.go(p.grounded ? 'suelo' : 'aire');
+    },
+  },
+  pared: {
+    enter: (p) => p.startWall(),
+    update: (p) => p.updateWall(),
+  },
+  muerta: {
+    enter(p) {
+      p.lock = null;
+      p.sim.director.reset();
+      p.sim.emit({ type: 'playerDeath', pos: v3(p.pos.x, p.pos.y, p.pos.z) });
+    },
+    update(p) {
+      p.brake(30);
+      p.fall();
+      if (p.fsm.t >= RESPAWN) p.sim.respawnPlayer(true);
+    },
+  },
+};
