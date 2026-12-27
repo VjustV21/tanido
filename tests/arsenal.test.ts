@@ -368,6 +368,17 @@ describe('Mudos nuevos', () => {
     d.until(() => e.grounded, 120);
     d.until(() => e.pos.y > 2.6, 400);
   });
+  it('la Polilla que remonta por debajo del suelo sube antes de volver', async () => {
+    const d = await Driver.create({ ...FLAT, voidY: -60, solids: [{ kind: 'box', c: [0, -1, 0], h: [10, 1, 10], surface: 'losa' }] });
+    d.sim.debug.invincible = true;
+    // Una junto al borde, como tras caer de un golpe; otra, ya metida debajo.
+    for (const [x, y] of [[13, -12], [4, -6]] as const) {
+      const e = d.enemy('polilla', x, 0);
+      e.pos.y = e.prevPos.y = y;
+      d.until(() => e.pos.y > 2 && distXZ(e.pos, d.sim.player.pos) < 9, 900);
+      expect(e.alive).toBe(true);
+    }
+  });
 });
 
 describe('oleadas y grupo mixto', () => {

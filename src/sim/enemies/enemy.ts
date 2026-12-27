@@ -208,9 +208,27 @@ export class Enemy implements Hurtbox {
       return;
     }
     const under = this.sim.physics.raycast(this.pos.x, this.pos.y + 0.2, this.pos.z, 0, -1, 0, 24);
-    const floor = under ? this.pos.y + 0.2 - under.dist : this.sim.player.pos.y;
+    const floor = this.sunk ? this.level : under ? this.pos.y + 0.2 - under.dist : this.sim.player.pos.y;
     const goal = floor + this.def.fly! + Math.sin(this.sim.tick * 0.05 + this.seed * 9) * 0.25;
     this.vel.y += (clamp((goal - this.pos.y) * 3.5, -7, 7) - this.vel.y) * 0.14 * scale;
+  }
+
+  /** Suelo de la pelea, o el de la Tañedora si ha bajado más. */
+  private get level(): number {
+    return Math.min(this.zone.y, this.sim.player.pos.y);
+  }
+  /** La han tirado por el borde y ha remontado el vuelo por debajo del suelo de la pelea. */
+  private get sunk(): boolean {
+    const { x, y, z } = this.pos;
+    if (!this.flying || this.state === 'ataque' || y > this.level + 0.2) return false;
+    return y < this.level - 1 || !this.sim.physics.raycast(x, y + 0.2, z, 0, -1, 0, 1.2);
+  }
+  /** Primero sube y luego vuelve: en línea recta acabaría debajo del suelo, donde nadie la alcanza. */
+  private climb(scale: number): void {
+    const { x, y, z } = this.pos;
+    const roof = this.sim.physics.raycast(x, y + this.height, z, 0, 1, 0, this.level - y + this.def.fly!);
+    if (roof) this.steer(yawTo(this.zone, this.pos), this.def.run, scale);
+    else this.brake(30, scale);
   }
 
   brake(rate: number, scale: number): void {
@@ -428,6 +446,10 @@ export class Enemy implements Hurtbox {
       director.release(this.id);
       this.brake(30, scale);
       return;
+    }
+    if (this.sunk) {
+      director.release(this.id);
+      return this.climb(scale);
     }
 
     if (this.def.guard > 0 && this.guard <= 0 && (this.openFor += scale) > GUARD_BACK) this.recoverGuard();

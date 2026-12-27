@@ -118,6 +118,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Vencer un encuentro es para siempre; a medias, los Mudos conservan su vida al morir o huir. Solo el jefe se recupera, hasta el umbral de la fase alcanzada.
 - El duelo no reinicia fases: `Progress.boss` guarda la última y se vuelve a ella, ya en el foso si se rompió el suelo.
 - La guardia del Campanero cede poco a golpes (`stubborn`): se abre parando. Machacar gana, pero tarda el triple.
+- Una Polilla tirada por el borde remonta en vertical hasta el nivel de la pelea y solo entonces vuelve (`sunk`): en línea recta acababa debajo del suelo y la pelea no terminaba.
 - Una argolla usada no vuelve a morder hasta pisar suelo o pared (`player.spent`): si no, el gancho se quedaba en bucle.
 - El destino marca el siguiente paso, no el final; con dos caminos (`Goal.alt`), el que quede más cerca. Se calla en combate.
 - En la región la lista de controles no sale sola (H la enseña): enseñan los consejos, una vez cada uno.
