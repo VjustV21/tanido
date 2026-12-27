@@ -88,6 +88,8 @@ interface Particle {
   rot: number;
   alpha: number;
   floor: number;
+  /** Los anillos van tumbados; con `face` se ponen de pie mirando a ese rumbo. */
+  face: number | null;
 }
 const MAX = 700;
 
@@ -99,6 +101,8 @@ export class Particles {
   private readonly q2 = new Quaternion();
   private readonly s = new Vector3();
   private readonly d = new Vector3();
+  private readonly at = new Vector3();
+  private readonly up = new Vector3(0, 1, 0);
   private readonly fwd = new Vector3(0, 0, 1);
   private readonly flat = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 
@@ -115,18 +119,20 @@ export class Particles {
     if (this.live.length >= MAX) this.live.shift();
     this.live.push({
       kind, p: p.clone(), v: o.v ?? new Vector3(), color: o.color, life: o.max, max: o.max, size: o.size,
-      grow: o.grow ?? 0, gravity: o.gravity ?? 0, drag: o.drag ?? 0, rot: o.rot ?? 0, alpha: o.alpha ?? 1, floor: o.floor ?? -99,
+      grow: o.grow ?? 0, gravity: o.gravity ?? 0, drag: o.drag ?? 0, rot: o.rot ?? 0, alpha: o.alpha ?? 1, floor: o.floor ?? -99, face: o.face ?? null,
     });
   }
 
   /** Chispas en cono alrededor de una dirección. */
-  sparks(p: Vector3, yaw: number, n: number, speed: number, spread: number, color: Color, size = 0.045, up = 0.35): void {
+  sparks(p: Vector3, yaw: number, n: number, speed: number, spread: number, color: Color, size = 0.045, up = 0.35, lead = 0): void {
     for (let i = 0; i < n; i++) {
       const a = yaw + (Math.random() - 0.5) * spread;
       const s = speed * (0.35 + Math.random() * 0.8);
       const el = up + (Math.random() - 0.4) * 0.9;
-      this.add('spark', p, {
-        v: new Vector3(Math.sin(a) * Math.cos(el) * s, Math.sin(el) * s, Math.cos(a) * Math.cos(el) * s),
+      const v = new Vector3(Math.sin(a) * Math.cos(el) * s, Math.sin(el) * s, Math.cos(a) * Math.cos(el) * s);
+      // Con `lead` nacen ya separadas: juntas en un punto suman un fogonazo blanco.
+      this.add('spark', this.at.copy(p).addScaledVector(v, lead * (0.4 + Math.random())), {
+        v,
         color, size: size * (0.6 + Math.random() * 0.8), max: 0.18 + Math.random() * 0.34, gravity: 20, drag: 3.2, floor: p.y - 2.2,
       });
     }
@@ -171,7 +177,8 @@ export class Particles {
       } else if (o.kind === 'ring') {
         // Expansión rápida que frena: se lee como onda, no como globo.
         const r = o.size * (1 - k ** 3 * 0.85);
-        this.m.compose(o.p, this.flat, this.s.setScalar(r * 2));
+        if (o.face !== null) this.q.setFromAxisAngle(this.up, o.face);
+        this.m.compose(o.p, o.face === null ? this.flat : this.q, this.s.setScalar(r * 2));
       } else {
         this.q.copy(camera.quaternion).multiply(this.q2.setFromAxisAngle(this.fwd, o.rot));
         this.m.compose(o.p, this.q, this.s.setScalar(size));

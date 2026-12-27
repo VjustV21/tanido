@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "golpes": "node e2e/golpes.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

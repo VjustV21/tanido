@@ -1,0 +1,136 @@
+// Láminas de animación de las Cuerdas: cada golpe en sus fases, de frente, de lado y de espaldas.
+// Uso: npm run golpes -- <carpeta> [lámina...]   (compila antes)
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { OUT, launch, manual } from './lib.mjs';
+
+const [folder = 'golpes', ...only] = process.argv.slice(2);
+const dir = path.join(OUT, folder);
+mkdirSync(dir, { recursive: true });
+
+const ATTACKS = ['c1', 'c2', 'c3', 'c4', 'ch1', 'ch2', 'ch3', 'clh', 'cllh', 'claunch', 'cestela', 'ccontra', 'ca1', 'ca2', 'ca3', 'ca4', 'crelift', 'pesca'];
+const SCENES = ['reposo', 'carrera', 'saque', 'combo', 'combo-aereo', 'atraccion', 'gancho-trae', 'gancho-va', 'relevo', 'cancelaciones'];
+const all = [...SCENES, ...ATTACKS];
+const wanted = only.length ? all.filter((n) => only.some((o) => n === o || (o.endsWith('*') && n.startsWith(o.slice(0, -1))))) : all;
+
+const g = await launch({ width: 960, height: 640 });
+const { page } = g;
+await manual(page);
+await page.keyboard.press('Enter');
+await page.evaluate(() => {
+  const g = window.tanido;
+  document.querySelectorAll('#ayuda,#aviso').forEach((n) => (n.style.visibility = 'hidden'));
+  const { sim, camera } = g;
+  const cv = document.querySelector('#lienzo');
+  sim.debug.freezeAi = sim.debug.invincible = true;
+  camera.shakeScale = 0;
+  const real = camera.update.bind(camera);
+  camera.update = (...a) => real(...a);
+  const Z = 6;
+  const L = (window.lam = {
+    cells: [], cols: 0,
+    dist: 6.2, high: 1.15, views: [['frente', 0.35], ['lado', Math.PI / 2], ['espaldas', Math.PI - 0.35]],
+    step(n = 1) { for (let i = 0; i < n; i++) g.frame(1 / 60 + 1e-9); },
+    press(...acts) {
+      const own = g.input.frame.bind(g.input);
+      let used = false;
+      g.input.frame = (y) => {
+        const f = own(y);
+        if (!used) { for (const a of acts) f.pressed |= L.act[a]; used = true; if (!L.held && !L.move) g.input.frame = own; }
+        if (L.held) f.held |= L.act[L.held];
+        if (L.move) [f.mx, f.mz] = L.move;
+        return f;
+      };
+    },
+    act: {},
+    /** Dibuja el instante actual desde cada vista: una columna de la lámina. */
+    snap(label) {
+      const p = sim.player;
+      const at = L.focus ?? { x: p.pos.x, y: p.pos.y, z: p.pos.z };
+      L.views.forEach(([name, a], row) => {
+        const yaw = Math.PI + a;
+        camera.cam.position.set(at.x + Math.sin(yaw) * L.dist, at.y + L.high + 0.5, at.z + Math.cos(yaw) * L.dist);
+        camera.cam.up.set(0, 1, 0);
+        camera.cam.lookAt(at.x, at.y + L.high, at.z);
+        camera.cam.fov = 42;
+        camera.cam.updateProjectionMatrix();
+        camera.cam.updateMatrixWorld();
+        g.draw();
+        const c = document.createElement('canvas');
+        c.width = 420; c.height = 280;
+        const x = c.getContext('2d');
+        x.drawImage(cv, 0, 0, 420, 280);
+        x.fillStyle = '#fff'; x.font = '15px sans-serif';
+        if (row === 0) x.fillText(label, 8, 18);
+        if (L.cells.length < 1) x.fillText(name, 8, 270);
+        (L.cells[row] ??= []).push(c);
+      });
+    },
+    sheet() {
+      const rows = L.cells.length; const n = L.cells[0].length; const wide = Math.min(5, n); const bands = Math.ceil(n / wide);
+      const c = document.createElement('canvas'); c.width = 420 * wide; c.height = (280 * rows + 6) * bands;
+      const x = c.getContext('2d');
+      L.cells.forEach((r, j) => r.forEach((k, i) => x.drawImage(k, (i % wide) * 420, Math.floor(i / wide) * (280 * rows + 6) + j * 280)));
+      L.cells = [];
+      return c.toDataURL('image/jpeg', 0.86);
+    },
+    /** Escena limpia: ella mira hacia -Z con un Pábilo inmóvil delante. */
+    reset({ dist = 3, h = 0, foe = 'pabilo', y = h } = {}) {
+      sim.clearHostiles();
+      for (const d of sim.debris.items) d.life = Math.min(d.life, 1);
+      L.held = L.move = L.focus = null;
+      L.dist = 6.2; L.high = h ? 0.9 : 1.15;
+      const p = sim.player;
+      p.weapon = 'cuerdas';
+      p.respawnAt(0, 0.05, Z, Math.PI);
+      camera.snap({ x: 0, y: 0, z: Z }, Math.PI);
+      L.foe = foe ? sim.spawn(foe, { x: 0, y: 0.05, z: Z - dist }, 0) : null;
+      if (L.foe) { L.foe.hp = 9999; L.step(45); } else L.step(20);
+      if (h) {
+        p.respawnAt(0, h, Z, Math.PI); p.grounded = false; p.fsm.go('aire'); p.vel.y = 3;
+        if (L.foe && y) { L.foe.pos.y = y; L.foe.grounded = false; L.foe.fsm.go('aire'); L.foe.vel.y = 3; }
+        L.step(2);
+      }
+    },
+    phase() {
+      const p = sim.player; const d = p.attack; if (!d) return 9;
+      const k = (n) => Math.max(1, Math.round((n * 60) / 1000)); const t = p.fsm.t;
+      const s = k(d.startup), a = k(d.active);
+      return t < s ? t / s : t < s + a ? 1 + (t - s) / a : 2 + (t - s - a) / k(d.recovery);
+    },
+    until(f, max = 120) { let n = 0; while (!f() && n++ < max) L.step(); return n; },
+  });
+});
+// Las máscaras de acción se leen del código para no duplicarlas.
+const act = Object.fromEntries([...readFileSync(new URL('../src/input/actions.ts', import.meta.url), 'utf8').matchAll(/^  (\w+): (\d+),$/gm)].map((m) => [m[1], Number(m[2])]));
+await page.evaluate((m) => (window.lam.act = m), act);
+
+const run = {
+  reposo: `L.reset({foe:null}); L.dist=3.4; L.high=1; L.snap('reposo'); L.step(40); L.snap('reposo +40'); g.sim.player.weapon='badajo'; L.step(30); L.snap('con el Badajo');`,
+  carrera: `L.reset({foe:null}); L.dist=4; L.high=1; L.move=[0,-1]; L.press(); L.step(24); for(let i=0;i<4;i++){L.step(5);L.snap('carrera '+i);} L.press('jump'); L.step(6); L.snap('salto'); L.step(12); L.snap('en el aire'); L.step(14); L.snap('caída'); L.press('dodge'); L.step(5); L.snap('esquiva');`,
+  saque: `L.reset({}); L.dist=4.6; L.press('light'); for(let i=0;i<9;i++){L.step(1); L.snap('tick '+(i+1));}`,
+  combo: `L.reset({dist:3.2}); L.dist=7; for(const n of ['c1','c2','c3','c4']){L.press('light'); L.until(()=>g.sim.player.attack?.id===n,60); for(const f of [0.6,1.02,1.9]){L.until(()=>L.phase()>=f||g.sim.player.attack?.id!==n,60); L.snap(n+' '+f);} } L.until(()=>L.phase()>=2.9,60); L.snap('final'); L.step(8); L.snap('recogida +8'); L.step(10); L.snap('+18');`,
+  'combo-aereo': `L.reset({h:3.2,dist:2.8}); L.dist=7; for(const n of ['ca1','ca2','ca3','ca4']){L.press('light'); L.until(()=>g.sim.player.attack?.id===n,60); for(const f of [0.6,1.02,1.9]){L.until(()=>L.phase()>=f||g.sim.player.attack?.id!==n,60); L.snap(n+' '+f);} } L.until(()=>g.sim.player.grounded,90); L.step(4); L.snap('al caer');`,
+  atraccion: `L.reset({dist:6}); L.dist=9; L.press('heavy'); L.until(()=>g.sim.player.attack?.id==='ch1',30); for(const f of [0.4,0.8,1.02]){L.until(()=>L.phase()>=f,60);L.snap('ch1 '+f);} L.until(()=>g.sim.player.freeze<=0,20); for(let i=0;i<6;i++){L.step(4);L.snap('tirón +'+(i+1)*4);}`,
+  'gancho-trae': `L.reset({dist:7}); L.dist=9; L.press('hook'); for(let i=0;i<9;i++){L.step(i<4?3:4);L.snap('t '+g.sim.player.state+' '+i);}`,
+  'gancho-va': `L.reset({dist:9}); L.dist=8; L.held='hook'; L.press('hook'); for(let i=0;i<9;i++){L.step(3);L.snap('t '+(g.sim.player.hook?.mode??g.sim.player.state)+' '+i);}`,
+  relevo: `L.reset({}); L.dist=4.6; L.press('light'); L.step(1); L.until(()=>L.phase()>=1.5,60); L.snap('c1'); L.press('swap'); L.step(1); L.snap('cambio +1'); L.step(3); L.snap('+4'); L.step(5); L.snap('+9'); L.step(8); L.snap('+17'); L.step(14); L.snap('+31'); L.press('swap'); L.step(3); L.snap('vuelta +3'); L.step(9); L.snap('+12'); L.press('light'); L.step(4); L.snap('ataque +4');`,
+  cancelaciones: `for(const [a,n] of [['dodge','esquiva'],['parry','parada'],['jump','salto'],['swap','cambio']]){L.reset({}); L.dist=5; L.press('light'); L.step(1); L.until(()=>L.phase()>=(a==='jump'?2:1.5),60); if(a==='jump')L.step(4); L.press(a); L.step(2); L.snap(n+' +2'); L.step(5); L.snap('+7'); L.step(8); L.snap('+15');}`,
+};
+for (const id of ATTACKS) {
+  const air = id.startsWith('ca') || id === 'crelift' || id === 'pesca';
+  const isAir = air && !['claunch', 'cllh'].includes(id);
+  run[id] = `L.reset({dist:${id.startsWith('ch') || id === 'clh' ? 4.4 : 3},h:${isAir ? 3.2 : 0}${id === 'pesca' ? ',y:0' : ''}}); L.dist=7.4; const p=g.sim.player; p.startAttack('${id}');
+  for(const f of [0.3,0.65,0.86,1.02,1.4,1.8,2.2,2.6]){L.until(()=>L.phase()>=f,90); if(L.phase()>=9)break; L.snap('${id} '+f.toFixed(2));} L.until(()=>g.sim.player.state!=='ataque',60); L.step(8); L.snap('después +8');`;
+}
+for (const name of wanted) {
+  const url = await page.evaluate((src) => {
+    const L = window.lam;
+    new Function('g', 'L', src)(window.tanido, L);
+    return L.sheet();
+  }, run[name]);
+  writeFileSync(path.join(dir, `${name}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
+}
+console.log(`${wanted.length} láminas en e2e/out/${folder}/`, g.errors.length ? g.errors : '');
+await g.close();
+process.exit(g.errors.length ? 1 : 0);

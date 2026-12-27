@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { LAYERS, STEPS, hitNote, mix, notesAt } from '../src/audio/score';
 import { DEFAULT_BINDINGS, mergeBindings } from '../src/input/bindings';
 import { CLIPS } from '../src/render/anim/pose';
-import { WHIP_CLIPS } from '../src/render/anim/whipClips';
+import { WHIP_CLIPS } from '../src/render/whips/clips';
 import { ATTACKS } from '../src/sim/combat/arsenal';
 import { reachOf } from '../src/sim/combat/types';
 

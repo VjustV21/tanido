@@ -7,6 +7,9 @@ const HOT = new Color(1.6, 0.95, 0.6);
 const CORAL = new Color(1.5, 0.45, 0.32);
 const COLD = new Color(0.7, 1.15, 1.6);
 const EMBER = new Color(1.3, 0.55, 0.3);
+const BRONZE = new Color(1.5, 0.78, 0.34);
+/** Chasquido: el brillo justo para no tapar a la víctima. */
+const SNAP = new Color(0.8, 0.4, 0.2);
 const GOLD = new Color(1.7, 1.1, 0.42);
 const WHITE = new Color(1.7, 1.5, 1.2);
 /** Color de las chispas propias según el rango: del coral al blanco. */
@@ -37,6 +40,8 @@ export class Effects {
   /** Resonancia (0..5) y Repique, que visten los golpes. */
   rank = 0;
   repique = false;
+  /** Rumbo del último latigazo respecto al frente, o `null` si pega el Badajo. */
+  lash: number | null = null;
   /** 0..1, de las opciones de accesibilidad. */
   flashScale = 1;
 
@@ -70,6 +75,13 @@ export class Effects {
         const blocked = e.reaction === 'guardia';
         // Diez golpes en el mismo instante no pueden ser diez fogonazos.
         const k = 1 / (1 + Math.max(0, this.crowd++ - 1) * 0.5);
+        if (this.lash !== null) {
+          this.lashHit(e.yaw + this.lash, big, blocked, k);
+          feel.shake(e.power === 'devastador' ? 0.62 : big ? 0.3 : 0.12);
+          if (big) feel.kick(e.power === 'devastador' ? -7 : -2.4);
+          if (e.bell) fx.add('ring', p, { color: CORAL, size: 5, max: 0.5, alpha: 0.7 });
+          break;
+        }
         star((big ? 2.7 : 1.8) * k, blocked ? COLD : HOT, big ? 0.17 : 0.12, 0.3 + Math.random() * 1.2);
         fx.sparks(p, e.yaw, Math.ceil((big ? 20 : 11) * k), big ? 17 : 12, big ? 2.1 : 1.3, blocked ? COLD : big ? HOT : CORAL);
         if (big) fx.puffs(p, 4, 0.2, 2, DUST, 0.5, 0.2);
@@ -247,6 +259,27 @@ export class Effects {
       case 'enemySwing':
         break;
     }
+  }
+
+  /**
+   * Impacto de cuerda en `this.p`: un filo de luz, chispas de bronce hacia donde va el golpe y una onda
+   * vertical muy breve. Más pequeño que el del Badajo: aquí manda ver la cuerda y a quién pega.
+   */
+  private lashHit(yaw: number, big: boolean, blocked: boolean, k: number): void {
+    const { particles: fx, p, rank } = this;
+    const tone = blocked ? COLD : RANK_COLOR[rank]!;
+    fx.add('star', p, { color: blocked ? COLD : SNAP, size: (big ? 1.15 : 0.8) * k, grow: 0.25, max: big ? 0.12 : 0.085, rot: 0.5 + Math.random() * 0.6, alpha: (big ? 0.6 : 0.8) * (0.4 + 0.6 * this.flashScale) });
+    fx.sparks(p, yaw, Math.ceil((big ? 13 : 8) * k) + (blocked ? 0 : rank), big ? 15 : 12, big ? 1.5 : 0.9, blocked ? COLD : BRONZE, 0.036, 0.25, 0.026);
+    fx.add('ring', p, { color: tone, size: (big ? 1.5 : 0.85) * (1 + rank * 0.06), max: big ? 0.2 : 0.14, alpha: (0.3 + rank * 0.06) * k, face: yaw });
+    if (rank >= 3 && !blocked) fx.sparks(p, yaw, rank, 18, 0.6, tone, 0.05, 0.3, 0.026);
+    this.flare(p, blocked ? COLD : CORAL, big ? 3.2 : 2.4, 0.1);
+  }
+
+  /** Las cuerdas contra las losas: una hilera de polvo y chispas bajas. */
+  lashGround(at: Vector3, yaw: number): void {
+    this.p.set(at.x, at.y, at.z);
+    this.particles.puffs(this.p, 3, 0.15, 1.8, DUST, 0.36, 0.26);
+    this.particles.sparks(this.p, yaw, 3, 7, 5, BRONZE, 0.034, 0.7, 0.03);
   }
 
   /** Chispas continuas: martillo arrastrado, carga y brasas de ambiente. */

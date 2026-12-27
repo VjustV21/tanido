@@ -30,10 +30,12 @@ export const focus = { value: new Vector3() };
  * Material único del juego: colores por vértice, brillo propio por vértice (`glow`), destello por
  * instancia (`iFlash`), luz de contorno para que las siluetas se lean y niebla con altura.
  */
-export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number; veil?: boolean }): MeshStandardMaterial {
+export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number; veil?: boolean; braid?: boolean; near?: readonly [number, number] }): MeshStandardMaterial {
+  const fades = opts.instanced || opts.near !== undefined;
+  const near = opts.near ?? (opts.veil ? [1.6, 4.4] : [1.1, 3.4]);
   const m = new MeshStandardMaterial({
     vertexColors: true,
-    flatShading: true,
+    flatShading: !opts.braid,
     roughness: opts.roughness ?? 0.72,
     metalness: opts.metalness ?? 0.12,
     side: DoubleSide,
@@ -49,7 +51,8 @@ export function stylized(opts: { instanced: boolean; roughness?: number; metalne
         '#include <common>',
         `#include <common>
 attribute float glow; varying float vGlow; varying vec3 vWorld;
-${opts.instanced ? 'attribute vec4 iFlash; varying vec4 vFlash;' : ''}`,
+${opts.instanced ? 'attribute vec4 iFlash; varying vec4 vFlash;' : ''}
+${opts.braid ? 'attribute vec2 weave; varying vec2 vWeave;' : ''}`,
       )
       .replace(
         '#include <project_vertex>',
@@ -60,7 +63,8 @@ vec4 wp = vec4(transformed, 1.0);
   wp = instanceMatrix * wp;
 #endif
 vWorld = (modelMatrix * wp).xyz;
-${opts.instanced ? 'vFlash = iFlash;' : ''}`,
+${opts.instanced ? 'vFlash = iFlash;' : ''}
+${opts.braid ? 'vWeave = weave;' : ''}`,
       );
     s.fragmentShader = s.fragmentShader
       .replace(
@@ -68,6 +72,7 @@ ${opts.instanced ? 'vFlash = iFlash;' : ''}`,
         `#include <common>
 varying float vGlow; varying vec3 vWorld;
 ${opts.instanced ? 'varying vec4 vFlash;' : ''}
+${opts.braid ? 'varying vec2 vWeave;' : ''}
 ${opts.veil ? 'uniform vec3 uFocus;' : ''}
 ${ATMOSPHERE_GLSL}
 // Trama 4x4: lo que se pega a la cámara se desvanece en vez de tapar el combate.
@@ -77,18 +82,33 @@ float bayer(vec2 p){ vec2 a = mod(floor(p), 4.0); vec2 b = floor(a * 0.5); vec2 
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
-${opts.instanced ? `float keep = smoothstep(${opts.veil ? '1.6, 4.4' : '1.1, 3.4'}, length(vWorld - cameraPosition));` : ''}
+${fades ? `float keep = smoothstep(${near[0].toFixed(1)}, ${near[1].toFixed(1)}, length(vWorld - cameraPosition));` : ''}
 ${opts.veil ? `// Quien se cruza entre la cámara y la Tañedora se vuelve trama: nunca la tapa.
 vec3 sight = uFocus - cameraPosition; float far = length(sight); sight /= far;
 float along = dot(vWorld - cameraPosition, sight);
 float off = length(vWorld - cameraPosition - sight * along);
 keep = min(keep, max(smoothstep(far - 1.6, far - 0.7, along), smoothstep(0.7, 1.7, off) + 0.22));` : ''}
-${opts.instanced ? 'if (keep < bayer(gl_FragCoord.xy)) discard;' : ''}`,
+${fades ? 'if (keep < bayer(gl_FragCoord.xy)) discard;' : ''}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        opts.braid
+          ? `#include <color_fragment>
+// Tres cabos trenzados: surcos oscuros entre ellos y uno de cobre, que es el que se enciende.
+// Lejos, donde el dibujo sería ruido, se funde con el color medio.
+float turnW = vWeave.y * 3.0 + vWeave.x * 9.0;
+float cord = fract(turnW);
+float fade = clamp(fwidth(vWeave.x) * 9.0 * 1.4, 0.0, 1.0);
+float groove = mix(0.34 + 0.8 * smoothstep(0.0, 0.4, 0.5 - abs(cord - 0.5)), 0.86, fade);
+float copper = mix(step(2.0, mod(turnW, 3.0)), 0.33, fade);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.2, 0.1), copper * 0.8) * groove;
+float ember = copper * groove;`
+          : '#include <color_fragment>',
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-totalEmissiveRadiance += vColor.rgb * vGlow${opts.instanced ? ' * (1.0 + vFlash.a)' : ''};
+totalEmissiveRadiance += ${opts.braid ? '(vColor.rgb * groove * 0.7 + vec3(1.0, 0.36, 0.2) * ember * 1.6)' : 'vColor.rgb'} * vGlow${opts.instanced ? ' * (1.0 + vFlash.a)' : ''};
 float rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
 totalEmissiveRadiance += vec3(0.36, 0.38, 0.85) * rimF * ${rim.toFixed(2)};
 ${opts.instanced ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,
@@ -105,7 +125,7 @@ ${opts.instanced ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,
 }`,
       );
   };
-  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}-${opts.veil ?? false}`;
+  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}-${opts.veil ?? false}-${opts.braid ?? false}-${near.join()}`;
   return m;
 }
 

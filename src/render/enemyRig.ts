@@ -274,6 +274,8 @@ interface Look {
   wobble: number;
   wobbleV: number;
   wobbleYaw: number;
+  /** El último golpe fue de cuerda: el cuerpo gira hacia donde barría. */
+  lashed: boolean;
   /** Escudo o alas: 0..1. */
   open: number;
 }
@@ -290,6 +292,8 @@ export class EnemyRigs {
   private readonly v = Array.from({ length: 8 }, () => new Vector3());
   private readonly one = new Vector3(1, 1, 1);
   private readonly flash: Flash = { r: 0, g: 0, b: 0, boost: 0 };
+  /** Rumbo del latigazo respecto al frente, o `null` con el Badajo. */
+  lash: number | null = null;
   /** 0..1, de las opciones de accesibilidad. */
   flashScale = 1;
   /** Posición dibujada (interpolada) de cada enemigo, para interfaz y cámara. */
@@ -305,7 +309,7 @@ export class EnemyRigs {
       l = {
         flash: 0, cold: 0, warn: false, flame: 1, pitch: 0, twist: 0, roll: 0, sink: 1.6, tumble: 0,
         hand: [new Vector3(-0.4, 0.8, 0.3), new Vector3(0.4, 0.8, 0.3)],
-        wobble: 0, wobbleV: 0, wobbleYaw: 0, open: 0,
+        wobble: 0, wobbleV: 0, wobbleYaw: 0, lashed: false, open: 0,
       };
       this.looks.set(e.id, l);
     }
@@ -316,9 +320,11 @@ export class EnemyRigs {
     if (e.type === 'hit') {
       const l = this.looks.get(e.targetId);
       if (!l) return;
-      l.flash = e.reaction === 'guardia' ? 0.45 : 1;
+      // El destello de la víctima no debe comerse la cuerda que la golpea.
+      l.flash = e.reaction === 'guardia' ? 0.45 : this.lash !== null ? 0.32 : 1;
       l.wobbleV += e.power === 'ligero' ? 6 : 11;
-      l.wobbleYaw = e.yaw;
+      l.wobbleYaw = e.yaw + (this.lash ?? 0);
+      l.lashed = this.lash !== null;
     } else if (e.type === 'glint') {
       const l = this.looks.get(e.enemyId);
       if (l) {
@@ -482,6 +488,11 @@ export class EnemyRigs {
         const k = 1 - clamp(t / 24, 0, 1);
         pitch = -34 * k;
         roll = Math.sin(e.seed * 40) * 18 * k;
+        if (l.lashed) {
+          const aside = Math.sin(l.wobbleYaw - yaw);
+          twist = aside * 52 * k;
+          roll = -aside * 24 * k;
+        }
         goR.set(-0.6, 1.1, 0.4);
         goL.set(0.6, 1.1, 0.4);
         rate = 30;

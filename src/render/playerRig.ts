@@ -1,18 +1,18 @@
 import { Euler, Matrix4, MeshBasicMaterial, AdditiveBlending, Quaternion, Vector3, type Scene } from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/math';
 import { ticks } from '../core/time';
-import { reachOf, type WeaponId } from '../sim/combat/types';
+import { type WeaponId } from '../sim/combat/types';
 import type { Enemy } from '../sim/enemies/enemy';
 import type { SimEvent } from '../sim/events';
 import type { Player } from '../sim/player/player';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { CLIPS as HAMMER_CLIPS, STANCE, attackPhase, blendFrom, sampleClip, type Pose } from './anim/pose';
-import { WHIP_CLIPS } from './anim/whipClips';
 import { Batches, type Flash } from './batch';
 import { Geo } from './geo';
 import { stylized } from './materials';
 import { PAL } from './palette';
-import { ROPE_POINTS, Ropes, Whip } from './ropes';
+import { WHIP_CLIPS } from './whips/clips';
+import { WhipRig, type WhipFrame } from './whips/whipRig';
 
 const HIP_Y = 0.94;
 const SHOULDER_Y = 0.5;
@@ -80,15 +80,7 @@ function buildParts() {
     .box(0.03, 0.27, 0.03, PAL.coral, { at: [0, 1.32, 0.245], rot: [0.05, 0, 0.45], glow: 3 })
     .box(0.03, 0.2, 0.03, PAL.coral, { at: [0.2, 1.36, -0.14], rot: [0, 0.6, -0.3], glow: 3 })
     .box(0.03, 0.24, 0.03, PAL.coral, { at: [-0.2, 1.28, -0.14], rot: [0, -0.6, 0.5], glow: 3 });
-  // Mango y rollo de las Cuerdas: colgado al cinto o en la mano.
-  const coil = g()
-    .torus(0.1, 0.022, 9, PAL.straw, { vary: 0.25 })
-    .torus(0.082, 0.02, 9, PAL.straw, { at: [0, 0, 0.03], vary: 0.25 })
-    .ico(0.035, 0, PAL.coral, { at: [0, -0.11, 0.015], glow: 2 });
-  const grip = g()
-    .cyl(0.026, 0.032, 0.24, 6, PAL.bronze, { at: [0, 0.02, 0], vary: 0.2 })
-    .torus(0.036, 0.012, 6, PAL.coral, { at: [0, 0.13, 0], rot: [Math.PI / 2, 0, 0], glow: 2 });
-  const parts = { coil, grip, pelvis, chest, head, uarmL, farmL, uarmR, farmR, thigh, shin, panel, hammer };
+  const parts = { pelvis, chest, head, uarmL, farmL, uarmR, farmR, thigh, shin, panel, hammer };
   return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build()])) as Record<keyof typeof parts, ReturnType<Geo['build']>>;
 }
 type PartKey = keyof ReturnType<typeof buildParts>;
@@ -113,8 +105,7 @@ export class PlayerRig {
   private readonly ghosts: { parts: { part: PartKey; m: Matrix4 }[]; life: number; cold: boolean }[] = [];
   private ghostClock = 0;
   private coldGhosts = 0;
-  readonly ropes: Ropes;
-  readonly whips = [new Whip(), new Whip()] as const;
+  readonly whip: WhipRig;
   /** Arma que se ve en las manos: durante un golpe, la de ese golpe. */
   weapon: WeaponId = 'badajo';
   /** Extremo derecho e izquierdo en el mundo. */
@@ -122,8 +113,14 @@ export class PlayerRig {
   /** Brillo de las esquirlas: sube con la Resonancia y arde en el Repique. */
   heat = 0;
   private swapFlash = 0;
-  /** Cuánto de cada cuerda está soltado, para la estela. */
-  readonly reach: [number, number] = [0, 0];
+  /** Manos al cambiar de arma: el brazo va de una postura a otra en vez de saltar. */
+  private readonly handFrom = [new Vector3(), new Vector3()] as const;
+  private readonly handNow = [new Vector3(), new Vector3()] as const;
+  private armBlend = 1;
+  private armed: WeaponId = 'badajo';
+  /** El Badajo viaja entre la mano y la espalda. */
+  private readonly hammerFrom = new Matrix4();
+  private readonly hammerNow = new Matrix4();
   readonly hammerHead = new Vector3();
   readonly hammerNeck = new Vector3();
   readonly nape = new Vector3();
@@ -136,7 +133,7 @@ export class PlayerRig {
 
   constructor(scene: Scene) {
     this.solid = new Batches(scene, buildParts(), stylized({ instanced: true, rim: 0.75 }), 6);
-    this.ropes = new Ropes(scene);
+    this.whip = new WhipRig(scene);
     const add = new MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: AdditiveBlending, depthWrite: false });
     add.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader
@@ -168,7 +165,8 @@ export class PlayerRig {
     this.swapFlash = damp(this.swapFlash, 0, 7, dt);
     this.weapon = p.attack?.weapon ?? p.weapon;
 
-    const key = p.state === 'ataque' ? `a${p.attackSerial}` : p.state;
+    // El tirón del gancho es una postura propia aunque la simulación ya esté en «suelo».
+    const key = p.state === 'ataque' ? `a${p.attackSerial}` : this.whip.hauling > 0.05 ? `${p.state}!` : p.state;
     if (key !== this.key) {
       Object.assign(this.from, this.pose);
       this.blend = 0;
@@ -176,80 +174,108 @@ export class PlayerRig {
       this.key = key;
     }
     this.target(p, t, dt, this.pose);
-    if (this.weapon === 'cuerdas' && p.state !== 'ataque') this.holdWhips(p, this.pose);
+    if (this.weapon === 'cuerdas') this.bareHands(p, t, this.pose);
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / this.blendTime);
       blendFrom(this.from, this.blend * (2 - this.blend), this.pose);
     }
-    this.emitParts(p, dt);
-    this.emitRopes(p, dt, enemies, drawn);
+    if (this.weapon !== this.armed) {
+      this.armed = this.weapon;
+      this.armBlend = 0;
+      this.handFrom.forEach((h, i) => h.copy(this.handNow[i]!));
+      this.hammerFrom.copy(this.hammerNow);
+    }
+    this.armBlend = Math.min(1, this.armBlend + dt / 0.1);
+    this.emitParts(p, t, dt, enemies, drawn);
     this.updateGhosts(p, dt);
     this.solid.flush();
     this.ghost.flush();
-    this.ropes.flush();
   }
 
-  /** En reposo las Cuerdas cuelgan de las dos manos, listas. */
-  private holdWhips(p: Player, o: Pose): void {
-    if (p.state === 'gancho') return;
-    if (p.state === 'parada') {
-      // Tensa la cuerda entre las manos.
-      Object.assign(o, { two: 0, az: -40, el: 34, reach: 0.44, gx: -0.12, gy: 0, lx: 0.42, ly: 0.14, lz: 0.5 });
-      return;
-    }
-    Object.assign(o, { two: 0, az: -95, el: -58, reach: 0.42, gx: 0.02, gz: 0 });
-    if (p.state === 'suelo' && p.speed < 3) Object.assign(o, { lx: 0.3, ly: -0.42, lz: 0.16 });
-  }
-
-  private readonly aim = new Vector3();
-  private readonly hang = new Vector3();
-  private readonly end = new Vector3();
-  private emitRopes(p: Player, dt: number, enemies: readonly Enemy[], drawn: ReadonlyMap<number, Vector3>): void {
-    const o = this.pose;
-    const { ropes, aim, hang, end } = this;
-    ropes.boost = this.heat;
-    const floor = p.grounded ? this.root.y + 0.04 : -99;
-    const hook = p.hook;
-    const armed = this.weapon === 'cuerdas';
-    if (hook) {
-      // Lanzada: la punta sale recta hacia el blanco; en vuelo la cuerda va tensa.
-      const at = p.hookPoint();
-      if (at) end.set(at.x, at.y, at.z);
-      else end.set(this.root.x + Math.sin(this.yaw) * 9, this.root.y + 1.6, this.root.z + Math.cos(this.yaw) * 9);
-      const k = hook.mode === 'lanzar' ? clamp(p.fsm.t / 9, 0, 1) : hook.mode === 'fallo' ? clamp(1 - (p.fsm.t - 9) / 9, 0, 1) : 1;
-      end.sub(this.hands[0]).multiplyScalar(k).add(this.hands[0]);
-      ropes.taut(this.hands[0], end, hook.mode === 'ir' ? 0 : (1 - k) * 0.5 + 0.06);
-    }
-    // Quien viene arrastrado viene atado: se ve qué lo trae.
-    let n = 0;
-    for (const e of enemies) {
-      const at = e.state === 'arrastrado' ? drawn.get(e.id) : undefined;
-      if (at && n++ < 8) ropes.taut(this.hands[n % 2]!, end.set(at.x, at.y + e.height * 0.5, at.z), 0);
-    }
-    // Al contacto la cuerda se estira: la punta tiene que estar donde está el golpe.
-    const ph = p.attack ? attackPhase(p.attack, p.fsm.t) : 0;
-    const straight = p.attack?.hits[0]!.shape.kind === 'box';
-    // En los barridos, tras el contacto vuelve a curvarse.
-    const snap = straight ? 1 : 1 - 0.45 * clamp((ph - 1.1) / 0.3, 0, 1);
-    const lag = 1 - snap * clamp((ph - 0.7) / 0.2, 0, 1) * clamp((2 - ph) / 0.4, 0, 1);
-    const reach = p.attack ? reachOf(p.attack) - 0.35 : 1.3;
-    this.whips.forEach((w, i) => {
-      const az = (i === 0 ? o.az : o.laz) * RAD;
-      const el = (i === 0 ? o.el : o.lel) * RAD;
-      const ext = armed && p.state === 'ataque' ? (i === 0 ? o.ext : o.lext) : 0;
-      aim.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).transformDirection(this.mRoot);
-      hang.set(-p.vel.x * 0.11, -1 - Math.max(-6, Math.min(0, p.vel.y)) * -0.12, -p.vel.z * 0.11);
-      this.reach[i] = clamp((ext - 0.4) * 1.8, 0, 1);
-      const pull = clamp(ext * 2.2, 0, 1);
-      aim.multiplyScalar(pull).addScaledVector(hang.normalize(), 1 - pull);
-      if (aim.lengthSq() < 1e-4) aim.set(0, -1, 0);
-      w.update(this.hands[i]!, aim.normalize(), lerp(1.15, reach, clamp(ext, 0, 1)), floor, p.freeze > 0 ? 0 : dt, lag);
-      if (!armed || (hook && i === 0) || n > 0) return;
-      if (p.state === 'parada') {
-        if (i === 0) ropes.taut(this.hands[0], this.hands[1], 0.02);
+  /**
+   * Cuerpo cuando lleva las Cuerdas y no está atacando: manos libres, siempre cerca de los rollos.
+   * El ataque sale de aquí, así que sacarlas no cuesta ni un tick.
+   */
+  private bareHands(p: Player, t: number, o: Pose): void {
+    const both = (x: number, y: number, z: number): void => {
+      o.rhx = -x;
+      o.lhx = x;
+      o.rhy = o.lhy = y;
+      o.rhz = o.lhz = z;
+    };
+    o.two = 0;
+    switch (p.state) {
+      case 'suelo': {
+        const run = clamp(p.speed / 8.5, 0, 1);
+        const s = Math.sin(this.stride);
+        both(lerp(0.2, 0.19, run), lerp(-0.41, -0.33, run), lerp(0.09, 0.04, run));
+        // El brazo va contra la pierna de su lado; el que sube se dobla más.
+        o.rhz -= s * 0.33 * run;
+        o.lhz += s * 0.33 * run;
+        o.rhy += Math.max(0, -s) * 0.13 * run;
+        o.lhy += Math.max(0, s) * 0.13 * run;
+        o.hy -= 0.05 * (1 - run);
+        if (this.whip.hauling > 0.05) this.haul(p, o);
         return;
       }
-      ropes.push(w.points, ROPE_POINTS, true);
+      case 'aire': {
+        const up = clamp(p.vel.y / 10, -1, 1);
+        both(0.4, 0.02 - up * 0.26, -0.04 - up * 0.1);
+        o.rhy += 0.1;
+        if (this.whip.hauling > 0.05) this.haul(p, o);
+        return;
+      }
+      case 'esquiva': {
+        const back = Math.abs(wrapAngle(p.dodgeYaw - p.yaw)) > 1.6 ? -1 : 1;
+        both(0.26, -0.24, -0.36 * back);
+        o.rhy += 0.12;
+        return;
+      }
+      case 'parada': {
+        // Un cabo tenso en diagonal delante del cuerpo.
+        const k = clamp(t / 3, 0, 1);
+        const out = clamp((t - 9) / 13, 0, 1);
+        Object.assign(o, { rhx: -0.12, rhy: lerp(0.05, 0.3, k) - out * 0.3, rhz: 0.46, lhx: 0.16, lhy: -0.26, lhz: 0.44 - out * 0.14, cw: -8, hw: -12 });
+        return;
+      }
+      case 'gancho': {
+        const fly = p.hook?.mode === 'ir';
+        const k = clamp(t / 5, 0, 1);
+        const e = k * k * (3 - 2 * k);
+        if (fly) {
+          // Tendida detrás de la cuerda, colgada de las dos manos.
+          Object.assign(o, { rhx: 0.1, rhy: 0.3, rhz: 0.52, lhx: -0.18, lhy: 0.16, lhz: 0.44, cw: 14, hw: 6 });
+          return;
+        }
+        Object.assign(o, {
+          rhx: lerp(-0.2, 0.06, e), rhy: lerp(0.4, 0.14, e), rhz: lerp(-0.34, 0.6, e),
+          lhx: lerp(0, 0.3, e), lhy: -0.1, lhz: lerp(0.5, -0.1, e),
+          cw: lerp(-44, 24, e), hw: lerp(-28, 20, e), kw: lerp(44, -20, e), hz: lerp(-0.12, 0.14, e), hy: lerp(-0.1, -0.24, e),
+          rx: -0.26, rz: -0.44, fx: 0.22, fz: lerp(0.2, 0.52, e), fy: p.grounded ? Math.sin(k * Math.PI) * 0.14 : 0.4, ry: p.grounded ? 0 : 0.3,
+        });
+        return;
+      }
+      case 'herida':
+        both(0.42, 0.12, 0.28);
+        return;
+      case 'muerta':
+        both(0.12, -0.52, 0.18);
+        return;
+      case 'pared':
+        both(0.42, 0.02, -0.1);
+        return;
+      case 'ataque':
+        return;
+    }
+  }
+
+  /** El tirón: cadera atrás, dos manos al costado y los pies clavados. */
+  private haul(p: Player, o: Pose): void {
+    const g = p.grounded;
+    Object.assign(o, {
+      rhx: -0.28, rhy: -0.2, rhz: 0, lhx: -0.3, lhy: -0.08, lhz: 0.28,
+      cw: -38, hw: -32, kw: 56, cp: -18, hp: -12, kp: 8, hz: -0.26, hy: g ? -0.36 : 0,
+      rx: -0.3, rz: g ? -0.5 : 0.2, fx: 0.22, fz: 0.5, ry: g ? 0 : 0.3, fy: g ? 0 : 0.5,
     });
   }
 
@@ -445,7 +471,10 @@ export class PlayerRig {
     return this.q.setFromEuler(this.e.set(rx * RAD, ry * RAD, rz * RAD, 'YXZ'));
   }
 
-  private emitParts(p: Player, dt: number): void {
+  private readonly whipFrame = { hip: new Matrix4(), coat: [0, 0] as [number, number] } as unknown as WhipFrame & { coat: [number, number] };
+  private readonly inv = new Matrix4();
+
+  private emitParts(p: Player, t: number, dt: number, enemies: readonly Enemy[], drawn: ReadonlyMap<number, Vector3>): void {
     const o = this.pose;
     const [hip, chestC, shR, shL, handR, handL, elbow, dir, pole, foot, knee, hipJ, tmp, one] = this.v as [
       Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3, Vector3,
@@ -491,13 +520,27 @@ export class PlayerRig {
     handR.y += o.gy;
     handR.z += o.gz;
 
-    pole.set(-0.7, -0.75, -0.5);
+    const whips = this.weapon === 'cuerdas';
+    if (whips) handR.set(-0.215 + o.rhx, SHOULDER_Y + o.rhy, o.rhz).applyMatrix4(this.mChest);
+    const wf = this.whipFrame;
+    Object.assign(wf, { p, t, dt: p.freeze > 0 && p.state !== 'ataque' ? 0 : dt, root: this.root, yaw: this.yaw, weapon: this.weapon, heat: this.heat, enemies, drawn });
+    wf.hip.multiplyMatrices(this.mRoot, this.mHip);
+    wf.hipYaw = this.yaw + (o.spin + o.hw * 0.6) * RAD;
+    wf.coat[0] = this.swing[1]!.a;
+    wf.coat[1] = this.swing[2]!.a;
+    this.whip.hang(wf);
+    this.inv.copy(this.mRoot).invert();
+    if (whips) this.toHip(handR, 0);
+    this.shift(handR, 0);
+
+    // Con la mano por encima del hombro el codo mira afuera y adelante; si no, abajo y atrás.
+    const upR = whips ? clamp(o.rhy / 0.35, 0, 1) : 0;
+    pole.set(-0.7 - upR * 0.3, -0.75 + upR * 0.6, -0.5 + upR * 0.6);
     solveTwoBone(shR, handR, UPPER, FORE, pole, elbow);
     this.emitBone('uarmR', shR, elbow, pole);
     this.emitBone('farmR', elbow, handR, pole);
 
     // La cabeza del martillo no atraviesa el suelo cuando va arrastrada.
-    const whips = this.weapon === 'cuerdas';
     if (!whips && p.grounded && Math.abs(o.flip) < 1) {
       const headY = handR.y + dir.y * HAMMER_REACH;
       if (headY < 0.2) {
@@ -511,17 +554,12 @@ export class PlayerRig {
 
     tmp.copy(chestC).setY(chestC.y);
     handL.set(o.lx, o.ly, o.lz).add(tmp);
-    if (whips && p.state === 'ataque') {
-      const la = o.laz * RAD;
-      const le = o.lel * RAD;
-      handL.set(Math.sin(la) * Math.cos(le), Math.sin(le), Math.cos(la) * Math.cos(le)).multiplyScalar(0.62);
-      handL.z += 0.62;
-      handL.normalize().multiplyScalar(o.reach).add(chestC);
-      handL.y += o.gy;
-      handL.z += o.gz;
-    }
+    if (whips) handL.set(0.2 + o.lhx, SHOULDER_Y + o.lhy, o.lhz).applyMatrix4(this.mChest);
     if (o.two > 0) handL.lerp(tmp.copy(handR).addScaledVector(dir, -0.3), o.two);
-    pole.set(0.8, -0.7, -0.4);
+    if (whips) this.toHip(handL, 1);
+    this.shift(handL, 1);
+    const upL = whips ? clamp(o.lhy / 0.35, 0, 1) : 0;
+    pole.set(0.8 + upL * 0.2, -0.7 + upL * 0.55, -0.4 + upL * 0.5);
     solveTwoBone(shL, handL, UPPER, FORE, pole, elbow);
     this.emitBone('uarmL', shL, elbow, pole);
     this.emitBone('farmL', elbow, handL, pole);
@@ -531,23 +569,15 @@ export class PlayerRig {
     this.hands[1].copy(handL).applyMatrix4(this.mRoot);
     if (whips) {
       // El Badajo, cruzado a la espalda.
-      this.mTmp.compose(tmp.set(-0.3, 0.62, -0.2), this.rot(0, 0, -148), this.v[13]!).premultiply(this.mChest);
-      this.emit('hammer', this.mTmp);
-      for (const [hand, az, el] of [[handR, o.az, o.el], [handL, o.laz, o.lel]] as const) {
-        dir.set(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));
-        tmp.copy(hand).addScaledVector(dir, -1);
-        boneMatrix(hand, tmp, pole.set(0, 0.3, 1), this.mTmp);
-        this.emit('grip', this.mTmp);
-      }
+      this.mTmp.compose(tmp.set(-0.13, 0.56, -0.27), this.rot(10, 0, -170), this.v[13]!).premultiply(this.mChest);
     } else {
       tmp.copy(handR).addScaledVector(dir, -1);
       boneMatrix(handR, tmp, pole.set(0, 0.3, 1), this.mTmp);
-      this.emit('hammer', this.mTmp);
-      for (const side of [-1, 1] as const) {
-        this.mTmp.compose(tmp.set(side * 0.2, 0.02, 0.02), this.rot(0, 90 * side, 0), this.v[13]!).premultiply(this.mHip);
-        this.emit('coil', this.mTmp);
-      }
     }
+    if (this.armBlend < 1) this.mixMatrix(this.hammerFrom, this.mTmp, this.armBlend);
+    this.hammerNow.copy(this.mTmp);
+    this.emit('hammer', this.mTmp);
+    this.whip.update(wf, this.hands);
     this.hammerHead.copy(handR).addScaledVector(dir, HAMMER_REACH + 0.2).applyMatrix4(this.mRoot);
     this.hammerNeck.copy(handR).addScaledVector(dir, HAMMER_REACH * 0.55).applyMatrix4(this.mRoot);
 
@@ -565,6 +595,29 @@ export class PlayerRig {
 
     this.nape.set(0, 0.56, -0.12).applyMatrix4(this.mChest).applyMatrix4(this.mRoot);
     this.emitCoat(p, dt);
+  }
+
+  /** Al sacar o guardar una cuerda, la mano pasa por su enganche. */
+  private toHip(hand: Vector3, side: 0 | 1): void {
+    const k = this.whip.reachBack(side);
+    if (k > 0.001) hand.lerp(this.tmpV.copy(this.whip.sides[side].exit).applyMatrix4(this.inv), k);
+  }
+  private readonly tmpV = new Vector3();
+
+  /** Suaviza el salto de postura de los brazos al cambiar de arma. */
+  private shift(hand: Vector3, side: 0 | 1): void {
+    if (this.armBlend < 1) hand.lerpVectors(this.handFrom[side], hand, this.armBlend * (2 - this.armBlend));
+    this.handNow[side].copy(hand);
+  }
+
+  private readonly mixA = { p: new Vector3(), q: new Quaternion(), s: new Vector3() };
+  private readonly mixB = { p: new Vector3(), q: new Quaternion(), s: new Vector3() };
+  private mixMatrix(from: Matrix4, io: Matrix4, k: number): void {
+    const { mixA: a, mixB: b } = this;
+    from.decompose(a.p, a.q, a.s);
+    io.decompose(b.p, b.q, b.s);
+    const e = k * k * (3 - 2 * k);
+    io.compose(a.p.lerp(b.p, e), a.q.slerp(b.q, e), b.s);
   }
 
   /** Faldones: péndulos amortiguados que responden a la velocidad y a los giros. */

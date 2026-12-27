@@ -1,6 +1,6 @@
 import { Color, Vector3 } from 'three';
 import { AudioEngine } from './audio/audio';
-import { clamp, damp, distXZ } from './core/math';
+import { DEG, clamp, damp, distXZ } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
 import { DT, ticks } from './core/time';
 import { InputManager } from './input/input';
@@ -15,6 +15,7 @@ import { focus, stylized } from './render/materials';
 import { PlayerRig } from './render/playerRig';
 import { Scenery } from './render/scenery';
 import { View } from './render/view';
+import { WHIP_FEEL } from './render/whips/clips';
 import { RANKS } from './sim/combat/resonance';
 import { TEST_ROOM } from './sim/level/testRoom';
 import type { SimEvent } from './sim/events';
@@ -43,8 +44,6 @@ export class Game {
   private readonly enemies: EnemyRigs;
   private readonly fx: Effects;
   private readonly trail: Trail;
-  /** Segunda estela: la cuerda izquierda. */
-  private readonly trail2: Trail;
   private readonly scarves: Scarf[];
   private readonly scenery: Scenery;
   private readonly debugDraw: DebugDraw;
@@ -73,13 +72,14 @@ export class Game {
     this.scenery = new Scenery(scene, sim.level);
     this.rig = new PlayerRig(scene);
     this.enemies = new EnemyRigs(scene);
+    this.rig.whip.onStow = () => this.audio.play('whip', { gain: 0.4, rate: 1.5 });
+    this.rig.whip.onSlam = (at, yaw) => this.fx.lashGround(at, yaw);
     this.fx = new Effects(scene, {
       shake: (n) => this.camera.shake(n),
       kick: (n) => this.camera.kick(n),
       screenFlash: (k, n) => this.hud.flash(k, n),
     });
     this.trail = new Trail(scene);
-    this.trail2 = new Trail(scene);
     const cloth = stylized({ instanced: false, rim: 0.4 });
     this.scarves = [new Scarf(scene, cloth, 0), new Scarf(scene, cloth, 2.4)];
     this.debugDraw = new DebugDraw(scene);
@@ -229,6 +229,11 @@ export class Game {
   }
 
   private dispatch(e: SimEvent): void {
+    // Hacia dónde barre el golpe: las chispas y la víctima salen por ahí.
+    if (e.type === 'hit' || e.type === 'hookGrab') {
+      const { attack, hook } = this.sim.player;
+      this.fx.lash = this.enemies.lash = attack?.weapon === 'cuerdas' ? WHIP_FEEL[attack.id]!.side * DEG : hook || e.type === 'hookGrab' ? 0 : null;
+    }
     this.rig.onEvent(e);
     this.enemies.onEvent(e);
     this.fx.onEvent(e);
@@ -267,15 +272,9 @@ export class Game {
     this.heat = damp(this.heat, !live ? 0 : def.hits[0]!.power === 'ligero' ? 0.6 : 0.95, 26, sdt);
     if (sdt > 0) {
       const frozen = p.freeze > 0;
-      for (const t of [this.trail, this.trail2]) t.color.copy(ringing ? TRAIL_GOLD : TRAIL[rank]!);
-      if (rig.weapon === 'badajo') {
-        this.trail.update(rig.hammerHead, rig.hammerNeck, rig.shoulders, this.heat, frozen);
-        this.trail2.update(rig.hands[1], rig.hands[1], rig.shoulders, 0, frozen);
-      } else {
-        const [a, b] = rig.whips;
-        this.trail.update(a.tip, a.mid, rig.shoulders, this.heat * rig.reach[0] * 0.55, frozen);
-        this.trail2.update(b.tip, b.mid, rig.shoulders, this.heat * rig.reach[1] * 0.55, frozen);
-      }
+      this.trail.color.copy(ringing ? TRAIL_GOLD : TRAIL[rank]!);
+      for (const t of rig.whip.trails) t.edge.copy(this.trail.color).multiplyScalar(0.7 + rank * 0.12 + (ringing ? 0.3 : 0));
+      this.trail.update(rig.hammerHead, rig.hammerNeck, rig.shoulders, rig.weapon === 'badajo' ? this.heat : 0, frozen);
       for (const d of sim.projectiles.items) this.fx.dropTrail(this.tmp.set(d.pos.x, d.pos.y, d.pos.z), d.friendly);
     }
     this.scarves.forEach((s, i) => {

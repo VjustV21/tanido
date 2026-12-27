@@ -20,6 +20,8 @@ export const POSE_KEYS = [
   'rx', 'ry', 'rz', // pie derecho
   'fx', 'fy', 'fz', // pie izquierdo
   'ext', 'laz', 'lel', 'lext', // cuerdas: longitud soltada, y rumbo y elevación de la izquierda
+  // Cuerdas: cada mano por su cuenta, desde su hombro y girando con el pecho.
+  'rhx', 'rhy', 'rhz', 'lhx', 'lhy', 'lhz',
   'spin', 'flip', // giro del cuerpo entero
 ] as const;
 export type PoseKey = (typeof POSE_KEYS)[number];
@@ -30,9 +32,10 @@ export const STANCE: Pose = {
   hx: 0, hy: -0.07, hz: 0, hp: 8, hw: -14, hr: 0, cp: 6, cw: -10, cr: 0, kp: -8, kw: 22,
   az: -152, el: -24, reach: 0.3, gx: -0.2, gy: -0.42, gz: -0.1, two: 0, lx: 0.24, ly: -0.42, lz: 0.2,
   rx: -0.17, ry: 0, rz: -0.2, fx: 0.17, fy: 0, fz: 0.2, ext: 0, laz: 120, lel: -60, lext: 0, spin: 0, flip: 0,
+  rhx: -0.17, rhy: -0.44, rhz: 0.1, lhx: 0.17, lhy: -0.44, lhz: 0.1,
 };
 
-const GRIP: Partial<Pose> = { gx: 0, gy: -0.12, gz: 0.05, two: 1, reach: 0.46, kw: 0 };
+export const GRIP: Partial<Pose> = { gx: 0, gy: -0.12, gz: 0.05, two: 1, reach: 0.46, kw: 0 };
 
 type Ease = 'lin' | 'in' | 'out' | 'io';
 const EASE: Record<Ease, (t: number) => number> = {
@@ -225,6 +228,15 @@ export function attackPhase(def: AttackDef, t: number): number {
   if (t < s) return t / s;
   if (t < s + a) return 1 + (t - s) / a;
   return r > 0 ? 2 + clamp((t - s - a) / r, 0, 1) : 2;
+}
+
+/** Solo unas claves: para seguir una mano en el pasado sin muestrear el cuerpo entero. */
+export function sampleKey(c: Clip, p: number, k: PoseKey): number {
+  let i = 0;
+  while (i < c.length - 1 && p >= c[i + 1]!.p) i++;
+  const a = c[i]!;
+  const b = c[i + 1];
+  return b ? lerp(a.pose[k], b.pose[k], EASE[b.e](clamp((p - a.p) / (b.p - a.p), 0, 1))) : a.pose[k];
 }
 
 export function sampleClip(c: Clip, p: number, out: Pose): void {

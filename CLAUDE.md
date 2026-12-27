@@ -12,6 +12,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run build` — comprueba tipos y genera `dist/`
 - `npm run build:single` — un único HTML autocontenido en `dist-single/`
 - `npm run e2e [-- caso...]` — Playwright contra `dist/` (compila antes). Capturas en `e2e/out/`: hay que mirarlas
+- `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas de las Cuerdas (frente, lado y espaldas por fases) en `e2e/out/<carpeta>/`. Con `TANIDO_DIST=<dist>` se compara con otra compilación
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
 Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.
@@ -26,7 +27,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
   - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa.
-  - `ropes.ts` — látigos y gancho: cada tramo sigue a la mano con retraso. `anim/whipClips.ts` — poses de las Cuerdas.
+  - `whips/` — las Cuerdas. `whipRig.ts` decide qué hace cada una (colgada, en la mano, enrollada en alguien, recogiéndose); `lash.ts` es la física (Verlet, 240 pasos por segundo); `clips.ts`, posturas y puntería; `ropeMesh.ts`, la malla trenzada y el rollo; `lashTrail.ts`, la estela.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/audio/` — sonido sintetizado al arrancar. `score.ts` — partitura como datos; `music.ts` la toca y sube o baja capas. `src/ui/` — menús, HUD y panel debug.
@@ -72,4 +73,8 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Las capas de música corren siempre a la vez y comparten armonía; el rango solo mueve faders. Con Resonancia, cada golpe suena en el acorde del momento.
 - Frenesí hace 2,2 veces el daño: con 1,6 y dos armas ni siquiera quien machaca un botón corría peligro.
 - Morir no reinicia la oleada.
+- Cada Cuerda es una sola pieza continua: rollo, enganche, mano, látigo y pesa. Lo que sale por un lado falta en el rollo; por eso nunca aparece duplicada.
+- La onda se consigue apuntando cada tramo hacia donde miraba la mano hace `lag` ticks: la mano acaba antes y la punta llega en el tick del golpe. Todo ataque nuevo de Cuerdas necesita clip, `WHIP_FEEL` y pasar `tests/whips.test.ts`, que mide que la cuerda toca a la víctima en ese tick.
+- El dibujo se adapta a la hitbox, nunca al revés. Solo hay dos cuerdas: si Corro o Pesca atrapan a más de dos, se enrollan en los más lejanos.
+- El golpe de Cuerdas usa efectos propios, más pequeños que los del Badajo, y empuja el cuerpo de la víctima hacia donde barría.
 - De momento solo se guardan opciones y controles.
