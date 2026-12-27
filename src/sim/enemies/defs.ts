@@ -5,8 +5,9 @@ export type EnemyId = 'pabilo' | 'muneco' | 'muneco_blindado' | 'metronomo' | 'c
 export interface EnemyAttackDef {
   id: string;
   name: string;
-  /** Pose de anuncio. El destello sale `GLINT_MS` antes del primer golpe. */
+  /** Pose de anuncio. El destello sale `glint` ms antes de cada golpe (por defecto, `GLINT_MS`). */
   windup: number;
+  glint?: number;
   /** Tiempos desde el inicio del ataque. */
   strikes: readonly { from: number; to: number; shape: HitShape; damage: number; push: number }[];
   recovery: number;
@@ -14,7 +15,8 @@ export interface EnemyAttackDef {
   range: number;
   /** Deja de girar hacia el jugador en este ms: a partir de ahí se puede rodear. */
   trackUntil: number;
-  lunge?: { from: number; to: number; dist: number };
+  /** `timed`: ajusta la velocidad para llegar siempre en `to`, esté cerca o lejos. */
+  lunge?: { from: number; to: number; dist: number; timed?: boolean };
   parryable: boolean;
 }
 
@@ -38,8 +40,12 @@ export interface EnemyDef {
   attacks: readonly EnemyAttackDef[];
 }
 
-/** Antelación del destello «ahora»: tiempo cómodo de reacción para esquivar o parar. */
-export const GLINT_MS = 260;
+/**
+ * Antelación del destello «ahora». La parada cubre 150 ms desde la pulsación, así que pulsar al
+ * verlo sirve si se tarda entre 250 y 380 ms: reacción humana (≈250) más mando y pantalla (≈50).
+ */
+export const GLINT_MS = 360;
+export const glintAt = (a: EnemyAttackDef, i: number): number => a.strikes[i]!.from - (a.glint ?? GLINT_MS);
 
 const claw = (radius: number, halfAngle: number): HitShape => ({ kind: 'arc', radius, halfAngle, y0: -0.4, y1: 2.1 });
 
@@ -62,37 +68,40 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
       {
         id: 'zarpazo',
         name: 'Zarpazo',
-        windup: 560,
-        strikes: [{ from: 560, to: 660, shape: claw(2.3, 65), damage: 9, push: 6 }],
+        windup: 660,
+        strikes: [{ from: 660, to: 760, shape: claw(2.3, 65), damage: 9, push: 6 }],
         recovery: 620,
         range: 2.6,
-        trackUntil: 440,
-        lunge: { from: 500, to: 620, dist: 1.3 },
+        trackUntil: 540,
+        lunge: { from: 600, to: 720, dist: 1.3 },
         parryable: true,
       },
       {
         id: 'doble',
         name: 'Doble toque',
-        windup: 620,
+        windup: 700,
         strikes: [
-          { from: 620, to: 700, shape: claw(2.2, 65), damage: 7, push: 3 },
-          { from: 1000, to: 1090, shape: claw(2.4, 75), damage: 10, push: 7 },
+          { from: 700, to: 780, shape: claw(2.2, 65), damage: 7, push: 3 },
+          // El segundo destello sale cuando el primer golpe ya ha pasado: son dos respuestas, no una.
+          { from: 1180, to: 1270, shape: claw(2.4, 75), damage: 10, push: 7 },
         ],
         recovery: 680,
         range: 2.5,
-        trackUntil: 900,
-        lunge: { from: 560, to: 1060, dist: 2.2 },
+        trackUntil: 1080,
+        lunge: { from: 640, to: 1240, dist: 2.6 },
         parryable: true,
       },
       {
         id: 'abalanzo',
         name: 'Abalanzo',
         windup: 740,
+        // El salto tarda en llegar: el destello se cuenta hasta el contacto, no hasta el despegue.
+        glint: 185,
         strikes: [{ from: 760, to: 1000, shape: claw(1.6, 80), damage: 12, push: 9 }],
         recovery: 780,
         range: 6.5,
         trackUntil: 640,
-        lunge: { from: 740, to: 980, dist: 6 },
+        lunge: { from: 740, to: 980, dist: 6, timed: true },
         parryable: true,
       },
     ],

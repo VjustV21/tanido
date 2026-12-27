@@ -53,7 +53,10 @@ export interface AttackDef {
     onHit?: Partial<Record<Exclude<CancelKind, 'dodge'>, number>>;
   };
   next: { light?: string; heavy?: string };
-  /** Avance: `dist` sin objetivo; hasta `magnet` si hay uno al que llegar. */
+  /**
+   * Avance: `dist` sin objetivo; hasta `magnet` si hay uno cerca. Por encima de ~35 m/s deja de
+   * leerse como un paso y parece un teletransporte (lo vigila un test).
+   */
   lunge?: { from: number; to: number; dist: number; magnet: number };
   aerial?: boolean;
   /** Suspende la caída durante estos ms. */

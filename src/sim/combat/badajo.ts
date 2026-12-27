@@ -43,7 +43,7 @@ const list: AttackDef[] = [
     hits: [light({ shape: arc(2.9, 85), damage: 14 })],
     cancel: { attack: 200, jump: 185, parry: 0, move: 330 },
     next: { light: 'l2', heavy: 'lh' },
-    lunge: { from: 15, to: 115, dist: 1.1, magnet: 4.5 },
+    lunge: { from: 15, to: 115, dist: 1.1, magnet: 2.9 },
   },
   {
     id: 'l2',
@@ -55,7 +55,7 @@ const list: AttackDef[] = [
     hits: [light({ shape: arc(2.9, 85), damage: 14 })],
     cancel: { attack: 190, jump: 170, parry: 0, move: 320 },
     next: { light: 'l3', heavy: 'llh' },
-    lunge: { from: 0, to: 100, dist: 1, magnet: 4 },
+    lunge: { from: 0, to: 100, dist: 1, magnet: 2.9 },
   },
   {
     id: 'l3',
@@ -67,7 +67,7 @@ const list: AttackDef[] = [
     hits: [light({ shape: arc(3.1, 180), damage: 18, push: 4 })],
     cancel: { attack: 250, jump: 240, parry: 0, move: 370 },
     next: { light: 'l4', heavy: 'lllh' },
-    lunge: { from: 0, to: 120, dist: 1.2, magnet: 4 },
+    lunge: { from: 0, to: 120, dist: 1.2, magnet: 3.2 },
   },
   {
     id: 'l4',
@@ -87,7 +87,7 @@ const list: AttackDef[] = [
     ],
     cancel: { attack: 390, jump: 290, parry: 275, move: 500 },
     next: {},
-    lunge: { from: 40, to: 190, dist: 1.4, magnet: 4 },
+    lunge: { from: 40, to: 190, dist: 1.4, magnet: 3.6 },
     armor: true,
   },
 
@@ -110,7 +110,7 @@ const list: AttackDef[] = [
     cancel: { attack: 370, jump: 320, parry: 315, move: 500 },
     next: { heavy: 'h2', light: 'l3' },
     // El avance empieza después del punto de carga: cargar es quedarse plantada.
-    lunge: { from: 130, to: 230, dist: 1.6, magnet: 5 },
+    lunge: { from: 130, to: 230, dist: 1.6, magnet: 3.4 },
     charge: { at: 120, max: 650, damageMul: 2.2, radiusMul: 1.6 },
     armor: true,
   },
@@ -160,7 +160,7 @@ const list: AttackDef[] = [
     ],
     cancel: { attack: 330, jump: 290, parry: 280, move: 440 },
     next: { heavy: 'h2', light: 'l3' },
-    lunge: { from: 110, to: 280, dist: 5, magnet: 7 },
+    lunge: { from: 110, to: 280, dist: 5, magnet: 6 },
   },
   {
     id: 'llh',
@@ -215,7 +215,7 @@ const list: AttackDef[] = [
     ],
     cancel: { attack: 300, jump: 220, parry: 220, move: 380, onHit: { jump: 140, attack: 260 } },
     next: {},
-    lunge: { from: 0, to: 120, dist: 1, magnet: 4.5 },
+    lunge: { from: 0, to: 120, dist: 1, magnet: 3.4 },
     follow: 13,
   },
   {
@@ -228,7 +228,7 @@ const list: AttackDef[] = [
     hits: [light({ shape: arc(3.1, 110), damage: 20, push: 5, hitstop: 60 })],
     cancel: { attack: 210, jump: 190, parry: 0, move: 330 },
     next: { light: 'l2', heavy: 'lh' },
-    lunge: { from: 0, to: 150, dist: 3.4, magnet: 7 },
+    lunge: { from: 0, to: 150, dist: 3.4, magnet: 5.2 },
   },
   {
     id: 'contra',
@@ -251,7 +251,7 @@ const list: AttackDef[] = [
     ],
     cancel: { attack: 300, jump: 220, parry: 210, move: 420 },
     next: { light: 'l2', heavy: 'h2' },
-    lunge: { from: 0, to: 120, dist: 1.5, magnet: 6 },
+    lunge: { from: 0, to: 120, dist: 1.5, magnet: 4 },
     armor: true,
   },
 
@@ -266,7 +266,7 @@ const list: AttackDef[] = [
     hits: [light({ shape: arc(3, 100, -1.3, 2.6), damage: 13, push: 1, lift: 4 })],
     cancel: { attack: 180, jump: 160, parry: 0, move: 330 },
     next: { light: 'a2', heavy: 'plunge' },
-    lunge: { from: 0, to: 110, dist: 0.8, magnet: 4 },
+    lunge: { from: 0, to: 110, dist: 0.8, magnet: 2.8 },
     stall: 330,
   },
   {
@@ -280,7 +280,7 @@ const list: AttackDef[] = [
     hits: [light({ shape: arc(3, 100, -1.3, 2.6), damage: 13, push: 1, lift: 4 })],
     cancel: { attack: 180, jump: 160, parry: 0, move: 330 },
     next: { light: 'a3', heavy: 'plunge' },
-    lunge: { from: 0, to: 110, dist: 0.8, magnet: 4 },
+    lunge: { from: 0, to: 110, dist: 0.8, magnet: 2.8 },
     stall: 330,
   },
   {
@@ -335,7 +335,7 @@ const list: AttackDef[] = [
     ],
     cancel: { attack: 210, jump: 190, parry: 0, move: 340 },
     next: { light: 'a1', heavy: 'plunge' },
-    lunge: { from: 0, to: 90, dist: 0.4, magnet: 3.5 },
+    lunge: { from: 0, to: 90, dist: 0.4, magnet: 2.8 },
     selfLift: 10.5,
   },
   {

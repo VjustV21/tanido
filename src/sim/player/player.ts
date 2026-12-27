@@ -91,7 +91,8 @@ export class Player implements Hurtbox {
   connected = false;
   charge = 0;
   private chargeT = 0;
-  private target: Enemy | null = null;
+  /** Objetivo del último ataque. La cámara lo encuadra en los combos aéreos. */
+  target: Enemy | null = null;
   private readonly hitSets: Set<number>[] = [];
   private lungeSpeed = 0;
   private aimYaw = 0;
@@ -333,7 +334,7 @@ export class Player implements Hurtbox {
     const aim = steering ? Math.atan2(this.input.mx, this.input.mz) : this.yaw;
     if (id === 'contra' && this.parriedBy?.alive) this.target = this.parriedBy;
     else if (this.lock && distXZ(this.pos, this.lock.pos) < 14) this.target = this.lock;
-    else this.target = softTarget(this.pos, aim, steering, !this.grounded, this.sim.enemies);
+    else this.target = softTarget(this.pos, aim, steering, !this.grounded, this.sim.enemies, this.target);
     this.aimYaw = this.target ? yawTo(this.pos, this.target.pos) : aim;
     this.counter = 0;
     this.fsm.go('ataque');
@@ -398,7 +399,7 @@ export class Player implements Hurtbox {
       let dist = l.dist;
       if (tgt) {
         const gap = distXZ(this.pos, tgt.pos) - STANDOFF - tgt.radius;
-        dist = gap <= l.magnet ? Math.max(0, gap) : l.dist;
+        dist = gap <= l.magnet + 2.5 ? clamp(gap, 0, l.magnet) : l.dist;
       }
       this.lungeSpeed = dist / span;
     }

@@ -7,9 +7,10 @@ export const LOCK_BREAK = 32;
 
 /**
  * Objetivo de un ataque sin fijado: el más cercano en la dirección del stick (o de la mirada).
+ * El rival actual tiene ventaja: sin tocar el stick, un combo no salta de uno a otro.
  * Las campanas de llamada cuentan menos para no golpearlas sin querer en plena pelea.
  */
-export function softTarget(pos: Vec3, aimYaw: number, steering: boolean, airborne: boolean, enemies: readonly Enemy[]): Enemy | null {
+export function softTarget(pos: Vec3, aimYaw: number, steering: boolean, airborne: boolean, enemies: readonly Enemy[], current: Enemy | null = null): Enemy | null {
   let best: Enemy | null = null;
   let bestScore = Infinity;
   for (const e of enemies) {
@@ -22,6 +23,7 @@ export function softTarget(pos: Vec3, aimYaw: number, steering: boolean, airborn
     let score = d + off * (steering ? 3.2 : 1.6) + dy * 0.5;
     if (e.def.brain === 'campana') score += 5;
     if (airborne && e.airborne) score -= 2.5;
+    if (e === current && d < 5) score -= steering ? 0.4 : 1.6;
     if (score < bestScore) {
       bestScore = score;
       best = e;

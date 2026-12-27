@@ -115,7 +115,8 @@ export class Scenery {
     back.position.set(4, 9, -30);
     scene.add(back);
     this.glowLight = new PointLight(0xff6b55, 60, 26, 1.7);
-    this.glowLight.position.set(0, 1.2, 0);
+    // Alta: a la altura del cuerpo quemaba la silueta de quien peleara en el centro.
+    this.glowLight.position.set(0, 5, 0);
     scene.add(this.glowLight);
   }
 

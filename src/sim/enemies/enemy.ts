@@ -6,7 +6,7 @@ import { overlaps, type Hurtbox } from '../combat/shapes';
 import type { HitWindow } from '../combat/types';
 import type { CharacterBody } from '../physics';
 import type { Simulation } from '../sim';
-import { ENEMIES, GLINT_MS, enemyAttackLength, type EnemyAttackDef, type EnemyDef, type EnemyId } from './defs';
+import { ENEMIES, enemyAttackLength, glintAt, type EnemyAttackDef, type EnemyDef, type EnemyId } from './defs';
 
 export type EnemyState =
   | 'aparecer'
@@ -54,6 +54,8 @@ export class Enemy implements Hurtbox {
   private slammed = false;
   private cooldown: number;
   private engage = 0;
+  /** Turno concedido fuera de plano, tras un rato sin que nadie ataque. */
+  private ambush = false;
   private drift: 1 | -1;
   private ring: number;
   readonly fsm: StateMachine<Enemy, EnemyState>;
@@ -205,7 +207,7 @@ export class Enemy implements Hurtbox {
     this.attack = null;
     this.engage = 0;
     this.sim.director.release(this.id);
-    this.cooldown = (rested ? this.sim.rng.range(60, 130) : this.sim.rng.range(15, 55)) * this.sim.director.rules.patience;
+    this.cooldown = (rested ? this.sim.rng.range(45, 100) : this.sim.rng.range(8, 34)) * this.sim.director.rules.patience;
   }
 
   parried(yaw: number): void {
@@ -305,16 +307,25 @@ export class Enemy implements Hurtbox {
       const atk = this.attack ?? this.chooseAttack(d);
       this.attack = atk;
       const level_ = Math.abs(p.pos.y - this.pos.y) < 2.6;
-      if (d <= atk.range && level_) return this.beginAttack(atk);
+      if (d <= atk.range && level_) {
+        const fair = this.ambush || this.sim.inView(this.pos);
+        if (fair && director.reserve(this.id, atk.strikes)) return this.beginAttack(atk);
+        // Se ha salido de plano o ya hay un golpe previsto para ese instante: aguanta y entra después.
+        if (this.engage > ticks(1700)) return this.interrupt();
+        this.brake(30, scale);
+        return;
+      }
       if (this.engage > ticks(1700)) return this.interrupt();
       this.steer(yawTo(this.pos, p.pos), this.def.run, scale);
       return;
     }
 
+    const seen = this.sim.inView(this.pos);
     this.cooldown -= scale;
     if (this.cooldown <= 0 && d < 15) {
-      if (director.request(this.id)) {
+      if (director.request(this.id, seen)) {
         this.engage = 0;
+        this.ambush = !seen;
         this.attack = null;
         return;
       }
@@ -324,7 +335,10 @@ export class Enemy implements Hurtbox {
       this.ring = rng.range(3.8, 7.5);
     }
 
-    const a = yawTo(p.pos, this.pos) + this.drift * 0.35;
+    const around = yawTo(p.pos, this.pos);
+    // Fuera de plano rodea deprisa hacia el lado visible: presiona, pero no a traición.
+    if (!seen) this.drift = wrapAngle(this.sim.viewYaw - around) > 0 ? 1 : -1;
+    const a = around + this.drift * (seen ? 0.35 : 0.6);
     let tx = p.pos.x + Math.sin(a) * this.ring;
     let tz = p.pos.z + Math.cos(a) * this.ring;
     const r = Math.hypot(tx, tz);
@@ -333,14 +347,15 @@ export class Enemy implements Hurtbox {
       tz *= level.roamRadius / r;
     }
     const gap = Math.hypot(tx - this.pos.x, tz - this.pos.z);
-    const speed = d > this.ring + 3 ? this.def.run : this.def.walk;
+    const speed = d > this.ring + 3 ? this.def.run : seen ? this.def.walk : this.def.run * 0.75;
     this.steer(Math.atan2(tx - this.pos.x, tz - this.pos.z), Math.min(speed, gap * 2.5), scale);
   }
 
   private chooseAttack(d: number): EnemyAttackDef {
     const [quick, double, leap] = this.def.attacks as [EnemyAttackDef, EnemyAttackDef, EnemyAttackDef];
     const r = this.sim.rng.next();
-    if (d > 3.8 && r < 0.6) return leap;
+    // Desde fuera del alcance del martillo, sobre todo salta: es la respuesta a quien solo machaca.
+    if (d > 3.6 && r < 0.8) return leap;
     return r < 0.35 ? double : quick;
   }
 
@@ -366,7 +381,7 @@ export class Enemy implements Hurtbox {
     if (t < ticks(atk.trackUntil)) this.face(yawTo(this.pos, p.pos), 10, scale);
 
     const next = atk.strikes[this.glinted];
-    if (next && t >= ticks(next.from - GLINT_MS)) {
+    if (next && t >= ticks(glintAt(atk, this.glinted))) {
       this.glinted++;
       this.sim.emit({
         type: 'glint',
@@ -380,7 +395,7 @@ export class Enemy implements Hurtbox {
     if (l && t > ticks(l.from) && t <= ticks(l.to)) {
       // Llega al jugador, no lo atraviesa.
       const reach = clamp(distXZ(this.pos, p.pos) - 1.1, 0, l.dist);
-      const speed = Math.min(l.dist / ((l.to - l.from) / 1000), reach / (DT * 3));
+      const speed = Math.min(l.dist / ((l.to - l.from) / 1000), reach / (DT * (l.timed ? Math.max(1, ticks(l.to) - t + 1) : 3)));
       this.vel.x = Math.sin(this.yaw) * speed;
       this.vel.z = Math.cos(this.yaw) * speed;
     } else {

@@ -1,9 +1,10 @@
 import { Vector3 } from 'three';
 import { AudioEngine } from './audio/audio';
-import { clamp, damp } from './core/math';
+import { clamp, damp, distXZ } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
 import { DT, ticks } from './core/time';
 import { InputManager } from './input/input';
+import { Rumble } from './input/rumble';
 import { FollowCamera } from './render/camera';
 import { DebugDraw } from './render/debugDraw';
 import { EnemyRigs } from './render/enemyRig';
@@ -33,6 +34,7 @@ export class Game {
   readonly hud: Hud;
   readonly menu: Menu;
   readonly debug: DebugPanel;
+  private readonly rumble: Rumble;
   private readonly rig: PlayerRig;
   private readonly enemies: EnemyRigs;
   private readonly fx: Effects;
@@ -60,6 +62,7 @@ export class Game {
     const { scene } = this.view;
     this.camera = new FollowCamera(1, sim.level.spawn.yaw);
     this.input = new InputManager(canvas, this.settings);
+    this.rumble = new Rumble(this.settings, () => this.input.device === 'mando');
     this.hud = new Hud(host, this.settings);
     this.scenery = new Scenery(scene, sim.level);
     this.rig = new PlayerRig(scene);
@@ -125,6 +128,7 @@ export class Game {
 
   pause(): void {
     if (this.menu.open || this.manual) return;
+    this.rumble.stop();
     this.input.enabled = false;
     this.input.release();
     this.input.unlock();
@@ -222,6 +226,7 @@ export class Game {
     this.enemies.onEvent(e);
     this.fx.onEvent(e);
     this.audio.onEvent(e);
+    this.rumble.onEvent(e);
     if (e.type === 'respawn') this.camera.snap(new Vector3(e.pos.x, e.pos.y, e.pos.z), this.sim.level.spawn.yaw);
     if (e.type === 'guardBreak') this.hud.say('Guardia rota', 1.1);
   }
@@ -253,7 +258,11 @@ export class Game {
       this.footsteps(sdt);
     }
     const lock = p.lock ? (this.enemies.drawn.get(p.lock.id) ?? null) : null;
-    this.camera.update(dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics);
+    const foe = p.target;
+    const air = foe?.alive && !p.grounded && foe.sinceHit < 45 ? (this.enemies.drawn.get(foe.id) ?? null) : null;
+    let crowd = 0;
+    for (const e of sim.enemies) if (e.def.brain === 'acoso' && distXZ(e.pos, p.pos) < 10) crowd++;
+    this.camera.update(dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics, air, crowd);
     this.fx.update(sdt, this.camera.cam, rig.root);
     this.scenery.update(rig.root, this.clock);
     this.audio.setListener(rig.root.x, rig.root.z, this.camera.yaw);

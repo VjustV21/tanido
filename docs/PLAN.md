@@ -1,6 +1,6 @@
 # TAÑIDO — plan por fases
 
-Estado: **fase 1 construida, pendiente de que una persona juzgue la sensación**.
+Estado: **fase 1 construida y con una ronda de afinado del combate (lectura del peligro, cámara, vibración), pendiente de que una persona juzgue la sensación**.
 
 La regla: si hay que recortar, se recorta contenido, nunca la sensación de combate.
 

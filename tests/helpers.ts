@@ -24,10 +24,11 @@ export class Driver {
   readonly log: (SimEvent & { tick: number })[] = [];
   private held = 0;
   move = { x: 0, z: 0 };
+  camYaw = 0;
   constructor(readonly sim: Simulation) {}
 
-  static async create(level = FLAT): Promise<Driver> {
-    const d = new Driver(await Simulation.create(level));
+  static async create(level = FLAT, seed = 7): Promise<Driver> {
+    const d = new Driver(await Simulation.create(level, seed));
     d.run(5);
     return d;
   }
@@ -42,7 +43,7 @@ export class Driver {
   tick(...press: ActionName[]): void {
     let pressed = 0;
     for (const n of press) pressed |= Act[n];
-    const frame: InputFrame = { mx: this.move.x, mz: this.move.z, pressed, held: this.held | pressed, camYaw: 0 };
+    const frame: InputFrame = { mx: this.move.x, mz: this.move.z, pressed, held: this.held | pressed, camYaw: this.camYaw };
     this.sim.step(frame);
     for (const e of this.sim.events) this.log.push({ ...e, tick: this.sim.tick });
   }

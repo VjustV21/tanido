@@ -3,6 +3,7 @@ import { clamp, damp, lerp, wrapAngle } from '../core/math';
 import { ticks } from '../core/time';
 import type { SimEvent } from '../sim/events';
 import { DEBRIS_LIFE, type DebrisField, type DebrisKind } from '../sim/debris';
+import { glintAt } from '../sim/enemies/defs';
 import type { Enemy } from '../sim/enemies/enemy';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { Batches, type Flash } from './batch';
@@ -249,16 +250,18 @@ export class EnemyRigs {
         if (t <= ticks(s.from)) {
           // Anuncio: la mecha crece, el brazo se arma y se queda ahí. Silueta inconfundible.
           const w = clamp(t / ticks(s.from), 0, 1);
-          flame = 2.4 + w * 2.6;
+          // Tras el destello se tensa un punto más: el golpe se ve venir también en la silueta.
+          const coil = clamp((t - ticks(glintAt(a, i))) / 8, 0, 1);
+          flame = 2.4 + w * 2.6 + coil * 1.4;
           rate = 13;
           if (a.id === 'abalanzo') {
-            pitch = 34;
-            sink = 0.34;
+            pitch = 34 + coil * 8;
+            sink = 0.34 + coil * 0.16;
             goR.set(-0.75, 1.25, -0.5);
             goL.set(0.75, 1.25, -0.5);
           } else {
-            pitch = -12;
-            twist = -48 * side;
+            pitch = -12 - coil * 10;
+            twist = (-48 - coil * 22) * side;
             goR.set(side > 0 ? -0.72 : -0.3, side > 0 ? 1.75 : 0.8, side > 0 ? -0.25 : 0.4);
             goL.set(side > 0 ? 0.3 : 0.72, side > 0 ? 0.8 : 1.75, side > 0 ? 0.4 : -0.25);
           }

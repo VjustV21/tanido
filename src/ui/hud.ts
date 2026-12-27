@@ -5,6 +5,7 @@ import { ticks } from '../core/time';
 import { keyName, padName, type Control } from '../input/bindings';
 import type { Device } from '../input/input';
 import { COUNTER_MS } from '../sim/combat/defense';
+import { glintAt } from '../sim/enemies/defs';
 import type { Enemy } from '../sim/enemies/enemy';
 import type { Simulation } from '../sim/sim';
 
@@ -40,6 +41,7 @@ export class Hud {
   private h = 0;
   private readonly v = new Vector3();
   debugLabels = false;
+  private crowded = false;
 
   constructor(parent: HTMLElement, private readonly s: Settings) {
     this.canvas.id = 'capa';
@@ -58,7 +60,8 @@ export class Hud {
   }
   setVisible(on: boolean): void {
     this.life.style.display = this.canvas.style.display = on ? '' : 'none';
-    this.hints.hidden = !on || !this.s.hints;
+    // Con un grupo encima, la esquina de la ayuda hace falta para ver enemigos.
+    this.hints.hidden = !on || !this.s.hints || this.crowded;
   }
 
   drawHints(device: Device): void {
@@ -90,6 +93,7 @@ export class Hud {
 
   update(sim: Simulation, cam: PerspectiveCamera, drawn: ReadonlyMap<number, Vector3>, dt: number): void {
     const p = sim.player;
+    this.crowded = sim.enemies.reduce((n, e) => n + (e.def.brain === 'acoso' ? 1 : 0), 0) >= 3;
     const k = p.hp / p.maxHp;
     this.ghost = k > this.ghost ? k : damp(this.ghost, k, 3.2, dt);
     this.full.style.transform = `scaleX(${k.toFixed(4)})`;
@@ -113,7 +117,8 @@ export class Hud {
       const front = this.v.z < 1;
       const on = front && Math.abs(this.v.x) < 1 && Math.abs(this.v.y) < 1;
       if (!on) {
-        if (e.state === 'ataque' && e.attack && e.fsm.t < ticks(e.attack.strikes[0]!.to)) this.threat(this.v.x * (front ? 1 : -1), this.v.y * (front ? 1 : -1), u);
+        const i = e.state === 'ataque' && e.attack ? e.attack.strikes.findIndex((s) => e.fsm.t < ticks(s.to)) : -1;
+        if (i >= 0) this.threat(this.v.x * (front ? 1 : -1), this.v.y * (front ? 1 : -1), u, e.fsm.t >= ticks(glintAt(e.attack!, i)));
         continue;
       }
       const x = (this.v.x * 0.5 + 0.5) * this.w;
@@ -184,8 +189,8 @@ export class Hud {
     g.stroke();
   }
 
-  /** Aviso en el borde: alguien ataca desde fuera de plano. */
-  private threat(nx: number, ny: number, u: number): void {
+  /** Aviso en el borde: alguien ataca desde fuera de plano. `now` = ya ha salido el destello. */
+  private threat(nx: number, ny: number, u: number, now: boolean): void {
     const { g } = this;
     const a = Math.atan2(-ny * this.h, nx * this.w);
     const rx = this.w / 2 - 46 * u;
@@ -195,7 +200,8 @@ export class Hud {
     g.save();
     g.translate(x, y);
     g.rotate(a);
-    g.fillStyle = '#ff6b55';
+    if (now) g.scale(1.7, 1.7);
+    g.fillStyle = now ? '#bfe9ff' : '#ff6b55';
     g.beginPath();
     g.moveTo(20 * u, 0);
     g.lineTo(-10 * u, -26 * u);

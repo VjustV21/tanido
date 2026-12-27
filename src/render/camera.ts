@@ -21,6 +21,10 @@ export class FollowCamera {
   private clock = 0;
   /** Segundos desde que el jugador tocó la cámara: solo entonces se permite recolocarla. */
   private idle = 9;
+  /** Peso suavizado del encuadre aéreo y de la apertura por grupo. */
+  private airK = 0;
+  private crowdK = 0;
+  private readonly airAt = new Vector3();
   /** 0..1 opción de accesibilidad. */
   shakeScale = 1;
   baseFov = 62;
@@ -50,11 +54,13 @@ export class FollowCamera {
     this.idle = 0;
   }
 
-  update(dt: number, player: Vector3, vel: { x: number; y: number; z: number }, target: Vector3 | null, wallSide: number, phys: Physics): void {
+  update(dt: number, player: Vector3, vel: { x: number; y: number; z: number }, target: Vector3 | null, wallSide: number, phys: Physics, air: Vector3 | null = null, crowd = 0): void {
     this.idle += dt;
     this.clock += dt;
     this.want.set(player.x, player.y + 1.35, player.z);
-    let dist = DIST;
+    // Rodeada, abre plano: se ve a quién rodea sin que nadie toque la cámara.
+    this.crowdK = damp(this.crowdK, clamp((crowd - 2) / 8, 0, 1), 1.6, dt);
+    let dist = DIST + this.crowdK * 1.7;
 
     if (target) {
       const dx = target.x - player.x;
@@ -68,7 +74,10 @@ export class FollowCamera {
       dist += clamp(flat * 0.2, 0, 3);
       if (flat > 1.2) {
         const pull = this.idle < 0.35 ? 0 : clamp((flat - 1.2) / 3, 0.15, 1) * 5.5;
-        this.yaw = wrapAngle(dampAngle(this.yaw, Math.atan2(dx, dz) + 0.16, pull, dt));
+        // De cerca se abre más y por el lado en que ya está: si no, la Tañedora tapa al rival.
+        const to = Math.atan2(dx, dz);
+        const side = wrapAngle(this.yaw - to) < 0 ? -1 : 1;
+        this.yaw = wrapAngle(dampAngle(this.yaw, to + side * clamp(0.85 / flat, 0.14, 0.5), pull, dt));
       }
       if (this.idle > 0.35) this.pitch = damp(this.pitch, clamp(0.3 - (target.y - player.y) * 0.05, 0, 0.5), 3, dt);
     } else if (this.idle > 0.9) {
@@ -80,10 +89,21 @@ export class FollowCamera {
       }
     }
 
+    // Combo aéreo sin fijar: el encuadre sube a medio camino del rival y abre un poco.
+    if (air && !target) this.airAt.copy(air);
+    this.airK = damp(this.airK, air && !target ? 1 : 0, 6, dt);
+    if (this.airK > 0.01) {
+      const dy = this.airAt.y - player.y;
+      this.want.y += clamp(dy * 0.5, -2, 2) * this.airK;
+      this.want.x += clamp((this.airAt.x - player.x) * 0.4, -1.5, 1.5) * this.airK;
+      this.want.z += clamp((this.airAt.z - player.z) * 0.4, -1.5, 1.5) * this.airK;
+      dist += clamp(0.8 + Math.abs(dy) * 0.6, 0, 3.2) * this.airK;
+    }
+
     const lam = 13;
     this.focus.x = damp(this.focus.x, this.want.x, lam, dt);
     this.focus.z = damp(this.focus.z, this.want.z, lam, dt);
-    this.focus.y = damp(this.focus.y, this.want.y, vel.y < -14 ? 18 : 8, dt);
+    this.focus.y = damp(this.focus.y, this.want.y, Math.abs(vel.y) > 9 ? 18 : 9, dt);
 
     const cp = Math.cos(this.pitch);
     this.dir.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);

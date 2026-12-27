@@ -11,7 +11,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run build` — comprueba tipos y genera `dist/`
 - `npm run build:single` — un único HTML autocontenido en `dist-single/`
 - `npm run e2e [-- caso...]` — Playwright contra `dist/` (compila antes). Capturas en `e2e/out/`: hay que mirarlas
-- `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots
+- `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
 Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.
 
@@ -19,13 +19,13 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 
 - `src/sim/` — el juego. 60 Hz fijos, determinista, sin Three.js, DOM ni `Math.random` (usa `Rng`).
   - `combat/badajo.ts` — ataques como datos. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests.
-  - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque.
+  - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
   - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo.
   - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
   - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
-- `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria.
+- `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/audio/` — sonido sintetizado al arrancar. `src/ui/` — menús, HUD y panel debug.
 - `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
 
@@ -48,6 +48,12 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - El hitstop congela solo a atacante y víctimas, y la esquiva puede cortar sus últimos 60 ms.
 - Esquiva perfecta: el golpe llega en los primeros 150 ms. También cuenta el sitio desde el que se esquivó; si no, alejarse bien la anularía.
 - Esquiva aérea ilimitada, pero solo la primera de cada vuelo sostiene la altura.
+- El destello sale 360 ms antes del impacto: pulsar al verlo para el golpe con reacciones de 250 a 380 ms (persona + mando + pantalla). Todo ataque nuevo debe cumplirlo; `tests/feel.test.ts` lo mide.
+- Dos golpes de enemigos distintos nunca llegan a menos de 360 ms (Normal). El director agenda impactos, no solo turnos.
+- Fuera de plano casi no se ataca: solo si nadie ha tenido turno en 3,5 s. La simulación conoce el rumbo de la cámara por `InputFrame.camYaw`.
+- Quien está fuera del alcance del martillo prefiere el Abalanzo: es la respuesta a quien solo machaca.
+- Los avances no pasan de 36 m/s: más rápido parecen un teletransporte.
+- La cámara abre plano con el grupo, encuadra al rival en combos aéreos y de cerca se ladea para no taparlo.
 - La parada cubre 360°. Los ataques con `armor` reciben daño sin interrumpirse.
 - Los golpes aéreos hacen flotar al enemigo; el lanzador, no. Así ambos coinciden en altura.
 - El Pábilo tiene 135 de vida para sobrevivir a un combo aéreo. Con 85, veinte morían en 10 s sin llegar a atacar.

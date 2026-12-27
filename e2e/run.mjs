@@ -167,6 +167,8 @@ const cases = {
       navigator.getGamepads = () => [pad];
       window.pad = (b, on) => (pad.buttons[b] = { pressed: on, value: on ? 1 : 0 });
       window.stick = (i, v) => (pad.axes[i] = v);
+      window.buzz = [];
+      pad.vibrationActuator = { playEffect: async (_, p) => window.buzz.push(p), reset: async () => window.buzz.push(null) };
     });
     const tap = async (b, hold = 2) => {
       await page.evaluate((k) => window.pad(k, true), b);
@@ -199,6 +201,48 @@ const cases = {
     await advance(page, 25);
     assert.notEqual(await st(page, 'g.sim.player.lock.id'), first, 'el stick derecho cambia de objetivo');
     await shot('12-fijado');
+    // Vibración: el pesado pesa más que el ligero, y a 0 % calla.
+    const feel = async (b) => {
+      await page.evaluate(() => {
+        const p = window.tanido.sim.player;
+        p.lock = null;
+        p.respawnAt(8, 0.05, 4, Math.PI / 2);
+        window.buzz.length = 0;
+      });
+      await tap(b);
+      await advance(page, 26);
+      return page.evaluate(() => window.buzz.filter(Boolean).map((x) => x.strongMagnitude));
+    };
+    const soft = await feel(2);
+    await advance(page, 200);
+    const hard = await feel(3);
+    assert.ok(soft.length && Math.max(...hard) > Math.max(...soft) * 3, `vibración ${soft} / ${hard}`);
+    await advance(page, 200);
+    await st(page, '(g.settings.rumble = 0)');
+    assert.equal((await feel(2)).length, 0, 'vibración desactivada');
+  },
+
+  async camara({ page, shot }) {
+    // Combo aéreo sin fijar: los dos en plano. Y un grupo grande, con la cámara abierta.
+    await enter(page, 'g.sim.player.respawnAt(8, 0.05, 4, Math.PI / 2); g.camera.snap({ x: 8, y: 0, z: 4 }, Math.PI / 2 + 0.7);');
+    await page.mouse.move(400, 300);
+    await page.keyboard.down('KeyE');
+    await until(page, 'g.sim.player.pos.y > 1.2', 80);
+    await page.keyboard.up('KeyE');
+    for (let i = 0; i < 9; i++) {
+      await click(page);
+      await advance(page, 6);
+    }
+    await shot('16-aereo-libre');
+    await page.evaluate(() => window.tanido.sim.player.respawnAt(0, 0.05, 0, 0));
+    await advance(page, 60);
+    await page.evaluate(() => (window.tanido.sim.debug.invincible = true, window.tanido.sim.callEnemies(12)));
+    await until(page, `g.sim.enemies.some((e) => e.def.brain === 'acoso' && e.state === 'ataque' && Math.round(e.fsm.t) === 26)`, 900);
+    await shot('17-anuncio-grupo');
+    // Fuera de plano: flecha en el borde.
+    await page.evaluate(() => { window.tanido.camera.yaw += Math.PI; });
+    await advance(page, 1);
+    await shot('18-fuera-de-plano');
   },
 
   async menus({ page, shot }) {

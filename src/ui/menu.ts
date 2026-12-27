@@ -69,7 +69,7 @@ export class Menu {
     this.onPlay();
   }
 
-  private slider(label: string, key: 'mouse' | 'pad' | 'shake' | 'flash' | 'fx' | 'music', max: number, note?: string): Row {
+  private slider(label: string, key: 'mouse' | 'pad' | 'shake' | 'rumble' | 'flash' | 'fx' | 'music', max: number, note?: string): Row {
     const s = this.s;
     return {
       label, note,
@@ -109,6 +109,7 @@ export class Menu {
           rows: [
             { label: 'Dificultad', note: DIFFICULTY[s.difficulty].hint, value: () => DIFFICULTY[s.difficulty].name, shift: (d) => (s.difficulty = cycle(Object.keys(DIFFICULTY) as Difficulty[], s.difficulty, d)) },
             this.slider('Sacudida de cámara', 'shake', 1, 'A 0 % la cámara no tiembla.'),
+            this.slider('Vibración del mando', 'rumble', 1),
             this.slider('Intensidad de destellos', 'flash', 1, 'Baja luces de impacto y velos de pantalla.'),
             this.slider('Volumen de efectos', 'fx', 1),
             this.slider('Volumen de ambiente', 'music', 1),

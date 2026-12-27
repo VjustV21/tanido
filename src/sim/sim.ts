@@ -31,6 +31,8 @@ export class Simulation {
   enemySlow = 0;
   /** Cámara lenta dramática: la aplica el bucle principal, no altera la lógica. */
   slowmo = { scale: 1, left: 0 };
+  /** Rumbo de la cámara: el grupo lo usa para no pegar desde donde no se le ve. */
+  viewYaw = 0;
   private nextId = 1;
 
   static async create(level: LevelDef, seed = 7): Promise<Simulation> {
@@ -62,13 +64,14 @@ export class Simulation {
     this.tick++;
     this.events = [];
     if (this.slowmo.left > 0 && --this.slowmo.left === 0) this.slowmo.scale = 1;
+    this.viewYaw = input.camYaw;
     this.player.step(input);
     if (this.enemySlow > 0) this.enemySlow--;
     const scale = this.enemySlow > 0 ? SLOW_SCALE : 1;
     // Copia: un golpe puede añadir enemigos (campana) mientras se recorre la lista.
     for (const e of [...this.enemies]) e.step(scale);
     this.separate();
-    this.director.tick();
+    this.director.tick(scale);
     this.debris.tick();
     this.physics.step();
     if (this.enemies.some((e) => !e.alive)) {
@@ -123,6 +126,16 @@ export class Simulation {
     this.player.invuln = ticks(1200);
     if (died) this.player.hp = this.player.maxHp;
     this.emit({ type: 'respawn', pos: v3(s.x, s.y, s.z) });
+  }
+
+  /** Aproximación barata del encuadre: cámara a 6 m por detrás y 80° de ancho. */
+  inView(p: Vec3): boolean {
+    const s = Math.sin(this.viewYaw);
+    const c = Math.cos(this.viewYaw);
+    const dx = p.x - this.player.pos.x;
+    const dz = p.z - this.player.pos.z;
+    const depth = dx * s + dz * c + 6;
+    return depth > 1.5 && Math.abs(dx * c - dz * s) < depth * 0.84;
   }
 
   // --- Población ------------------------------------------------------------

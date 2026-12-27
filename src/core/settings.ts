@@ -9,6 +9,7 @@ export interface Settings {
   pad: number;
   invertY: boolean;
   shake: number;
+  rumble: number;
   flash: number;
   fx: number;
   music: number;
@@ -23,7 +24,7 @@ const KEY = 'tanido.opciones.v1';
 
 export const defaults = (): Settings => ({
   bindings: structuredClone(DEFAULT_BINDINGS),
-  mouse: 1, pad: 1, invertY: false, shake: 1, flash: 1, fx: 0.8, music: 0.6, fov: 62,
+  mouse: 1, pad: 1, invertY: false, shake: 1, rumble: 1, flash: 1, fx: 0.8, music: 0.6, fov: 62,
   difficulty: 'normal', quality: 'alta', adaptive: true, hints: true,
 });
 
