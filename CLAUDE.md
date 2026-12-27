@@ -13,6 +13,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run build:single` — un único HTML autocontenido en `dist-single/`
 - `npm run e2e [-- caso...]` — Playwright contra `dist/` (compila antes). Capturas en `e2e/out/`: hay que mirarlas
 - `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas por fases (frente, lado y espaldas) en `e2e/out/<carpeta>/`: las Cuerdas (`cuerdas`), Yugen (`meridiana`, `vigilia`, `y-*`). Los dos personajes van en llamadas distintas. Con `TANIDO_DIST=<dist>` se compara con otra compilación
+- `npm run retrato -- <carpeta> [vista...]` — Yugen quieto con luz de estudio: frente, perfil, espalda, silueta, rostro, brazo y junto a la Tañedora. Dice su alto y sus triángulos
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
 Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.

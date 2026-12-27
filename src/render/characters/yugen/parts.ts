@@ -1,37 +1,10 @@
-import { BufferAttribute, BufferGeometry, Color, SphereGeometry, Vector3 } from 'three';
-import type { Skeleton } from '../../bodyRig';
+import { BufferAttribute, BufferGeometry, type Color, SphereGeometry, Vector3 } from 'three';
 import { Geo } from '../../geo';
-
-const c = (hex: string): Color => new Color(hex);
-/** Marfil, porcelana y jade: frío y claro donde la Tañedora es índigo y coral. */
-export const TONE = {
-  ivory: c('#e6dcc6'),
-  ivoryShade: c('#b3a78f'),
-  under: c('#262736'),
-  underLight: c('#3a3c52'),
-  jade: c('#2fd3a0'),
-  jadeDeep: c('#17705f'),
-  jadeHot: c('#b9ffe6'),
-  porcelain: c('#f3efe6'),
-  crack: c('#ffc766'),
-  silver: c('#cdd3e4'),
-  silverDeep: c('#8f97b8'),
-  steel: c('#bfc7d2'),
-  steelDark: c('#7d8798'),
-  brass: c('#9a7440'),
-  brassDark: c('#5d4527'),
-  skin: c('#d8b09a'),
-  lip: c('#96605a'),
-} as const;
-
-export const SKELETON: Skeleton = { hip: 1.04, shoulder: 0.53, shoulderR: 0.232, shoulderL: 0.232, upper: 0.33, fore: 0.35, thigh: 0.52, shin: 0.525, hips: 0.106 };
-const { upper: UPPER, fore: FORE, thigh: THIGH, shin: SHIN } = SKELETON;
-
-/** Largo de cada paño del abrigo, en metros. */
-export const COAT = { long: 0.9, mid: 0.68, short: 0.44, lining: 0.76 } as const;
+import { buildBody } from './body';
+import { TONE } from './tones';
 
 /** Boca, en el espacio de la cabeza: ahí va siempre la boquilla. */
-export const MOUTH = new Vector3(0, 0.022, 0.128);
+export const MOUTH = new Vector3(0.002, 0.0195, 0.126);
 
 /** Saxofón: la punta de la boquilla en el origen, +Y arriba, la campana hacia +Z. */
 export const HORN = {
@@ -190,100 +163,14 @@ function ring(n: number, missing: readonly number[], gold: number): Geo {
 
 export function buildParts() {
   const g = (): Geo => new Geo();
-  const pelvis = g()
-    .cyl(0.138, 0.18, 0.2, 8, TONE.under, { at: [0, 0.03, 0], scale: [1, 1, 0.78] })
-    .cyl(0.164, 0.173, 0.09, 8, TONE.ivoryShade, { at: [0, 0.12, 0], scale: [1, 1, 0.82] })
-    .cyl(0.177, 0.177, 0.026, 8, TONE.jadeDeep, { at: [0, 0.12, 0], scale: [1, 1, 0.83] })
-    .box(0.05, 0.05, 0.03, TONE.jade, { at: [0.07, 0.12, 0.138], rot: [0, 0.3, Math.PI / 4], glow: 1 })
-    .box(0.034, 0.2, 0.012, TONE.jadeDeep, { at: [0.085, 0, 0.156], rot: [-0.12, 0.3, 0.08] });
-  const chest = g()
-    .cyl(0.21, 0.14, 0.44, 8, TONE.ivory, { at: [0, 0.31, 0], scale: [1, 1, 0.68], vary: 0.06 })
-    // Espalda ancha: dos paños que caen de los hombros y se juntan en el centro.
-    .box(0.19, 0.3, 0.05, TONE.ivory, { at: [0.1, 0.39, -0.112], rot: [-0.12, -0.24, 0.1], vary: 0.05 })
-    .box(0.19, 0.3, 0.05, TONE.ivory, { at: [-0.1, 0.39, -0.112], rot: [-0.12, 0.24, -0.1], vary: 0.05 })
-    .box(0.03, 0.34, 0.03, TONE.ivoryShade, { at: [0, 0.36, -0.136], rot: [-0.12, 0, 0] })
-    // Pecho oscuro bajo el abrigo, que cierra hacia un lado.
-    .box(0.1, 0.34, 0.03, TONE.under, { at: [-0.035, 0.35, 0.118], rot: [0.1, 0, -0.16] })
-    .box(0.03, 0.42, 0.026, TONE.jadeDeep, { at: [0.035, 0.31, 0.126], rot: [0.09, 0, -0.26] })
-    // Solapa larga del lado izquierdo y hombro doble: la asimetría del abrigo.
-    .box(0.13, 0.36, 0.03, TONE.ivory, { at: [0.105, 0.35, 0.106], rot: [0.09, 0.32, -0.1], vary: 0.05 })
-    .lathe([[0, 0.125], [0.05, 0.115], [0.12, 0.08], [0.17, -0.02], [0.2, -0.13]], 7, TONE.ivoryShade, { at: [0.226, 0.52, 0], scale: 1.1, rot: [0.05, 0, -0.42], vary: 0.07 })
-    .lathe([[0, 0.14], [0.05, 0.13], [0.11, 0.1], [0.145, 0.01], [0.16, -0.07]], 7, TONE.ivory, { at: [0.226, 0.545, 0], scale: 1.1, rot: [0.05, 0, -0.4], vary: 0.05 })
-    .lathe([[0, 0.09], [0.04, 0.08], [0.08, 0.05], [0.1, -0.05]], 6, TONE.ivory, { at: [-0.222, 0.52, 0], scale: 1.28, rot: [0.05, 0, 0.4], vary: 0.05 })
-    // Cuello alto, abierto delante.
-    .add(new SphereGeometry(0.135, 9, 3, Math.PI * 0.72, Math.PI * 1.56, Math.PI * 0.3, Math.PI * 0.26), TONE.ivory, { at: [0, 0.55, -0.005], vary: 0.05 })
-    .cyl(0.066, 0.086, 0.12, 7, TONE.under, { at: [0, 0.57, 0] })
-    // Correa cruzada: del hombro derecho a la cadera izquierda.
-    .box(0.036, 0.5, 0.014, TONE.brassDark, { at: [0.01, 0.31, 0.145], rot: [0.08, 0, 0.62] })
-    .box(0.036, 0.5, 0.014, TONE.brassDark, { at: [0.01, 0.31, -0.15], rot: [-0.14, 0, 0.62] })
-    .ico(0.024, 0, TONE.jade, { at: [0.035, 0.27, 0.153], glow: 1.4 });
-  const head = g()
-    .ico(0.112, 1, TONE.skin, { at: [0, 0.075, 0.012], scale: [0.86, 1.12, 0.94], vary: 0.03 })
-    .box(0.075, 0.05, 0.07, TONE.skin, { at: [0, -0.012, 0.062], rot: [0.25, 0, 0], vary: 0.03 })
-    // La boca queda libre.
-    .box(0.046, 0.011, 0.014, TONE.lip, { at: [0, 0.022, 0.112] })
-    // Media máscara de porcelana: frente, ojos y nariz; por la izquierda baja hasta el pómulo.
-    .add(new SphereGeometry(0.124, 12, 5, Math.PI * 0.04, Math.PI * 0.92, Math.PI * 0.2, Math.PI * 0.36), TONE.porcelain, { at: [0, 0.086, 0.012], scale: [0.88, 1.08, 1], vary: 0.02, glow: 0.08 })
-    .add(new SphereGeometry(0.124, 5, 2, Math.PI * 0.62, Math.PI * 0.32, Math.PI * 0.55, Math.PI * 0.12), TONE.porcelain, { at: [0, 0.086, 0.012], scale: [0.88, 1.08, 1], vary: 0.02, glow: 0.08 })
-    .cone(0.019, 0.055, 4, TONE.porcelain, { at: [0, 0.066, 0.134], rot: [-0.35, 0.78, 0], vary: 0.02 })
-    .box(0.034, 0.011, 0.016, TONE.under, { at: [0.041, 0.094, 0.121], rot: [0, 0.35, 0.16] })
-    .box(0.034, 0.011, 0.016, TONE.under, { at: [-0.041, 0.094, 0.121], rot: [0, -0.35, -0.16] })
-    .box(0.016, 0.0055, 0.018, TONE.jade, { at: [0.041, 0.094, 0.1225], rot: [0, 0.35, 0.16], glow: 2.6 })
-    .box(0.016, 0.0055, 0.018, TONE.jade, { at: [-0.041, 0.094, 0.1225], rot: [0, -0.35, -0.16], glow: 2.6 })
-    // Grietas doradas.
-    .box(0.0055, 0.07, 0.008, TONE.crack, { at: [0.03, 0.145, 0.118], rot: [-0.45, 0.2, 0.5], glow: 2 })
-    .box(0.005, 0.045, 0.008, TONE.crack, { at: [0.06, 0.128, 0.1], rot: [-0.35, 0.5, -0.5], glow: 2 })
-    .box(0.005, 0.05, 0.008, TONE.crack, { at: [0.066, 0.066, 0.101], rot: [0.1, 0.5, 0.35], glow: 2 })
-    .box(0.005, 0.04, 0.008, TONE.crack, { at: [-0.05, 0.142, 0.106], rot: [-0.45, -0.4, -0.7], glow: 2 })
-    // Pelo recogido: casquete, moño y dos mechones sueltos.
-    .add(new SphereGeometry(0.128, 9, 6, 0, Math.PI * 2, 0, Math.PI * 0.42), TONE.silver, { at: [0, 0.095, -0.012], scale: [0.92, 1.12, 1.02], vary: 0.09 })
-    .add(new SphereGeometry(0.126, 9, 5, Math.PI * 1.02, Math.PI * 0.96, Math.PI * 0.25, Math.PI * 0.46), TONE.silver, { at: [0, 0.09, -0.012], scale: [0.92, 1.1, 1.02], vary: 0.09 })
-    .ico(0.062, 1, TONE.silver, { at: [0, 0.205, -0.115], scale: [1, 0.85, 1], vary: 0.12 })
-    .torus(0.045, 0.013, 8, TONE.jadeDeep, { at: [0, 0.18, -0.088], rot: [0.9, 0, 0], glow: 0.3 })
-    .cyl(0.005, 0.005, 0.26, 4, TONE.crack, { at: [0, 0.215, -0.115], rot: [0, 0.3, 1.25] })
-    .cone(0.017, 0.17, 4, TONE.silver, { at: [0.094, 0.05, 0.045], rot: [Math.PI, 0, -0.1], vary: 0.1 })
-    .cone(0.014, 0.13, 4, TONE.silver, { at: [-0.096, 0.066, 0.04], rot: [Math.PI, 0, 0.1], vary: 0.1 });
-  const uarmL = g()
-    .cyl(0.073, 0.07, UPPER, 6, TONE.ivory, { at: [0, -UPPER / 2, 0], vary: 0.05 })
-    .cyl(0.088, 0.116, 0.17, 7, TONE.ivoryShade, { at: [0.01, -0.13, 0], vary: 0.07 });
-  // Manga ancha a la izquierda, ceñida y con brazal de porcelana a la derecha.
-  const farmL = g()
-    .cyl(0.064, 0.096, FORE * 0.66, 7, TONE.ivory, { at: [0, -FORE * 0.36, 0], vary: 0.05 })
-    .torus(0.094, 0.009, 7, TONE.jadeDeep, { at: [0, -FORE * 0.68, 0], rot: [Math.PI / 2, 0, 0], glow: 0.4 })
-    .cyl(0.042, 0.037, FORE * 0.4, 6, TONE.under, { at: [0, -FORE * 0.8, 0] })
-    .ico(0.046, 0, TONE.under, { at: [0, -FORE, 0], scale: [0.85, 1.1, 0.85] });
-  const uarmR = g()
-    .cyl(0.073, 0.063, UPPER, 6, TONE.underLight, { at: [0, -UPPER / 2, 0] })
-    .cyl(0.083, 0.09, 0.13, 7, TONE.ivory, { at: [0, -0.08, 0], vary: 0.05 });
-  const farmR = g()
-    .cyl(0.06, 0.047, FORE * 0.92, 6, TONE.underLight, { at: [0, -FORE * 0.46, 0] })
-    .cyl(0.068, 0.056, FORE * 0.5, 7, TONE.porcelain, { at: [0, -FORE * 0.55, 0], vary: 0.03 })
-    .box(0.006, 0.13, 0.006, TONE.crack, { at: [0.01, -FORE * 0.55, 0.063], rot: [0.04, 0, 0.35], glow: 1.8 })
-    .ico(0.046, 0, TONE.under, { at: [0, -FORE, 0], scale: [0.85, 1.1, 0.85] });
-  const digit = g().cyl(0.0125, 0.0095, 0.09, 5, TONE.under, { at: [0, -0.045, 0] });
-  const thigh = g().cyl(0.096, 0.068, THIGH, 6, TONE.under, { at: [0, -THIGH / 2, 0] });
-  const shin = g()
-    .cyl(0.077, 0.053, SHIN * 0.88, 6, TONE.underLight, { at: [0, -SHIN * 0.43, 0] })
-    .cyl(0.084, 0.068, SHIN * 0.42, 7, TONE.ivoryShade, { at: [0, -SHIN * 0.3, 0], vary: 0.06 })
-    .box(0.012, 0.16, 0.012, TONE.jade, { at: [0, -SHIN * 0.3, 0.079], rot: [0.05, 0, 0], glow: 0.8 });
-  const boot = g().box(0.104, 0.075, 0.27, TONE.under, { at: [0, 0.018, 0.06] }).box(0.108, 0.022, 0.1, TONE.crack, { at: [0, 0.03, 0.14] });
-  /** Faldón de `l` metros: tela clara, forro y ribete. */
-  const skirt = (l: number, w: number, hem: Color, glow: number): Geo => g()
-    .box(w, l * 0.5, 0.02, TONE.ivory, { at: [0, -l * 0.25, 0], vary: 0.04 })
-    .box(w * 1.16, l * 0.5, 0.02, TONE.ivory, { at: [0, -l * 0.74, 0.004], vary: 0.05 })
-    .box(w * 1.18, 0.022, 0.026, hem, { at: [0, -l + 0.02, 0.004], glow })
-    .box(0.01, l * 0.8, 0.024, TONE.ivoryShade, { at: [w * 0.34, -l * 0.55, 0.004] });
-  const long = skirt(COAT.long, 0.225, TONE.jade, 0.7);
-  const mid = skirt(COAT.mid, 0.21, TONE.jadeDeep, 0.3);
-  const short = skirt(COAT.short, 0.19, TONE.crack, 0.5);
-  const lining = g().box(0.25, COAT.lining, 0.016, TONE.jadeDeep, { at: [0, -COAT.lining / 2, 0.02], vary: 0.08 });
+  const digit = g().cyl(0.0125, 0.0105, 0.09, 5, TONE.skin, { at: [0, -0.045, 0], vary: 0.03 });
   const pendulum = g()
     .cyl(0.0045, 0.0045, PENDULUM.length, 4, TONE.crack, { at: [0, -PENDULUM.length / 2, 0], glow: 0.7 })
     .add(new SphereGeometry(0.05, 9, 6), TONE.jade, { at: [0, -PENDULUM.length, 0], scale: [0.9, 1.15, 0.55], glow: 2.4 })
     .torus(0.052, 0.007, 9, TONE.crack, { at: [0, -PENDULUM.length, 0], glow: 0.7 });
-  const cord = g().cyl(0.0065, 0.0065, 1, 4, TONE.brassDark, { at: [0, -0.5, 0] });
+  const cord = g().cyl(0.011, 0.011, 1, 4, TONE.leather, { at: [0, -0.5, 0], scale: [1.3, 1, 0.5] });
   const parts = {
-    pelvis, chest, head, uarmL, farmL, uarmR, farmR, digit, thigh, shin, boot, long, mid, short, lining, pendulum, cord,
+    ...buildBody(), digit, pendulum, cord,
     sword: sword(), horn: horn(), ringA: ring(11, [2, 7], 5), ringB: ring(9, [4], 0), ringC: ring(13, [1, 6, 10], 8),
   };
   return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build()])) as Record<keyof typeof parts, BufferGeometry>;

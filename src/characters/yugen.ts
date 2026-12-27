@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import type { Cloth } from '../render/look';
 import { YugenFlair } from '../render/characters/yugen/flair';
-import { TONE } from '../render/characters/yugen/parts';
+import { TONE } from '../render/characters/yugen/tones';
 import { YugenRig } from '../render/characters/yugen/rig';
 import { CHARACTERS } from '../sim/characters';
 import { attackById } from '../sim/combat/arsenal';
@@ -10,9 +10,9 @@ import type { Character } from './types';
 const JADE = new Color(0.16, 0.72, 0.52);
 const HOT = new Color(0.5, 0.95, 0.75);
 const GOLD = new Color(1.2, 0.8, 0.32);
-/** Coleta: dos mechones largos desde el moño. */
+/** Los cabos de la cinta que le recoge el pelo. */
 const tail = (side: number, phase: number, length: number): Cloth => ({
-  from: TONE.silver, to: TONE.silverDeep, side, phase, width: 0.026, flare: 0.022, length, glow: 0.1, up: 0.2, back: 0.1, drag: 0.87,
+  from: TONE.jadeDeep, to: TONE.jadeDeep, side, phase, width: 0.011, flare: 0.006, length, glow: 0, up: 0.27, back: -0.01, drag: 0.87,
 });
 
 export const YUGEN: Character = {
@@ -35,7 +35,7 @@ export const YUGEN: Character = {
       rank: ([[0.2, 0.7, 0.53], [0.2, 0.7, 0.53], [0.28, 0.8, 0.58], [0.5, 0.85, 0.48], [0.8, 0.85, 0.4], [0.95, 1.02, 0.72]] as const).map(([r, g, b]) => new Color(r, g, b)),
       ringing: new Color(1.1, 1.2, 0.6),
     },
-    cloth: [tail(0.022, 0.6, 0.075), tail(-0.022, 3, 0.064)],
+    cloth: [tail(0.018, 0.6, 0.034), tail(-0.018, 3, 0.027)],
     lamp: 8,
     shows: 'vigilia',
     rest: {

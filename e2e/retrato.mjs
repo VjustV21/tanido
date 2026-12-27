@@ -8,7 +8,7 @@ import { OUT, launch, manual } from './lib.mjs';
 const [folder = 'retrato', ...only] = process.argv.slice(2);
 const dir = path.join(OUT, folder);
 mkdirSync(dir, { recursive: true });
-const g = await launch({ width: 900, height: 1200, scale: 1 });
+const g = await launch({ width: 900, height: 1200, scale: 2 });
 const { page } = g;
 await manual(page);
 await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'yugen', games: {} })));
@@ -29,7 +29,7 @@ await page.evaluate(() => {
   for (const l of lights) if (l.isPointLight) l.intensity = 0;
   const C = hemi.color.constructor;
   const Basic = yug.performer.rig.ghost.parts.head.mesh.material.constructor;
-  const flat = new Basic({ color: 0x05060c });
+  const flat = new Basic({ color: 0x05060c, side: 2 });
   key.castShadow = false; hemi.intensity = 1.5; hemi.color.set(0xe4e6ff); hemi.groundColor.set(0x584a5c); key.color.set(0xfff4e8);
   f.walk = () => {};
   const place = (a, x, weapon, rest) => {
@@ -58,8 +58,12 @@ await page.evaluate(() => {
       rimL.intensity = 2.2; rimL.position.set(Math.sin(a + 2.5) * 6, 4, Math.cos(a + 2.5) * 6); rimL.color.set(0x8fa0ff); rimL.target.position.set(0, 1, 0);
       f.scene.background = new C(dark ? 0xd9dce6 : 0x2c2f45);
       f.scene.overrideMaterial = dark ? flat : null;
+      // En silueta solo cuentan los cuerpos y las armas: fuera chispas, halos y ondas.
+      const hidden = [];
+      if (dark) f.scene.traverse((o) => { if (o.visible && o.material && (o.material.transparent || o.isPoints)) { o.visible = false; hidden.push(o); } });
       f.scene.updateMatrixWorld(true);
       g.view.render(c, f.scene);
+      for (const o of hidden) o.visible = true;
       const cv = document.querySelector('#lienzo');
       const o = document.createElement('canvas'); o.width = cv.width; o.height = cv.height; o.getContext('2d').drawImage(cv, 0, 0);
       return o.toDataURL('image/jpeg', 0.9);

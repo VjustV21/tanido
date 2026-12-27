@@ -5,15 +5,21 @@ import type { SimEvent } from '../../../sim/events';
 import type { Player } from '../../../sim/player/player';
 import { boneMatrix } from '../../anim/ik';
 import type { Pose, PoseKey } from '../../anim/pose';
+import type { Flash } from '../../batch';
 import type { Effects } from '../../fx/effects';
 import { BodyRig, Carried, type ArmFrame, type Panel } from '../../bodyRig';
 import { GREETING, HORN_CLIPS, SWORD_CLIPS } from './clips';
-import { BLADE, COAT, HORN, MOUTH, PENDULUM, SKELETON, buildParts } from './parts';
+import { RING, SKELETON, SOLE, WAIST } from './body';
+import { BLADE, HORN, MOUTH, PENDULUM, buildParts } from './parts';
 
 const RAD = Math.PI / 180;
 const DIGIT = 0.09;
 const SCRAPE = new Color(1.3, 0.62, 0.28);
-const panel = (phi: number, part: keyof typeof COAT): Panel => ({ phi, part, long: COAT[part] });
+/** Bajo de la chaqueta, por el nombre de cada trozo. */
+const HEM = { back: 0, backR: 1, sideR: 2, sideL: 3, backL: 4 } as const;
+const PANELS: readonly Panel[] = ([[180, 'hem'], [-126, 'hem'], [-70, 'flap'], [70, 'flap'], [126, 'hem']] as const).map(([deg, part]) => ({ phi: deg * RAD, part }));
+/** Jade con que se encienden las marcas del antebrazo. */
+const EMBER = { r: 0, g: 0.42, b: 0.26 } as const;
 const io = (k: number): number => k * k * (3 - 2 * k);
 /** Cuánto pisa cada nota los dedos de una mano. Se eligen por orden: basta con que cambien. */
 const FINGERINGS = [0b1111, 0b0111, 0b0011, 0b1011, 0b0001, 0b1101, 0b0101, 0b1001] as const;
@@ -58,6 +64,7 @@ export class YugenRig extends BodyRig {
   /** Hacia dónde y a qué velocidad va la punta de la hoja, en el mundo. */
   readonly sweep = new Vector3();
   private readonly wasTip = new Vector3();
+  private readonly ember: Flash = { r: 0, g: 0, b: 0, boost: 0 };
   private fx: Effects | null = null;
   private cue: (cue: string) => void = () => {};
   /** Ataque en marcha y tajos suyos que ya han sonado. */
@@ -75,14 +82,11 @@ export class YugenRig extends BodyRig {
       scene,
       {
         skeleton: SKELETON, parts: buildParts, clips: { ...SWORD_CLIPS, ...HORN_CLIPS },
-        // Largo detrás y a la izquierda, corto delante a la derecha: el abrigo no es simétrico.
-        panels: [
-          panel(3.14159, 'lining'), panel(-2.62, 'long'), panel(-1.72, 'mid'), panel(-0.95, 'short'), panel(1.02, 'mid'), panel(1.78, 'long'), panel(2.6, 'long'),
-        ],
+        panels: PANELS, sole: SOLE,
         // Peso: pisa de verdad, cae doblando las rodillas y la tela tarda en moverse y en pararse.
         gait: { cycle: [1.12, 0.66], full: 7.5, reach: 0.98, bob: 0.045 },
         landing: { drop: 0.36, time: 0.46, bow: 17 },
-        drape: { spring: 72, damp: 9.5, wind: 0.058, rest: 0.09, hang: 0.8, waist: [0.168, 0.138] },
+        drape: { spring: 72, damp: 9.5, wind: 0.058, rest: 0.2, hang: 0.8, waist: WAIST },
         ghost: [0.1, 0.4, 0.3], ghostly: ['mplunge', 'mlh', 'mrel', 'marel'],
       },
       ['meridiana', 'vigilia'],
@@ -387,9 +391,9 @@ export class YugenRig extends BodyRig {
     const pitch = (o.hp + o.cp) * 0.75;
     const carry = this.qb;
 
-    // Colgado: junto a la cadera izquierda, por fuera del abrigo, y se mece con él.
-    const sway = this.swing[5]!.a - 0.12;
-    from.set(0.28 + Math.max(0, sway) * 0.16, 0.36, -0.12).applyMatrix4(this.mHip);
+    // Colgado: junto a la cadera izquierda, por fuera del pantalón, y se mece con él.
+    const sway = this.swing[HEM.sideL]!.a - 0.2;
+    from.set(0.35 + Math.max(0, sway) * 0.16, 0.36, -0.12).applyMatrix4(this.mHip);
     this.hornQ.copy(this.rot(-6 + o.hp * 0.3 + sway * 26, 26 + o.hw, -9 - sway * 14));
     // En las manos: bajo la barbilla, listo.
     at.set(0.035, 0.5, 0.172).applyMatrix4(this.mChest);
@@ -416,7 +420,7 @@ export class YugenRig extends BodyRig {
   protected override guide(hand: Vector3, side: 0 | 1): void {
     if (this.weapon === 'meridiana') {
       // Con la hoja a la espalda, la derecha cuelga y braza como la otra.
-      if (this.stowK > 0 && !side) hand.lerp(this.tv[4]!.set(-0.27, 0.02 + Math.abs(Math.sin(this.stride)) * 0.06 * this.arm, 0.1 - Math.sin(this.stride) * 0.34 * this.arm).applyMatrix4(this.mChest), io(this.stowK));
+      if (this.stowK > 0 && !side) hand.lerp(this.tv[4]!.set(-0.35, -0.04 + Math.abs(Math.sin(this.stride)) * 0.06 * this.arm, 0.1 - Math.sin(this.stride) * 0.34 * this.arm).applyMatrix4(this.mChest), io(this.stowK));
       return;
     }
     const k = (side ? this.pose.gripL : this.pose.gripR) * io(clamp(this.hornK * 1.6 - 0.2, 0, 1));
@@ -430,7 +434,7 @@ export class YugenRig extends BodyRig {
     for (let i = 0; i < 8; i++) {
       this.press[i] = damp(this.press[i]!, this.playing && down & (1 << i) ? 1 : this.playing ? 0 : 0.6, 34, f.dt);
       const side = i < 4 ? 0 : 1;
-      if ((side ? this.pose.gripL : this.pose.gripR) < 0.6 || this.hornK < 0.6 || this.weapon !== 'vigilia') continue;
+      if (!this.fingering(side)) continue;
       const n = i % 4;
       const out = side ? 1 : -1;
       const palm = HORN.palm[side];
@@ -442,14 +446,29 @@ export class YugenRig extends BodyRig {
     }
   }
 
+  /** ¿Están los dedos de esta mano en las llaves? */
+  private fingering(side: 0 | 1): boolean {
+    return (side ? this.pose.gripL : this.pose.gripR) >= 0.6 && this.hornK >= 0.6 && this.weapon === 'vigilia';
+  }
+  /** El resto del tiempo la mano va cerrada. */
+  private fists(): void {
+    if (!this.fingering(0)) this.emit('fistR', this.forearms[0]);
+    if (!this.fingering(1)) this.emit('fistL', this.forearms[1]);
+  }
+
   // --- Dibujo de las armas ------------------------------------------------------
 
   protected emitWeapons(f: ArmFrame): void {
     this.emit('horn', this.hornM);
     this.digits(f);
+    this.fists();
+    // Las marcas de bronce del antebrazo prenden en jade con la Resonancia.
+    const k = clamp(this.heat / 1.1, 0, 1.4);
+    Object.assign(this.ember, { r: EMBER.r * k, g: EMBER.g * k, b: EMBER.b * k });
+    this.emit('marks', this.forearms[0], this.ember);
     // La correa: del pecho al enganche del saxofón.
     const [a, b, z] = this.tv as [Vector3, Vector3, Vector3];
-    a.set(0.14, 0.1, 0.115).lerp(b.set(0.02, 0.42, 0.153), clamp(this.hornK, 0, 1)).applyMatrix4(this.mChest);
+    a.set(...RING).lerp(b.set(0.02, 0.42, 0.153), clamp(this.hornK, 0, 1)).applyMatrix4(this.mChest);
     b.copy(HORN.strap).applyMatrix4(this.hornM);
     this.emit('cord', boneMatrix(a, b, z.set(0, 0, 1), this.m, a.distanceTo(b)));
     this.rings(f);
@@ -497,11 +516,11 @@ export class YugenRig extends BodyRig {
       } else if (p.state !== 'ataque') this.flat.lerp(v.set(1, 0.35, 0).normalize(), 1 - Math.exp(-6 * dt)).normalize();
       boneMatrix(hand, neg.copy(hand).addScaledVector(dir, -1), this.flat, this.m);
     } else {
-      // A la espalda: puño sobre el hombro derecho, punta hacia la pantorrilla izquierda, por fuera del abrigo.
-      const open = Math.max(this.swing[1]!.a, this.swing[0]!.a, this.swing[6]!.a, 0.1);
+      // A la espalda: puño sobre el hombro derecho, punta hacia la pantorrilla izquierda, por fuera de la chaqueta.
+      const open = Math.max(this.swing[HEM.back]!.a, this.swing[HEM.backR]!.a, this.swing[HEM.backL]!.a, 0.2);
       const tilt = 37 * RAD;
-      v.set(Math.sin(tilt), -Math.cos(tilt), -0.04 - open * 0.42).normalize();
-      at.set(-0.36, 0.8, -0.235).applyMatrix4(this.mChest);
+      v.set(Math.sin(tilt), -Math.cos(tilt), -0.04 - (open - 0.1) * 0.42).normalize();
+      at.set(-0.36, 0.8, -0.27).applyMatrix4(this.mChest);
       v.transformDirection(this.mChest);
       tip.copy(at).addScaledVector(v, BLADE);
       const floor = p.grounded && Math.abs(this.pose.flip) < 1 ? 0.07 - tip.y : 0;

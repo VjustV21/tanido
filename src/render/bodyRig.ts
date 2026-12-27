@@ -49,6 +49,8 @@ export interface BodyDef {
   ghostly: readonly string[];
   /** Con él, los pies se plantan en el suelo y no patinan. Sin él, siguen la zancada de siempre. */
   gait?: Gait;
+  /** Del tobillo a la suela, si la bota ya trae su caña. Sin él, plana se estira hasta cubrir el tobillo. */
+  sole?: number;
   /** Flexión al caer: lo que baja la cadera, lo que tarda en volver y cuánto se dobla el tronco. */
   landing?: { drop: number; time: number; bow: number };
   /**
@@ -470,13 +472,13 @@ export abstract class BodyRig {
   private readonly q = new Quaternion();
   private readonly e = new Euler();
 
-  private put(part: string, m: Matrix4): void {
+  private put(part: string, m: Matrix4, flash: Flash = this.flashColor): void {
     let slot = this.frame[this.frameN];
     if (!slot) this.frame.push((slot = { part, m: new Matrix4() }));
     slot.part = part;
     slot.m.copy(m);
     this.frameN++;
-    this.solid.push(part, m, this.flashColor);
+    this.solid.push(part, m, flash);
   }
   private frameN = 0;
 
@@ -550,6 +552,7 @@ export abstract class BodyRig {
     solveTwoBone(shR, handR, UPPER, FORE, pole, elbow);
     this.emitBone('uarmR', shR, elbow, pole);
     this.emitBone('farmR', elbow, handR, pole);
+    this.forearms[0].copy(this.mTmp);
 
     // El arma no atraviesa el suelo cuando va arrastrada.
     if (!free && p.grounded && Math.abs(o.flip) < 1) {
@@ -576,6 +579,7 @@ export abstract class BodyRig {
     solveTwoBone(shL, handL, UPPER, FORE, pole, elbow);
     this.emitBone('uarmL', shL, elbow, pole);
     this.emitBone('farmL', elbow, handL, pole);
+    this.forearms[1].copy(this.mTmp);
 
     this.hands[0].copy(handR).applyMatrix4(this.mRoot);
     this.hands[1].copy(handL).applyMatrix4(this.mRoot);
@@ -601,8 +605,9 @@ export abstract class BodyRig {
       const flatK = Math.max(this.restK, (this.footing?.feet[side < 0 ? 0 : 1].flat ?? 0) * reached);
       if (flatK > 0) {
         // La caña crece hasta cubrir el tobillo: plana, dejaría un hueco con la espinilla.
-        const tall = 1 + flatK * 0.95;
-        const flat = this.mBoot.makeRotationY(side * 0.32).scale(this.tmpV.set(1, tall, 1)).setPosition(tmp.x, 0.0175 * tall, tmp.z);
+        const { sole } = this.body;
+        const tall = sole ? 1 : 1 + flatK * 0.95;
+        const flat = this.mBoot.makeRotationY(side * 0.32).scale(this.tmpV.set(1, tall, 1)).setPosition(tmp.x, sole ?? 0.0175 * tall, tmp.z);
         this.mixMatrix(this.mTmp, flat, flatK);
         this.mTmp.copy(flat);
       }
@@ -684,8 +689,10 @@ export abstract class BodyRig {
   }
 
   private readonly mOut = new Matrix4();
-  protected emit(part: string, local: Matrix4): void {
-    this.put(part, this.mOut.multiplyMatrices(this.mRoot, local));
+  /** Antebrazos derecho e izquierdo, para lo que vaya prendido de ellos. */
+  protected readonly forearms = [new Matrix4(), new Matrix4()] as const;
+  protected emit(part: string, local: Matrix4, flash?: Flash): void {
+    this.put(part, this.mOut.multiplyMatrices(this.mRoot, local), flash);
   }
   private emitBone(part: string, a: Vector3, b: Vector3, front: Vector3): void {
     this.emit(part, boneMatrix(a, b, front, this.mTmp));
