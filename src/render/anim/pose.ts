@@ -19,6 +19,7 @@ export const POSE_KEYS = [
   'lx', 'ly', 'lz', // mano izquierda libre, respecto a los hombros
   'rx', 'ry', 'rz', // pie derecho
   'fx', 'fy', 'fz', // pie izquierdo
+  'ext', 'laz', 'lel', 'lext', // cuerdas: longitud soltada, y rumbo y elevación de la izquierda
   'spin', 'flip', // giro del cuerpo entero
 ] as const;
 export type PoseKey = (typeof POSE_KEYS)[number];
@@ -28,7 +29,7 @@ export type Pose = Record<PoseKey, number>;
 export const STANCE: Pose = {
   hx: 0, hy: -0.07, hz: 0, hp: 8, hw: -14, hr: 0, cp: 6, cw: -10, cr: 0, kp: -8, kw: 22,
   az: -152, el: -24, reach: 0.3, gx: -0.2, gy: -0.42, gz: -0.1, two: 0, lx: 0.24, ly: -0.42, lz: 0.2,
-  rx: -0.17, ry: 0, rz: -0.2, fx: 0.17, fy: 0, fz: 0.2, spin: 0, flip: 0,
+  rx: -0.17, ry: 0, rz: -0.2, fx: 0.17, fy: 0, fz: 0.2, ext: 0, laz: 120, lel: -60, lext: 0, spin: 0, flip: 0,
 };
 
 const GRIP: Partial<Pose> = { gx: 0, gy: -0.12, gz: 0.05, two: 1, reach: 0.46, kw: 0 };
@@ -47,15 +48,15 @@ interface Key {
   e: Ease;
   pose: Pose;
 }
-type Clip = readonly Key[];
+export type Clip = readonly Key[];
 
 /** Cada clave hereda de la anterior lo que no menciona. */
-function clip(...keys: [number, Ease, Partial<Pose>][]): Clip {
+export function clip(...keys: [number, Ease, Partial<Pose>][]): Clip {
   let last: Pose = { ...STANCE, ...GRIP };
   return keys.map(([p, e, part]) => ({ p, e, pose: (last = { ...last, ...part }) }));
 }
 
-const WIDE: Partial<Pose> = { rx: -0.3, rz: -0.34, fx: 0.26, fz: 0.36 };
+export const WIDE: Partial<Pose> = { rx: -0.3, rz: -0.34, fx: 0.26, fz: 0.36 };
 
 export const CLIPS: Record<string, Clip> = {
   l1: clip(
@@ -245,7 +246,7 @@ const nearest = (from: number, to: number): number => to + wrapAngle((from - to)
 /** Mezcla desde una pose congelada. Los ángulos cíclicos van por el camino corto. */
 export function blendFrom(from: Pose, t: number, io: Pose): void {
   for (const k of POSE_KEYS) {
-    const f = k === 'az' || k === 'spin' || k === 'flip' ? nearest(from[k], io[k]) : from[k];
+    const f = k === 'az' || k === 'laz' || k === 'spin' || k === 'flip' ? nearest(from[k], io[k]) : from[k];
     io[k] = lerp(f, io[k], t);
   }
 }

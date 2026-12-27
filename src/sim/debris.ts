@@ -3,7 +3,7 @@ import type { Rng } from '../core/rng';
 import { v3, type Vec3 } from '../core/math';
 import type { Physics } from './physics';
 
-export type DebrisKind = 'mascara' | 'garra' | 'cera' | 'tela';
+export type DebrisKind = 'bronce' | 'mascara' | 'garra' | 'cera' | 'tela';
 const PIECES: readonly DebrisKind[] = ['mascara', 'garra', 'garra', 'cera', 'cera', 'tela'];
 const MAX = 72;
 export const DEBRIS_LIFE = 210;
@@ -23,8 +23,8 @@ export class DebrisField {
     private readonly rng: Rng,
   ) {}
 
-  burst(pos: Vec3, yaw: number, force: number): void {
-    for (const kind of PIECES) {
+  burst(pos: Vec3, yaw: number, force: number, pieces: readonly DebrisKind[] = PIECES): void {
+    for (const kind of pieces) {
       if (this.items.length >= MAX) this.drop(0);
       const p = v3(pos.x + this.rng.range(-0.3, 0.3), pos.y + this.rng.range(0.5, 1.6), pos.z + this.rng.range(-0.3, 0.3));
       const a = yaw + this.rng.range(-0.8, 0.8);

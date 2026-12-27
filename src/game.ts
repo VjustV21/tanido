@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Color, Vector3 } from 'three';
 import { AudioEngine } from './audio/audio';
 import { clamp, damp, distXZ } from './core/math';
 import { loadSettings, saveSettings } from './core/settings';
@@ -15,6 +15,7 @@ import { stylized } from './render/materials';
 import { PlayerRig } from './render/playerRig';
 import { Scenery } from './render/scenery';
 import { View } from './render/view';
+import { RANKS } from './sim/combat/resonance';
 import { TEST_ROOM } from './sim/level/testRoom';
 import type { SimEvent } from './sim/events';
 import { Simulation } from './sim/sim';
@@ -23,6 +24,9 @@ import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
 
 const MAX_STEPS = 5;
+/** La estela se calienta con la Resonancia: del coral al blanco. */
+const TRAIL = [[1, 0.42, 0.33], [1, 0.42, 0.33], [1.1, 0.5, 0.3], [1.2, 0.62, 0.3], [1.25, 0.78, 0.36], [1.3, 1.05, 0.8]].map(([r, g, b]) => new Color(r, g, b));
+const TRAIL_GOLD = new Color(1.5, 0.95, 0.35);
 
 /** Une simulación (60 Hz fijos) y presentación (a la frecuencia de la pantalla). */
 export class Game {
@@ -39,6 +43,8 @@ export class Game {
   private readonly enemies: EnemyRigs;
   private readonly fx: Effects;
   private readonly trail: Trail;
+  /** Segunda estela: la cuerda izquierda. */
+  private readonly trail2: Trail;
   private readonly scarves: Scarf[];
   private readonly scenery: Scenery;
   private readonly debugDraw: DebugDraw;
@@ -73,6 +79,7 @@ export class Game {
       screenFlash: (k, n) => this.hud.flash(k, n),
     });
     this.trail = new Trail(scene);
+    this.trail2 = new Trail(scene);
     const cloth = stylized({ instanced: false, rim: 0.4 });
     this.scarves = [new Scarf(scene, cloth, 0), new Scarf(scene, cloth, 2.4)];
     this.debugDraw = new DebugDraw(scene);
@@ -229,6 +236,12 @@ export class Game {
     this.rumble.onEvent(e);
     if (e.type === 'respawn') this.camera.snap(new Vector3(e.pos.x, e.pos.y, e.pos.z), this.sim.level.spawn.yaw);
     if (e.type === 'guardBreak') this.hud.say('Guardia rota', 1.1);
+    if (e.type === 'wave') this.hud.say(e.index === 0 ? 'Primera oleada' : e.index === e.total - 1 ? 'Última oleada' : `Oleada ${e.index + 1}`, 2);
+    if (e.type === 'wavesClear') {
+      const s = Math.round(e.seconds);
+      const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      this.hud.say(`Los Mudos callan. Tiempo ${t}, golpes recibidos ${e.hits}, mejor Resonancia: ${RANKS[e.peak]}`, 10);
+    }
   }
 
   /** `dt` real para cámara e interfaz; `sdt` escalado para cuerpos y partículas. */
@@ -237,15 +250,33 @@ export class Game {
     const p = sim.player;
     this.clock += sdt;
     const slowed = sim.enemySlow > 0;
-    rig.update(p, alpha, sdt);
-    this.enemies.update(sim.enemies, sim.debris, alpha, sdt, slowed, this.clock);
+    const { rank } = sim.style;
+    const ringing = sim.repique.active;
+    rig.heat = damp(rig.heat, rank * 0.22 + (ringing ? 1.8 : 0), 5, dt);
+    this.fx.rank = rank;
+    this.fx.repique = ringing;
+    this.audio.setCombat(rank, sim.hostiles > 0, ringing);
+    rig.update(p, alpha, sdt, sim.enemies, this.enemies.drawn);
+    this.enemies.update(sim.enemies, sim.debris, sim.projectiles.items, alpha, sdt, slowed, this.clock);
 
     const def = p.attack;
     const t = p.fsm.t;
     const live = def && t >= ticks(def.startup) * 0.45 && t <= ticks(def.startup + def.active) + 4;
     // Entra y sale con rampa: sin ella la cinta empieza con un corte recto.
     this.heat = damp(this.heat, !live ? 0 : def.hits[0]!.power === 'ligero' ? 0.6 : 0.95, 26, sdt);
-    if (sdt > 0) this.trail.update(rig.hammerHead, rig.hammerNeck, rig.shoulders, this.heat, p.freeze > 0);
+    if (sdt > 0) {
+      const frozen = p.freeze > 0;
+      for (const t of [this.trail, this.trail2]) t.color.copy(ringing ? TRAIL_GOLD : TRAIL[rank]!);
+      if (rig.weapon === 'badajo') {
+        this.trail.update(rig.hammerHead, rig.hammerNeck, rig.shoulders, this.heat, frozen);
+        this.trail2.update(rig.hands[1], rig.hands[1], rig.shoulders, 0, frozen);
+      } else {
+        const [a, b] = rig.whips;
+        this.trail.update(a.tip, a.mid, rig.shoulders, this.heat * rig.reach[0] * 0.55, frozen);
+        this.trail2.update(b.tip, b.mid, rig.shoulders, this.heat * rig.reach[1] * 0.55, frozen);
+      }
+      for (const d of sim.projectiles.items) this.fx.dropTrail(this.tmp.set(d.pos.x, d.pos.y, d.pos.z), d.friendly);
+    }
     this.scarves.forEach((s, i) => {
       const side = i === 0 ? 0.06 : -0.06;
       this.tmp.set(rig.nape.x + Math.cos(rig.yaw) * side, rig.nape.y, rig.nape.z - Math.sin(rig.yaw) * side);
@@ -253,7 +284,7 @@ export class Game {
     });
 
     if (sdt > 0) {
-      if (p.state === 'suelo' && p.speed > 6 && rig.hammerHead.y < rig.root.y + 0.36) this.fx.drag(rig.hammerHead, rig.yaw);
+      if (p.state === 'suelo' && p.speed > 6 && rig.weapon === 'badajo' && rig.hammerHead.y < rig.root.y + 0.36) this.fx.drag(rig.hammerHead, rig.yaw);
       if (p.charge > 0.12) this.fx.chargeUp(rig.hammerHead, p.charge);
       this.footsteps(sdt);
     }

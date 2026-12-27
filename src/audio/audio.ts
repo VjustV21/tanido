@@ -1,4 +1,6 @@
+import type { WeaponId } from '../sim/combat/types';
 import type { SimEvent } from '../sim/events';
+import { Music } from './music';
 import { SOUNDS, render, type SoundName } from './synth';
 
 /** Motor de sonido: capas pregeneradas, reverberación de nave de piedra y compresor final. */
@@ -14,6 +16,8 @@ export class AudioEngine {
   private volumes = { fx: 0.8, music: 0.6 };
   private slow = false;
   private filter!: BiquadFilterNode;
+  private music: Music | null = null;
+  private state = { rank: 0, fighting: false, repique: false };
 
   /** Debe llamarse desde un gesto del usuario. Repetir la llamada reanuda. */
   start(): void {
@@ -56,6 +60,17 @@ export class AudioEngine {
       this.bank.set(name, buf);
     });
     this.drone(ctx);
+    this.music = new Music(ctx, this.musicBus, this.bank);
+    this.setCombat(this.state.rank, this.state.fighting, this.state.repique);
+  }
+
+  /** Qué capas de música tocan ahora. */
+  setCombat(rank: number, fighting: boolean, repique: boolean): void {
+    this.state = { rank, fighting, repique };
+    this.music?.set(rank, fighting, repique);
+  }
+  get layers(): readonly number[] {
+    return this.music?.active ?? [];
   }
 
   get running(): boolean {
@@ -85,7 +100,7 @@ export class AudioEngine {
     return buf;
   }
 
-  /** Fondo: quinta grave que respira y campanas lejanas. La música por capas llega en la fase 2. */
+  /** Fondo: quinta grave que respira y campanas lejanas. La música de combate va encima. */
   private drone(ctx: AudioContext): void {
     const out = ctx.createGain();
     out.gain.value = 0.11;
@@ -170,10 +185,55 @@ export class AudioEngine {
     this.playRaw(name, d.gain * (opts.gain ?? 1) * near, rate, pan, this.fxBus, opts.delay);
   }
 
+  private weapon: WeaponId = 'badajo';
+
   onEvent(e: SimEvent): void {
     switch (e.type) {
+      case 'swap':
+        this.play(e.weapon === 'badajo' ? 'drawHammer' : 'drawWhip', { gain: e.combo ? 1.3 : 1 });
+        break;
+      case 'hookCast':
+        this.play('whip', { rate: 1.3 });
+        break;
+      case 'hookGrab':
+        this.play('hookBite', { at: e.pos });
+        if (e.mode === 'ir') this.play('dodge', { gain: 1.4, rate: 0.7, delay: 0.03 });
+        break;
+      case 'rank':
+        if (e.up) this.play('rankUp', { rate: 2 ** ([0, 0, 3, 7, 10, 12][e.rank]! / 12), gain: 0.7 + e.rank * 0.1 });
+        else this.play('rankDown');
+        break;
+      case 'repique':
+        if (e.on) this.play('burst');
+        else this.play('toll', { rate: 0.8, gain: 0.7 });
+        break;
+      case 'echo':
+        this.play('echo', { at: e.pos });
+        break;
+      case 'shot':
+        this.play('shot', { at: e.pos });
+        break;
+      case 'reflect':
+        this.play('guard', { at: e.pos, rate: 1.2 });
+        this.play('shot', { at: e.pos, rate: 1.5 });
+        break;
+      case 'splash':
+        this.play('splash', { at: e.pos });
+        break;
+      case 'enemyShock':
+        this.play('boom', { at: e.pos, gain: 1.1, rate: 0.8 });
+        this.play('bigToll', { at: e.pos, gain: 0.6, rate: 1.2 });
+        break;
+      case 'wave':
+        this.play('horn', { rate: 2 ** (e.index / 12) });
+        break;
+      case 'wavesClear':
+        this.play('burst', { gain: 0.7, rate: 0.5 });
+        break;
       case 'swing':
-        this.play(e.power === 'ligero' ? 'whooshL' : 'whooshH');
+        this.weapon = e.weapon;
+        if (e.weapon === 'cuerdas') this.play('whip', { gain: e.power === 'ligero' ? 0.85 : 1.2, rate: e.power === 'ligero' ? 1.1 : 0.8 });
+        else this.play(e.power === 'ligero' ? 'whooshL' : 'whooshH');
         break;
       case 'hit': {
         const at = e.pos;
@@ -181,6 +241,17 @@ export class AudioEngine {
         if (e.reaction === 'guardia') {
           this.play('guard', { at });
           this.play('thump', { at, gain: 0.5 });
+          break;
+        }
+        // Con Resonancia, los golpes entran en la armonía: la racha toca.
+        const semi = this.state.rank > 0 ? (this.music?.tune() ?? null) : null;
+        if (semi !== null) this.play('tone', { at, gain: 0.5 + this.state.rank * 0.12, rate: 2 ** (semi / 12) });
+        if (this.weapon === 'cuerdas') {
+          this.play('snap', { at, gain: e.power === 'ligero' ? 0.8 : 1.2, rate: e.power === 'ligero' ? 1.1 : 0.85 });
+          this.play('thump', { at, gain: e.power === 'ligero' ? 0.4 : 0.8, rate: 1.3 });
+          if (e.power === 'ligero') break;
+          this.play('boom', { at, gain: 0.4, rate: 1.3 });
+          if (e.power === 'devastador') this.play('bigToll', { at, rate: 1.7 });
           break;
         }
         this.play('thump', { at, gain: e.power === 'ligero' ? 0.75 : 1 });

@@ -22,6 +22,16 @@ export function buzzFor(e: SimEvent): Buzz | null {
       return [0.85, 0.3, 190];
     case 'playerDeath':
       return [1, 0.4, 420];
+    case 'repique':
+      return e.on ? [1, 1, 420] : null;
+    case 'enemyShock':
+      return [0.5, 0.1, 150];
+    case 'reflect':
+      return [0.2, 0.8, 80];
+    case 'hookGrab':
+      return [0.3, 0.6, 80];
+    case 'swap':
+      return [0, 0.35, 35];
     case 'charge':
       return e.full ? [0.3, 0.8, 90] : null;
     case 'land':

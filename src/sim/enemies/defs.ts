@@ -162,7 +162,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   /** Volador. Fuera del alcance del martillo hasta que pica; entonces se queda abajo un momento. */
   polilla: {
     id: 'polilla', name: 'Polilla', brain: 'acoso', hp: 75, radius: 0.5, height: 1.2,
-    anchored: false, immortal: false, guard: 0, fly: 3.3, ring: [4, 7], walk: 3.6, run: 7.5,
+    anchored: false, immortal: false, guard: 0, fly: 2.9, ring: [4, 7], walk: 3.6, run: 7.5,
     attacks: [
       {
         id: 'picado', name: 'Picado', windup: 740, glint: 185,

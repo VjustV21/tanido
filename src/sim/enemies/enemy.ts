@@ -211,6 +211,7 @@ export class Enemy implements Hurtbox {
     if (this.hp <= 0) return res;
 
     if (res.reaction === 'rotura') {
+      if (this.def.frontal) this.sim.debris.burst(this.pos, yaw, 7, ['bronce', 'bronce', 'bronce', 'bronce', 'bronce']);
       this.sim.emit({ type: 'guardBreak', pos: v3(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z) });
       this.push(yaw, hit.push * 0.5);
       this.stunFor(STUN_BROKEN);

@@ -102,6 +102,9 @@ export class DebugDraw {
         this.shape(s.shape, e.pos, e.yaw, 1, e.fsm.t > ticks(s.from) ? STRIKE : READY);
       }
     }
+    for (const d of sim.projectiles.items) {
+      for (const e of [-0.6, 0, 0.6]) this.circle(d.pos.x, d.pos.y + e * d.radius, d.pos.z, d.radius * Math.sqrt(1 - e * e), d.friendly ? HURT : STRIKE);
+    }
     this.geo.setDrawRange(0, this.n);
     this.geo.getAttribute('position').needsUpdate = true;
     this.geo.getAttribute('color').needsUpdate = true;

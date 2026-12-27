@@ -5,6 +5,7 @@
   --bronce: #c2904f;
   --coral: #ff6b55;
   --frio: #bfe9ff;
+  --oro: #ffc46b;
   --titulo: 'Marcellus', 'Palatino Linotype', serif;
   --texto: 'Alegreya Sans', 'Segoe UI', sans-serif;
 }
@@ -17,6 +18,7 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 .velo { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
 #velo-dano { background: radial-gradient(ellipse at center, transparent 45%, rgba(194, 40, 52, .72)); }
 #velo-frio { background: radial-gradient(ellipse at center, transparent 40%, rgba(130, 200, 255, .5)); }
+#velo-oro { background: radial-gradient(ellipse at center, transparent 48%, rgba(255, 180, 84, .6)); }
 #velo-muerte { background: #0a0b1f; transition: opacity .5s; display: grid; place-items: center; font: 400 34px var(--titulo); color: var(--bruma); }
 
 #vida { position: fixed; left: 34px; bottom: 34px; width: 330px; pointer-events: none; }
@@ -26,7 +28,27 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 #vida .llena { background: linear-gradient(90deg, var(--coral), #ff9b7d); }
 /* Doce muescas, como las horas de la esfera rota. */
 #vida .horas { background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 12 - 2px), rgba(10, 11, 31, .8) calc(100% / 12 - 2px) calc(100% / 12)); }
-#vida b { display: block; font: 400 15px var(--titulo); color: var(--bruma); margin-bottom: 5px; }
+#vida .armas { display: flex; align-items: baseline; gap: 16px; margin-bottom: 6px; }
+#vida .armas b { font: 400 17px/1 var(--titulo); color: var(--bruma); opacity: .6; transition: opacity .12s, color .12s; }
+#vida .armas b.activa { color: var(--tinta); opacity: 1; box-shadow: 0 3px 0 -1px var(--coral); }
+#vida .repique { height: 7px; width: 82%; margin-top: 5px; background: rgba(10, 11, 31, .72); clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
+#vida .repique i { display: block; height: 100%; transform-origin: left; transform: scaleX(0); background: var(--oro); }
+#vida .llamada { display: block; height: 20px; margin-top: 5px; font-size: 16px; font-weight: 700; color: var(--oro); opacity: .75; text-shadow: 0 0 5px #0a0b1f; }
+#vida .llamada.lleno, #vida.suena .llamada { opacity: 1; }
+
+#resonancia { position: fixed; right: 40px; top: 15%; width: 240px; text-align: right; pointer-events: none; opacity: 0; transition: opacity .4s; --tono: var(--bruma); }
+#resonancia b { display: block; font: 400 46px/1.05 var(--titulo); color: var(--tono); transform-origin: right center; text-shadow: 0 2px 16px #0a0b1f, 0 0 4px #0a0b1f; }
+#resonancia div { height: 6px; margin-top: 6px; background: rgba(10, 11, 31, .72); }
+#resonancia i { display: block; height: 100%; transform-origin: right; background: var(--tono); }
+#resonancia[data-rango='0'] b { font-size: 26px; }
+#resonancia[data-rango='1'] { --tono: #d98f86; }
+#resonancia[data-rango='2'] { --tono: var(--coral); }
+#resonancia[data-rango='3'] { --tono: #ff9a5c; }
+#resonancia[data-rango='4'] { --tono: var(--oro); }
+#resonancia[data-rango='5'] { --tono: #fff3df; }
+#resonancia[data-rango='4'] b { font-size: 54px; }
+#resonancia[data-rango='5'] b { font-size: 64px; }
+#oleada { position: fixed; left: 50%; top: 26px; transform: translateX(-50%); font: 400 20px var(--titulo); color: var(--tinta); white-space: nowrap; pointer-events: none; text-shadow: 0 0 6px #0a0b1f, 0 0 2px #0a0b1f; }
 
 #ayuda { position: fixed; right: 28px; bottom: 28px; pointer-events: none; display: grid; grid-template-columns: auto auto; gap: 3px 14px; font-size: 15px; padding: 12px 16px; background: rgba(10, 11, 31, .55); }
 #ayuda dt { color: var(--bronce); text-align: right; margin: 0; font-weight: 700; }
@@ -46,6 +68,8 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 .fila .nota { display: block; color: var(--bruma); font-size: 15px; }
 .fila .barra { display: inline-block; width: 130px; height: 8px; background: rgba(169, 171, 214, .25); vertical-align: middle; margin-right: 10px; }
 .fila .barra i { display: block; height: 100%; background: var(--coral); }
+.lista h3 { font: 400 23px/1.2 var(--titulo); color: var(--tinta); margin: 22px 14px 6px; }
+.lista h3:first-child { margin-top: 0; }
 .golpe { display: grid; grid-template-columns: 190px 1fr; gap: 4px 16px; padding: 7px 14px; }
 .golpe b { color: var(--tinta); font-weight: 700; }
 .golpe span { color: var(--bronce); font-weight: 700; }
@@ -58,4 +82,4 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 #debug button { display: flex; justify-content: space-between; width: 100%; padding: 3px 7px; margin-top: 2px; border: 0; background: rgba(169, 171, 214, .13); color: inherit; font: inherit; cursor: pointer; }
 #debug button.on { background: rgba(255, 107, 85, .5); }
 #debug kbd { color: var(--bronce); font: inherit; }
-@media (max-width: 720px) { #ayuda { display: none; } #vida { width: 56vw; left: 16px; bottom: 16px; } }
+@media (max-width: 720px) { #ayuda { display: none; } #vida { width: 56vw; left: 16px; bottom: 16px; } #resonancia { right: 16px; width: 44vw; } }

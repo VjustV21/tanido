@@ -27,5 +27,6 @@ export const PAL = {
   straw: c('#b99a62'),
   wood: c('#5a4038'),
   parry: c('#bfe9ff'),
+  gold: c('#ffc46b'),
   white: c('#ffffff'),
 } as const;

@@ -68,6 +68,13 @@ export class Scenery {
         }
       }
     }
+    for (const a of level.anchors ?? []) {
+      // Argolla de bronce colgada de una cadena que se pierde en la niebla.
+      g.torus(0.55, 0.09, 12, PAL.bronze, { at: [a.x, a.y, a.z], vary: 0.2 });
+      g.torus(0.55, 0.09, 12, PAL.bronze, { at: [a.x, a.y, a.z], rot: [0, Math.PI / 2, 0], vary: 0.2 });
+      g.ico(0.17, 0, PAL.coral, { at: [a.x, a.y, a.z], glow: 2.8 });
+      for (let i = 0; i < 26; i++) g.torus(0.12, 0.035, 6, PAL.bronzeDark, { at: [a.x, a.y + 0.72 + i * 0.26, a.z], rot: [0, i % 2 ? Math.PI / 2 : 0, 0], scale: [1, 1.4, 1], vary: 0.2 });
+    }
     const ground = new Mesh(g.build(), mat);
     ground.receiveShadow = true;
     ground.castShadow = true;

@@ -1,0 +1,87 @@
+import { LAYERS, STEP_SECONDS, hitNote, mix, notesAt, type Voice } from './score';
+import type { SoundName } from './synth';
+
+const VOICES: Record<Voice, { sound: SoundName; gain: number }> = {
+  bombo: { sound: 'mBombo', gain: 0.75 },
+  parche: { sound: 'mParche', gain: 0.4 },
+  bajo: { sound: 'mBajo', gain: 0.5 },
+  chapa: { sound: 'mChapa', gain: 0.13 },
+  cuerda: { sound: 'mCuerda', gain: 0.2 },
+  coro: { sound: 'mCoro', gain: 0.17 },
+  campana: { sound: 'mCampana', gain: 0.24 },
+  toque: { sound: 'mToque', gain: 0.5 },
+};
+/** Se programa con esta antelación: el reloj del audio no depende de los cuadros. */
+const AHEAD = 0.14;
+
+/** Toca la partitura. Las siete capas corren siempre a la vez; el juego solo sube y baja faders. */
+export class Music {
+  private readonly faders: GainNode[];
+  private step = 0;
+  private next = 0;
+  private levels = new Array<number>(LAYERS).fill(0);
+  private streak = 0;
+  private lastHit = 0;
+
+  constructor(
+    private readonly ctx: AudioContext,
+    out: AudioNode,
+    private readonly bank: ReadonlyMap<SoundName, AudioBuffer>,
+  ) {
+    this.faders = Array.from({ length: LAYERS }, () => {
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.connect(out);
+      return g;
+    });
+    window.setInterval(() => this.pump(), 30);
+  }
+
+  /** Capas que suenan ahora mismo, para depurar. */
+  get active(): readonly number[] {
+    return this.levels;
+  }
+
+  set(rank: number, fighting: boolean, repique: boolean): void {
+    mix(rank, fighting, repique).forEach((v, i) => {
+      if (v === this.levels[i]) return;
+      this.levels[i] = v;
+      // Entra rápido, para que se note el mérito; se va despacio, sin castigo brusco.
+      this.faders[i]!.gain.setTargetAtTime(v, this.ctx.currentTime, v ? 0.09 : 0.7);
+    });
+  }
+
+  /** Semitono con el que afinar un golpe: la racha sube por el acorde. `null` = ya ha sonado este mismo golpe. */
+  tune(): number | null {
+    const now = this.ctx.currentTime;
+    if (now - this.lastHit < 0.03) return null;
+    this.streak = now - this.lastHit < 1.2 ? this.streak + 1 : 0;
+    this.lastHit = now;
+    return hitNote(this.step, this.streak);
+  }
+
+  private pump(): void {
+    const { ctx } = this;
+    if (ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    // Tras una pestaña dormida, no recupera lo perdido de golpe.
+    if (this.next < now - 0.05) this.next = now + 0.03;
+    while (this.next < now + AHEAD) {
+      for (const n of notesAt(this.step)) {
+        if (this.faders[n.layer]!.gain.value < 0.01 && !this.levels[n.layer]) continue;
+        const v = VOICES[n.voice];
+        const buffer = this.bank.get(v.sound);
+        if (!buffer) continue;
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.playbackRate.value = 2 ** (n.semi / 12);
+        const g = ctx.createGain();
+        g.gain.value = v.gain * n.gain;
+        src.connect(g).connect(this.faders[n.layer]!);
+        src.start(this.next);
+      }
+      this.step++;
+      this.next += STEP_SECONDS;
+    }
+  }
+}

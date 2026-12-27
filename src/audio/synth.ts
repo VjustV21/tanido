@@ -128,6 +128,116 @@ export const SOUNDS = {
   }),
   charge: def(0.5, 0.22, 0, 0.2, () => (t) => (Math.sin(TAU * (120 + 240 * t) * t) + Math.sin(TAU * (181 + 360 * t) * t) * 0.5) * Math.min(1, t * 6) * Math.min(1, (0.5 - t) * 14) * 0.5),
   charged: def(0.6, 0.4, 0, 0.35, () => bell(698, 0.18)),
+  // Cuerdas: silbido agudo y chasquido seco. Nada que ver con el peso del Badajo.
+  whip: def(0.3, 0.32, 0.12, 0.08, () => {
+    let y = 0;
+    let z = 0;
+    return (t, n) => {
+      const k = Math.min(1, t / 0.24);
+      y += (n() - y) * (0.2 + 0.6 * k);
+      z += (y - z) * 0.12;
+      return (y - z) * Math.sin(Math.PI * k) ** 2 * 1.6;
+    };
+  }),
+  snap: def(0.24, 0.5, 0.14, 0.25, () => {
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      return hp * env(t, 0.0003, 0.012) * 1.3 + sweep(t, 2600, 500, 60) * env(t, 0.0003, 0.018) * 0.8 + hp * env(Math.max(0, t - 0.03), 0.001, 0.05) * 0.12;
+    };
+  }),
+  drawHammer: def(0.4, 0.3, 0.04, 0.2, () => {
+    const b = bell(233, 0.1);
+    return (t, n) => b(t) + n() * env(t, 0.001, 0.02) * 0.4;
+  }),
+  drawWhip: def(0.3, 0.26, 0.05, 0.15, () => (t, n) => n() * Math.sin(Math.PI * Math.min(1, t / 0.12)) ** 2 * 0.5 + Math.sin(TAU * (700 + 1600 * t) * t) * env(t, 0.004, 0.06) * 0.6),
+  hookBite: def(0.5, 0.5, 0.05, 0.3, () => {
+    const b = bell(620, 0.09);
+    return (t, n) => b(t) + n() * env(t, 0.0005, 0.014) + sweep(t, 90, 320, 6) * env(t, 0.02, 0.12) * 0.35;
+  }),
+  rankUp: def(1, 0.3, 0, 0.5, () => {
+    const b = bell(440, 0.24);
+    return (t) => b(t) + (t > 0.07 ? b((t - 0.07) * 1.5) * 0.8 : 0);
+  }),
+  rankDown: def(0.5, 0.2, 0, 0.3, () => (t) => sweep(t, 330, 150, 7) * env(t, 0.004, 0.14)),
+  burst: def(4, 1, 0, 0.9, () => {
+    const a = bell(110, 1.3);
+    const b = bell(220, 0.9);
+    const c = bell(330, 0.6);
+    const lp = lowNoise();
+    return (t, n) => a(t) + b(t) * 0.8 + c(t) * 0.5 + sweep(t, 160, 28, 9) * env(t, 0.001, 0.4) + lp(0.2, n()) * env(t, 0.001, 0.2) * 1.4;
+  }),
+  echo: def(0.5, 0.26, 0, 0.4, () => bell(880, 0.12)),
+  shot: def(0.4, 0.4, 0.08, 0.2, () => {
+    const lp = lowNoise();
+    return (t, n) => sweep(t, 420, 110, 9) * env(t, 0.004, 0.09) * 0.7 + lp(0.3, n()) * env(t, 0.004, 0.08) * 1.4;
+  }),
+  splash: def(0.4, 0.4, 0.1, 0.2, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.4 * Math.exp(-t * 9) + 0.03, n()) * env(t, 0.001, 0.09) * 1.8;
+  }),
+  horn: def(2.2, 0.55, 0, 0.6, () => (t) => {
+    let s = 0;
+    for (let k = 1; k <= 7; k++) s += (Math.sin(TAU * 110 * k * t + k) + Math.sin(TAU * 164.8 * k * t) * 0.6) / k ** (1.9 - Math.min(0.7, t));
+    return s * Math.min(1, t * 9) * Math.min(1, (2.2 - t) * 1.2);
+  }),
+  /** Golpe afinado: La, para poder transportarlo a la armonía. */
+  tone: def(0.7, 0.2, 0, 0.35, () => bell(440, 0.17)),
+  // --- Instrumentos de la música, todos en La.
+  mBombo: def(0.5, 1, 0, 0, () => {
+    const lp = lowNoise();
+    return (t, n) => sweep(t, 140, 44, 30) * env(t, 0.001, 0.16) + lp(0.12, n()) * env(t, 0.001, 0.03);
+  }),
+  mParche: def(0.3, 1, 0, 0, () => {
+    const lp = lowNoise();
+    return (t, n) => sweep(t, 250, 150, 30) * env(t, 0.001, 0.07) * 0.7 + lp(0.5, n()) * env(t, 0.001, 0.06);
+  }),
+  mBajo: def(0.42, 1, 0, 0, () => {
+    let y = 0;
+    return (t) => {
+      const saw = ((55 * t) % 1) * 2 - 1 + (((55.3 * t) % 1) * 2 - 1);
+      y += (saw - y) * (0.02 + 0.16 * Math.exp(-t * 16));
+      return y * env(t, 0.004, 0.16) + Math.sin(TAU * 55 * t) * env(t, 0.004, 0.18) * 0.7;
+    };
+  }),
+  mChapa: def(0.1, 1, 0, 0, () => {
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      return hp * env(t, 0.0005, 0.018);
+    };
+  }),
+  // Cuerda pulsada (Karplus-Strong).
+  mCuerda: def(0.9, 1, 0, 0, () => {
+    let buf: Float32Array | null = null;
+    let i = 0;
+    let dt = 0;
+    let last = 0;
+    return (t, n) => {
+      if (!buf) {
+        if (dt === 0 && t === 0) return 0;
+        dt = t;
+        buf = new Float32Array(Math.round(1 / dt / 220));
+        for (let k = 0; k < buf.length; k++) buf[k] = n();
+      }
+      const x = buf[i]!;
+      buf[i] = (x + last) * 0.497;
+      last = x;
+      i = (i + 1) % buf.length;
+      return x;
+    };
+  }),
+  mCoro: def(4, 1, 0, 0, () => (t) => {
+    let s = 0;
+    for (const d of [0.996, 1, 1.004]) for (const [k, a] of [[1, 1], [2, 0.5], [3, 0.42], [4, 0.12], [5, 0.16]] as const) s += Math.sin(TAU * 220 * d * k * t + k * d * 9) * a;
+    return s * Math.min(1, t * 2.4) * Math.min(1, (4 - t) * 0.8) * (1 + 0.12 * Math.sin(TAU * 5 * t));
+  }),
+  mCampana: def(1.8, 1, 0, 0, () => bell(440, 0.5)),
+  mToque: def(3, 1, 0, 0, () => bell(110, 1)),
   ui: def(0.07, 0.14, 0, 0.05, () => (t) => Math.sin(TAU * 620 * t) * env(t, 0.002, 0.018)),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;

@@ -1,9 +1,11 @@
-import { Euler, Matrix4, Quaternion, Vector3, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, Vector3, type Scene } from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/math';
 import { ticks } from '../core/time';
 import type { SimEvent } from '../sim/events';
 import { DEBRIS_LIFE, type DebrisField, type DebrisKind } from '../sim/debris';
-import { glintAt } from '../sim/enemies/defs';
+import { glintAt, type EnemyId } from '../sim/enemies/defs';
+import type { Projectile } from '../sim/projectiles';
+import { WAVES } from '../sim/waves';
 import type { Enemy } from '../sim/enemies/enemy';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { Batches, type Flash } from './batch';
@@ -46,6 +48,80 @@ function buildParts() {
       .cone(0.03, 0.34, 4, PAL.bronze, { at: [0.05, -ARM - 0.1, 0.02], rot: [Math.PI, 0, 0.12] })
       .cone(0.03, 0.4, 4, PAL.bronze, { at: [0, -ARM - 0.13, 0.04], rot: [Math.PI - 0.1, 0, 0] })
       .cone(0.03, 0.34, 4, PAL.bronze, { at: [-0.05, -ARM - 0.1, 0.02], rot: [Math.PI, 0, -0.12] }),
+    // --- Celador: media campana por escudo. Ancho, bajo y pesado.
+    celRobe: g()
+      .lathe([[0.2, 0.98], [0.34, 0.8], [0.42, 0.5], [0.5, 0.16], [0.54, 0.02]], 6, PAL.patina, { vary: 0.22 })
+      .torus(0.44, 0.04, 6, PAL.bronzeDark, { at: [0, 0.42, 0], rot: [Math.PI / 2, 0, 0], vary: 0.2 }),
+    celTorso: g()
+      .cyl(0.3, 0.26, 0.4, 6, PAL.bronzeDark, { at: [0, 0.16, 0], scale: [1.15, 1, 0.9], vary: 0.2 })
+      .lathe([[0.02, 0.2], [0.13, 0.14], [0.19, 0], [0.2, -0.06]], 6, PAL.bronze, { at: [0.36, 0.3, 0], rot: [0, 0, -0.5], vary: 0.2 })
+      .lathe([[0.02, 0.2], [0.13, 0.14], [0.19, 0], [0.2, -0.06]], 6, PAL.bronze, { at: [-0.36, 0.3, 0], rot: [0, 0, 0.5], vary: 0.2 }),
+    celMask: g()
+      .cyl(0.17, 0.2, 0.26, 6, PAL.bronzeDark, { at: [0, 0.12, -0.02], vary: 0.2 })
+      .cyl(0.2, 0.2, 0.06, 6, PAL.bronze, { at: [0, 0.27, -0.02], vary: 0.2 })
+      .box(0.24, 0.03, 0.05, PAL.coral, { at: [0, 0.14, 0.16], glow: 2.8 })
+      .cyl(0.012, 0.018, 0.1, 4, PAL.abyss, { at: [0, 0.33, -0.02] }),
+    // La boca de la campana mira al frente: el escudo se ve desde cualquier ángulo.
+    shield: g()
+      .lathe([[0.05, 0.5], [0.24, 0.46], [0.36, 0.3], [0.44, 0.06], [0.6, -0.2], [0.72, -0.42]], 9, PAL.bronze, { rot: [0.12, 0, 0], scale: [1, 1.12, 0.42], vary: 0.24, glow: 0.16 })
+      .torus(0.44, 0.04, 9, PAL.patina, { at: [0, 0.04, 0], rot: [Math.PI / 2, 0, 0], scale: [1.02, 0.46, 1], vary: 0.2 })
+      .box(0.05, 0.5, 0.03, PAL.coral, { at: [0.1, 0.02, 0.24], rot: [0.12, 0, 0.35], glow: 0.9 }),
+    club: g()
+      .cyl(0.03, 0.035, 0.7, 5, PAL.wood, { at: [0, -0.35, 0] })
+      .torus(0.17, 0.06, 7, PAL.bronze, { at: [0, -0.82, 0], vary: 0.25 }),
+    // --- Goterón: vela alta y torcida con ala de cera; pálido, se ve de lejos.
+    gotRobe: g()
+      .lathe([[0.15, 1.24], [0.2, 0.9], [0.24, 0.5], [0.36, 0.14], [0.46, 0.02]], 7, PAL.wax, { vary: 0.16 })
+      .cyl(0.05, 0.02, 0.5, 5, PAL.waxDark, { at: [0.2, 0.7, 0.12], rot: [0, 0, 0.1] })
+      .cyl(0.045, 0.02, 0.36, 5, PAL.waxDark, { at: [-0.18, 0.86, 0.12], rot: [0, 0, -0.1] })
+      .cyl(0.045, 0.02, 0.42, 5, PAL.waxDark, { at: [0.02, 0.8, -0.2] }),
+    gotTorso: g().cyl(0.17, 0.17, 0.44, 7, PAL.wax, { at: [0, 0.16, 0], vary: 0.14 }).torus(0.19, 0.035, 8, PAL.bronzeDark, { at: [0, 0.06, 0], rot: [Math.PI / 2, 0, 0] }),
+    gotMask: g()
+      .cyl(0.13, 0.15, 0.28, 7, PAL.wax, { at: [0, 0.1, 0], vary: 0.1 })
+      .lathe([[0.03, 0.36], [0.12, 0.33], [0.4, 0.2], [0.44, 0.1], [0.38, 0.13], [0.12, 0.2]], 9, PAL.wax, { vary: 0.16 })
+      .cone(0.045, 0.24, 5, PAL.waxDark, { at: [0.36, 0.04, 0.12], rot: [Math.PI, 0, 0] })
+      .cone(0.04, 0.18, 5, PAL.waxDark, { at: [-0.34, 0.06, -0.14], rot: [Math.PI, 0, 0] })
+      .cone(0.04, 0.2, 5, PAL.waxDark, { at: [-0.12, 0.05, 0.37], rot: [Math.PI, 0, 0] })
+      .ico(0.055, 0, PAL.coral, { at: [0, 0.1, 0.14], glow: 3 }),
+    drop: g()
+      .ico(0.3, 1, PAL.coral, { glow: 2.2, vary: 0.1 })
+      .ico(0.2, 0, PAL.coralHot, { scale: [1.25, 1.25, 1.25], glow: 3 }),
+    // --- Polilla: máscara con alas de tela y nervios de bronce.
+    moth: g()
+      .cyl(0.15, 0.04, 0.6, 6, PAL.clothLight, { at: [0, 0.5, -0.12], rot: [0.5, 0, 0], vary: 0.24 })
+      .ico(0.2, 0, PAL.cloth, { at: [0, 0.76, 0.04], vary: 0.2 })
+      .lathe([[0.02, 0.17], [0.1, 0.14], [0.155, 0.04], [0.16, -0.06], [0.11, -0.16], [0.03, -0.2]], 8, PAL.bronze, { at: [0, 0.84, 0.17], scale: [1.05, 1.05, 0.8], vary: 0.2 })
+      .box(0.09, 0.024, 0.03, PAL.coral, { at: [0.068, 0.88, 0.29], rot: [0, 0.35, 0.4], glow: 2.8 })
+      .box(0.09, 0.024, 0.03, PAL.coral, { at: [-0.068, 0.88, 0.29], rot: [0, -0.35, -0.4], glow: 2.8 })
+      .cone(0.02, 0.5, 4, PAL.bronze, { at: [0.12, 1.16, 0.18], rot: [0.5, 0, -0.35] })
+      .cone(0.02, 0.5, 4, PAL.bronze, { at: [-0.12, 1.16, 0.18], rot: [0.5, 0, 0.35] }),
+    // Ala izquierda (+X); la derecha es la misma girada.
+    wing: g()
+      .add(fan([[0, 0.12], [0.62, 0.5], [1.18, 0.34], [1.02, -0.1], [0.66, -0.3], [0, -0.12]]), PAL.clothLight, { vary: 0.22 })
+      .add(fan([[0.05, -0.1], [0.62, -0.32], [0.7, -0.72], [0.36, -0.7]]), PAL.coralDeep, { vary: 0.2 })
+      .box(0.68, 0.025, 0.03, PAL.bronze, { at: [0.33, 0, 0.3], rot: [0, -0.5, 0] })
+      .box(0.56, 0.02, 0.03, PAL.bronze, { at: [0.88, 0, 0.42], rot: [0, 0.27, 0] })
+      .ico(0.09, 0, PAL.coral, { at: [0.78, 0.02, 0.12], scale: [1, 0.3, 1], glow: 1.6 }),
+    // --- Sacristán: el doble de alto que nadie, mitra partida y maza de campana.
+    sacRobe: g()
+      .lathe([[0.2, 1.02], [0.3, 0.84], [0.36, 0.5], [0.5, 0.14], [0.6, 0.01]], 8, PAL.abyss, { vary: 0.35 })
+      .box(0.17, 0.8, 0.02, PAL.coralDeep, { at: [0, 0.5, 0.42], rot: [-0.28, 0, 0], vary: 0.1 })
+      .box(0.09, 0.09, 0.03, PAL.coral, { at: [0, 0.34, 0.485], rot: [-0.28, 0, 0.78], glow: 2 }),
+    sacTorso: g()
+      .cyl(0.27, 0.22, 0.42, 8, PAL.cloth, { at: [0, 0.16, 0], scale: [1.15, 1, 0.85], vary: 0.2 })
+      .lathe([[0.1, 0.46], [0.24, 0.42], [0.36, 0.26], [0.42, 0.1]], 8, PAL.bronzeDark, { scale: [1.1, 1, 0.9], vary: 0.25 })
+      .torus(0.4, 0.028, 8, PAL.coral, { at: [0, 0.12, 0], rot: [Math.PI / 2, 0, 0], scale: [1.08, 0.9, 1], glow: 0.8 }),
+    sacMask: g()
+      .cyl(0.13, 0.16, 0.3, 7, PAL.abyss, { at: [0, 0.12, -0.03] })
+      .lathe([[0.02, 0.2], [0.11, 0.15], [0.155, 0.03], [0.14, -0.1], [0.03, -0.24]], 8, PAL.bronze, { at: [0, 0.13, 0.07], scale: [1, 1.1, 0.8], vary: 0.2 })
+      .box(0.09, 0.024, 0.03, PAL.coral, { at: [0.066, 0.17, 0.18], rot: [0, 0.35, -0.3], glow: 3 })
+      .box(0.09, 0.024, 0.03, PAL.coral, { at: [-0.066, 0.17, 0.18], rot: [0, -0.35, 0.3], glow: 3 })
+      .cone(0.12, 0.5, 4, PAL.bronze, { at: [0.09, 0.5, -0.04], rot: [0, 0.4, -0.22], vary: 0.25 })
+      .cone(0.12, 0.4, 4, PAL.bronze, { at: [-0.1, 0.44, -0.04], rot: [0, 0.2, 0.34], vary: 0.25 }),
+    mace: g()
+      .cyl(0.028, 0.034, 1.15, 5, PAL.wood, { at: [0, -0.4, 0] })
+      .lathe([[0.02, 0.2], [0.1, 0.17], [0.16, 0.02], [0.21, -0.16], [0.29, -0.28], [0.26, -0.29]], 8, PAL.bronze, { at: [0, -1.05, 0], vary: 0.25 })
+      .ico(0.09, 0, PAL.coral, { at: [0, -1.33, 0], glow: 2.6 }),
     // --- Muñecos
     dummy: g()
       .cyl(0.05, 0.06, 0.9, 6, PAL.wood, { at: [0, 0.45, 0] })
@@ -89,17 +165,105 @@ function buildParts() {
       .cone(0.03, 0.36, 4, PAL.bronze, { at: [0.05, 0, 0], rot: [0, 0, 0.12] })
       .cone(0.03, 0.4, 4, PAL.bronze, { rot: [0.1, 0, 0] })
       .cone(0.03, 0.36, 4, PAL.bronze, { at: [-0.05, 0, 0], rot: [0, 0, -0.12] }),
+    scrapPlate: g().lathe([[0.3, 0.1], [0.36, -0.16], [0.42, -0.24]], 4, PAL.bronze, { scale: [1, 1, 0.3], vary: 0.25 }),
     scrapMask: g().lathe([[0.02, 0.17], [0.1, 0.14], [0.155, 0.04], [0.16, -0.06], [0.11, -0.16], [0.03, -0.2]], 8, PAL.bronze, { scale: [1, 1.05, 0.6], vary: 0.2 }),
   };
   return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build()])) as Record<keyof typeof parts, ReturnType<Geo['build']>>;
 }
 type PartKey = keyof ReturnType<typeof buildParts>;
-const SCRAP: Record<DebrisKind, PartKey> = { mascara: 'scrapMask', garra: 'scrapClaw', cera: 'scrapWax', tela: 'scrapCloth' };
+
+/** Polígono plano de dos caras en el plano XZ, en abanico desde el primer punto. */
+function fan(p: readonly (readonly [number, number])[]): BufferGeometry {
+  const v: number[] = [];
+  for (let i = 1; i < p.length - 1; i++) {
+    const [a, b, c] = [p[0]!, p[i]!, p[i + 1]!];
+    v.push(a[0], 0.01, a[1], b[0], 0.01, b[1], c[0], 0.01, c[1], a[0], -0.01, a[1], c[0], -0.01, c[1], b[0], -0.01, b[1]);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(v.length), 3));
+  return g;
+}
+
+interface Body {
+  robe: PartKey;
+  torso: PartKey;
+  mask: PartKey;
+  /** Altura de cintura y cabeza, y tamaño general. */
+  waist: number;
+  neck: number;
+  size: number;
+  /** Lo que empuña la derecha. */
+  tool?: PartKey;
+}
+const BODIES: Partial<Record<EnemyId, Body>> = {
+  pabilo: { robe: 'robe', torso: 'torso', mask: 'mask', waist: 0.94, neck: 0.4, size: 1 },
+  celador: { robe: 'celRobe', torso: 'celTorso', mask: 'celMask', waist: 0.94, neck: 0.42, size: 1.12, tool: 'club' },
+  goteron: { robe: 'gotRobe', torso: 'gotTorso', mask: 'gotMask', waist: 1.2, neck: 0.4, size: 1 },
+  sacristan: { robe: 'sacRobe', torso: 'sacTorso', mask: 'sacMask', waist: 0.98, neck: 0.44, size: 1.5, tool: 'mace' },
+};
+
+type Hand = readonly [number, number, number];
+interface Stance {
+  pitch: number;
+  twist?: number;
+  sink?: number;
+  r: Hand;
+  l: Hand;
+}
+/** Tres poses por ataque: armada, tensa (tras el destello) y contacto; más el final del recorrido. */
+interface Act {
+  wind: Stance;
+  coil: Stance;
+  hit: Stance;
+  end: Stance;
+}
+const ACTS: Record<string, Act> = {
+  empellon: {
+    wind: { pitch: -14, twist: 20, sink: 0.06, r: [-0.6, 0.8, -0.3], l: [0.2, 0.9, 0.3] },
+    coil: { pitch: -26, twist: 34, sink: 0.2, r: [-0.6, 0.8, -0.4], l: [0.1, 0.8, 0.22] },
+    hit: { pitch: 24, twist: -18, sink: 0.1, r: [-0.6, 0.8, -0.3], l: [0.05, 0.95, 0.85] },
+    end: { pitch: 30, twist: -20, sink: 0.14, r: [-0.6, 0.7, -0.1], l: [0.05, 0.9, 0.8] },
+  },
+  badajazo: {
+    wind: { pitch: -14, twist: -34, r: [-0.6, 1.7, -0.1], l: [0.4, 0.9, 0.4] },
+    coil: { pitch: -24, twist: -52, r: [-0.45, 1.85, -0.3], l: [0.42, 0.9, 0.4] },
+    hit: { pitch: 34, twist: 16, sink: 0.12, r: [-0.05, 0.7, 0.85], l: [0.5, 0.8, 0.1] },
+    end: { pitch: 40, twist: 24, sink: 0.16, r: [0.1, 0.4, 0.75], l: [0.5, 0.8, 0.1] },
+  },
+  gota: {
+    wind: { pitch: -10, twist: -30, r: [-0.5, 1.9, -0.15], l: [0.3, 1.2, 0.6] },
+    coil: { pitch: -20, twist: -52, r: [-0.4, 2.05, -0.4], l: [0.2, 1.3, 0.7] },
+    hit: { pitch: 22, twist: 26, r: [-0.05, 1.4, 0.85], l: [0.5, 0.9, 0] },
+    end: { pitch: 34, twist: 40, r: [0.2, 0.8, 0.7], l: [0.5, 0.8, -0.1] },
+  },
+  barrido: {
+    wind: { pitch: -4, twist: -62, r: [-0.8, 1.35, -0.4], l: [-0.3, 1.2, 0.5] },
+    coil: { pitch: -10, twist: -92, sink: 0.05, r: [-0.7, 1.45, -0.6], l: [-0.4, 1.2, 0.4] },
+    hit: { pitch: 20, twist: -10, sink: 0.08, r: [-0.45, 0.95, 0.75], l: [0.2, 1, 0.5] },
+    end: { pitch: 24, twist: 80, sink: 0.1, r: [0.6, 0.85, 0.6], l: [0.6, 0.9, 0.1] },
+  },
+  mazazo: {
+    wind: { pitch: -16, r: [-0.24, 1.85, 0.1], l: [0.2, 1.75, 0.1] },
+    coil: { pitch: -30, sink: -0.12, r: [-0.16, 2, -0.15], l: [0.14, 1.9, -0.1] },
+    hit: { pitch: 48, sink: 0.24, r: [-0.1, 0.5, 0.9], l: [0.1, 0.55, 0.8] },
+    end: { pitch: 52, sink: 0.28, r: [-0.1, 0.42, 0.85], l: [0.1, 0.5, 0.75] },
+  },
+  carga: {
+    wind: { pitch: 26, twist: -30, sink: 0.12, r: [-0.7, 1, -0.6], l: [0.4, 0.9, 0.5] },
+    coil: { pitch: 40, twist: -44, sink: 0.26, r: [-0.7, 1.1, -0.75], l: [0.3, 0.8, 0.6] },
+    hit: { pitch: 46, twist: -20, sink: 0.12, r: [-0.6, 0.9, -0.3], l: [0.2, 0.9, 0.8] },
+    end: { pitch: 30, twist: 50, sink: 0.12, r: [0.2, 0.9, 0.9], l: [0.6, 0.9, 0.1] },
+  },
+};
+const SCRAP: Record<DebrisKind, PartKey> = { bronce: 'scrapPlate', mascara: 'scrapMask', garra: 'scrapClaw', cera: 'scrapWax', tela: 'scrapCloth' };
 
 /** Estado visual suavizado de un enemigo. */
 interface Look {
   flash: number;
   cold: number;
+  /** El destello es coral: no se puede parar. */
+  warn: boolean;
   flame: number;
   pitch: number;
   twist: number;
@@ -110,6 +274,8 @@ interface Look {
   wobble: number;
   wobbleV: number;
   wobbleYaw: number;
+  /** Escudo o alas: 0..1. */
+  open: number;
 }
 
 export class EnemyRigs {
@@ -137,9 +303,9 @@ export class EnemyRigs {
     let l = this.looks.get(e.id);
     if (!l) {
       l = {
-        flash: 0, cold: 0, flame: 1, pitch: 0, twist: 0, roll: 0, sink: 1.6, tumble: 0,
+        flash: 0, cold: 0, warn: false, flame: 1, pitch: 0, twist: 0, roll: 0, sink: 1.6, tumble: 0,
         hand: [new Vector3(-0.4, 0.8, 0.3), new Vector3(0.4, 0.8, 0.3)],
-        wobble: 0, wobbleV: 0, wobbleYaw: 0,
+        wobble: 0, wobbleV: 0, wobbleYaw: 0, open: 0,
       };
       this.looks.set(e.id, l);
     }
@@ -155,7 +321,10 @@ export class EnemyRigs {
       l.wobbleYaw = e.yaw;
     } else if (e.type === 'glint') {
       const l = this.looks.get(e.enemyId);
-      if (l) l.cold = 1;
+      if (l) {
+        l.cold = 1;
+        l.warn = !e.parryable;
+      }
     } else if (e.type === 'death') {
       this.looks.delete(e.enemyId);
       this.drawn.delete(e.enemyId);
@@ -171,7 +340,7 @@ export class EnemyRigs {
     return this.q.setFromEuler(this.e.set(x * RAD, y * RAD, z * RAD, 'YXZ'));
   }
 
-  update(enemies: readonly Enemy[], debris: DebrisField, alpha: number, dt: number, slowed: boolean, now: number): void {
+  update(enemies: readonly Enemy[], debris: DebrisField, shots: readonly Projectile[], alpha: number, dt: number, slowed: boolean, now: number): void {
     for (const e of enemies) {
       const l = this.look(e);
       const p = this.v[0]!.set(lerp(e.prevPos.x, e.pos.x, alpha), lerp(e.prevPos.y, e.pos.y, alpha), lerp(e.prevPos.z, e.pos.z, alpha));
@@ -193,12 +362,13 @@ export class EnemyRigs {
       const fl = this.flash;
       const w = l.flash * this.flashScale;
       const c = l.cold * (0.35 + 0.65 * this.flashScale);
-      fl.r = w * 0.6 + c * 0.36 + (slowed ? 0.02 : 0);
-      fl.g = w * 0.3 + c * 0.42 + (slowed ? 0.07 : 0);
-      fl.b = w * 0.22 + c * 0.48 + (slowed ? 0.16 : 0);
+      fl.r = w * 0.6 + c * (l.warn ? 0.8 : 0.36) + (slowed ? 0.02 : 0);
+      fl.g = w * 0.3 + c * (l.warn ? 0.14 : 0.42) + (slowed ? 0.07 : 0);
+      fl.b = w * 0.22 + c * (l.warn ? 0.1 : 0.48) + (slowed ? 0.16 : 0);
       fl.boost = l.cold * 1.2;
 
-      if (e.def.brain === 'acoso') this.pabilo(e, l, p, yaw, ldt, now);
+      if (e.def.id === 'polilla') this.moth(e, l, p, yaw, ldt, now);
+      else if (e.def.brain === 'acoso') this.humanoid(e, l, p, yaw, ldt, now);
       else if (e.def.brain === 'metronomo') this.metronome(e, l, p, yaw, alpha);
       else if (e.def.brain === 'campana') this.bell(e, l, p, yaw, now);
       else this.dummy(e, l, p, yaw, ldt);
@@ -214,10 +384,12 @@ export class EnemyRigs {
       this.q.set(d.prev.q.x, d.prev.q.y, d.prev.q.z, d.prev.q.w).slerp(new Quaternion(r.x, r.y, r.z, r.w), alpha);
       this.parts.push(SCRAP[d.kind], this.m.compose(this.v[0]!, this.q, this.v[1]!.setScalar(s)));
     }
+    this.drops(shots, alpha, now);
     this.parts.flush();
   }
 
-  private pabilo(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number, now: number): void {
+  private humanoid(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number, now: number): void {
+    const body = BODIES[e.def.id]!;
     const t = e.fsm.t;
     const [hR, hL] = l.hand;
     const goR = this.v[1]!;
@@ -241,6 +413,22 @@ export class EnemyRigs {
         break;
       case 'ataque': {
         const a = e.attack!;
+        const act = ACTS[a.id];
+        if (act) {
+          const s = a.strikes[0]!;
+          const from = ticks(s.from);
+          const tense = clamp((t - ticks(a.shot ? s.from - 360 : glintAt(a, 0))) / 8, 0, 1);
+          const k = clamp((t - from) / Math.max(1, ticks(s.to) - from), 0, 1);
+          const [x, y, m] = t <= from ? [act.wind, act.coil, tense] : [act.hit, act.end, k];
+          pitch = lerp(x.pitch, y.pitch, m);
+          twist = lerp(x.twist ?? 0, y.twist ?? 0, m);
+          sink = lerp(x.sink ?? 0, y.sink ?? 0, m);
+          goR.set(lerp(x.r[0], y.r[0], m), lerp(x.r[1], y.r[1], m), lerp(x.r[2], y.r[2], m));
+          goL.set(lerp(x.l[0], y.l[0], m), lerp(x.l[1], y.l[1], m), lerp(x.l[2], y.l[2], m));
+          flame = t <= from ? 2.4 + clamp(t / from, 0, 1) * 2.4 + tense * 1.4 : 1.3;
+          rate = t <= from ? 11 : t > ticks(s.to) ? 7 : 34;
+          break;
+        }
         const strikes = a.strikes;
         let i = 0;
         while (i < strikes.length - 1 && t > ticks(strikes[i]!.to) + 4) i++;
@@ -300,6 +488,13 @@ export class EnemyRigs {
         flame = 0.4;
         break;
       }
+      case 'arrastrado':
+        pitch = -30;
+        goR.set(-0.35, 1.3, 0.8);
+        goL.set(0.35, 1.3, 0.8);
+        rate = 26;
+        flame = 0.5;
+        break;
       case 'aire':
         tumble = -70 - (1 - clamp(e.vel.y / 14, -1, 1)) * 40;
         goR.set(-0.75, 1.5, 0.2);
@@ -346,7 +541,9 @@ export class EnemyRigs {
     hR.lerp(goR, f);
     hL.lerp(goL, f);
 
-    this.root.compose(p, this.rot(0, yaw / RAD, 0), this.one);
+    const big = e.def.id === 'sacristan' || e.def.id === 'celador';
+    if (big && e.guard > 0 && e.state === 'acoso') l.tumble = 0;
+    this.root.compose(p, this.rot(0, yaw / RAD, 0), this.v[3]!.setScalar(body.size));
     this.root.multiply(this.m.makeTranslation(0, -l.sink, 0));
     if (Math.abs(l.tumble) > 0.5) {
       const h = 0.75;
@@ -355,27 +552,131 @@ export class EnemyRigs {
     this.shake(l, yaw);
 
     this.m2.compose(this.v[3]!.set(0, 0, 0), this.rot(l.pitch * 0.25, l.twist * 0.2, l.roll * 0.4), this.one);
-    this.push('robe', this.m2);
-    this.torso.compose(this.v[3]!.set(0, 0.94, Math.sin(l.pitch * RAD) * 0.22), this.rot(l.pitch, l.twist, l.roll), this.one);
-    this.push('torso', this.torso);
-    this.m2.compose(this.v[3]!.set(0, 0.4, 0.05), this.rot(-l.pitch * 0.7, -l.twist * 0.6, l.roll * 0.5), this.one).premultiply(this.torso);
-    this.push('mask', this.m2);
+    this.push(body.robe, this.m2);
+    this.torso.compose(this.v[3]!.set(0, body.waist, Math.sin(l.pitch * RAD) * 0.22), this.rot(l.pitch, l.twist, l.roll), this.one);
+    this.push(body.torso, this.torso);
+    this.m2.compose(this.v[3]!.set(0, body.neck, 0.05), this.rot(-l.pitch * 0.7, -l.twist * 0.6, l.roll * 0.5), this.one).premultiply(this.torso);
+    this.push(body.mask, this.m2);
     const flick = 1 + Math.sin(now * 23 + e.seed * 50) * 0.12;
     this.m.compose(this.v[3]!.set(0, 0.4, -0.02), this.rot(-l.pitch * 0.2, 0, 0), this.v[4]!.set(0.7 + l.flame * 0.3, l.flame * flick, 0.7 + l.flame * 0.3)).premultiply(this.m2);
     this.push('flame', this.m);
 
-    this.arm(-1, hR);
+    this.arm(-1, hR, body.tool);
     this.arm(1, hL);
+    if (e.def.frontal && e.guard > 0) {
+      // El escudo va con la mano izquierda, siempre de cara.
+      const reach = e.state === 'ataque' ? hL.z : 0.5;
+      this.m2.compose(this.v[3]!.set(hL.x * 0.3, 0.92 + (hL.y - 0.8) * 0.4, 0.2 + reach * 0.62), this.rot(l.pitch * 0.35, l.twist * 0.25, l.roll * 0.5), this.one);
+      this.push('shield', this.m2);
+    }
+    // La gota crece en la mano hasta que sale: el anuncio dice qué viene.
+    const shot = e.state === 'ataque' && e.attack?.shot ? ticks(e.attack.strikes[0]!.from) : 0;
+    if (shot && t <= shot) {
+      const k = clamp(t / shot, 0, 1);
+      this.m.compose(this.v[3]!.copy(hR).setY(hR.y + 0.24), this.q.identity(), this.v[4]!.setScalar(0.3 + k * 0.95));
+      this.push('drop', this.m);
+    }
   }
 
-  private arm(side: 1 | -1, hand: Vector3): void {
+  private moth(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number, now: number): void {
+    const t = e.fsm.t;
+    let pitch = 14 + Math.hypot(e.vel.x, e.vel.z) * 3;
+    let flap = Math.sin(now * 15 + e.seed * 30) * 34 + 8;
+    let sweep = 0;
+    let tumble = 0;
+    let flame = 1;
+    let rate = 10;
+    switch (e.state) {
+      case 'ataque': {
+        const a = e.attack!;
+        const from = ticks(a.lunge!.from);
+        const to = ticks(a.lunge!.to);
+        const coil = clamp((t - ticks(glintAt(a, 0))) / 8, 0, 1);
+        if (t <= from) {
+          // Se encabrita con las alas arriba y se queda clavada en el aire.
+          pitch = -34 - coil * 14;
+          flap = 58 + coil * 18 + Math.sin(now * 40) * 3;
+          flame = 2.6 + coil * 2;
+        } else if (t <= to) {
+          pitch = 72;
+          flap = 26;
+          sweep = 58;
+          rate = 30;
+          flame = 1.6;
+        } else {
+          // Agotada en el suelo: el hueco para castigar.
+          pitch = 30;
+          flap = -14 + Math.sin(now * 9) * 12;
+          flame = 0.4;
+        }
+        break;
+      }
+      case 'retroceso':
+        pitch = -40;
+        flap = 40;
+        rate = 26;
+        break;
+      case 'aire':
+      case 'arrastrado':
+        tumble = t * 13;
+        flap = 50;
+        flame = 0.5;
+        break;
+      case 'caido':
+      case 'aturdido':
+        pitch = 66;
+        flap = -22 + Math.sin(now * 7 + e.seed) * 8;
+        flame = 0.3;
+        break;
+    }
+    l.pitch = damp(l.pitch, pitch, rate, dt);
+    l.flame = damp(l.flame, flame, 10, dt);
+    l.open = damp(l.open, flap, 24, dt);
+    l.twist = damp(l.twist, sweep, 20, dt);
+    l.sink = damp(l.sink, 0, 6, dt);
+    l.tumble = tumble > 0 ? tumble : damp(l.tumble % 360, 0, 12, dt);
+    this.root.compose(p, this.rot(0, yaw / RAD, 0), this.v[3]!.setScalar(1.15));
+    this.root.multiply(this.m.makeTranslation(0, 0.7 - l.sink, 0)).multiply(this.m.makeRotationX((l.pitch + l.tumble) * RAD)).multiply(this.m.makeTranslation(0, -0.7, 0));
+    this.shake(l, yaw);
+    this.push('moth', this.m2.identity());
+    for (const s of [0, 1] as const) {
+      // La derecha es la izquierda girada media vuelta sobre su eje largo.
+      this.m2.compose(this.v[3]!.set(s ? -0.12 : 0.12, 0.8, 0), this.rot(0, s ? -l.twist : l.twist, s ? -l.open : l.open), this.v[4]!.set(s ? -1 : 1, 1, 1));
+      this.push('wing', this.m2);
+    }
+    this.m2.compose(this.v[3]!.set(0, 1.02, 0.08), this.rot(-l.pitch * 0.5, 0, 0), this.v[4]!.set(0.8, l.flame, 0.8));
+    this.push('flame', this.m2);
+  }
+
+  /** Gotas en vuelo: coral si vienen, frías si vuelven. */
+  private drops(items: readonly Projectile[], alpha: number, now: number): void {
+    for (const d of items) {
+      const f = this.flash;
+      f.r = d.friendly ? 0.1 : 0.25;
+      f.g = d.friendly ? 0.7 : 0.05;
+      f.b = d.friendly ? 1.1 : 0.02;
+      f.boost = 1.4;
+      this.v[0]!.set(lerp(d.prev.x, d.pos.x, alpha), lerp(d.prev.y, d.pos.y, alpha), lerp(d.prev.z, d.pos.z, alpha));
+      const k = 1.1 + Math.sin(now * 30 + d.id) * 0.1;
+      this.parts.push('drop', this.m.compose(this.v[0]!, this.rot(now * 500, now * 300, 0), this.v[1]!.set(k, k, k)), f);
+    }
+  }
+
+  private arm(side: 1 | -1, hand: Vector3, tool?: PartKey): void {
     const sh = this.v[3]!.set(side * 0.26, 0.3, 0).applyMatrix4(this.torso);
     const end = this.v[4]!.copy(hand);
     const mid = this.v[5]!;
     const pole = this.v[6]!.set(side * 0.9, -0.3, -0.6);
     solveTwoBone(sh, end, ARM, ARM, pole, mid);
     this.push('limb', boneMatrix(sh, mid, pole, this.m2));
-    this.push('claw', boneMatrix(mid, end, pole.set(0, 0.2, 1), this.m2));
+    if (!tool) {
+      this.push('claw', boneMatrix(mid, end, pole.set(0, 0.2, 1), this.m2));
+      return;
+    }
+    this.push('limb', boneMatrix(mid, end, pole.set(0, 0.2, 1), this.m2));
+    // El arma prolonga el antebrazo, abierta hacia fuera.
+    const tip = this.v[7]!.copy(end).multiplyScalar(2).sub(mid);
+    this.push(tool, boneMatrix(end, tip, pole, this.m2));
   }
 
   /** Bamboleo elástico en la dirección del golpe, sobre el espacio raíz. */
@@ -424,16 +725,17 @@ export class EnemyRigs {
   }
 
   private bell(e: Enemy, l: Look, p: Vector3, yaw: number, now: number): void {
-    const s = e.calls >= 10 ? 1.35 : e.calls > 1 ? 1.12 : 0.95;
+    const s = e.waves ? 1.6 : e.calls >= 10 ? 1.35 : e.calls > 1 ? 1.12 : 0.95;
     this.root.compose(p, this.rot(0, yaw / RAD, 0), this.v[3]!.setScalar(s));
     const swing = l.wobble * 1.6;
     this.push('bellFrame', this.m2.identity());
     const a = l.wobbleYaw - yaw;
     this.m2.compose(this.v[3]!.set(0, 2.42, 0), this.q.setFromAxisAngle(this.v[4]!.set(Math.cos(a), 0, -Math.sin(a)), -swing), this.one);
     this.push('bell', this.m2);
-    // Tantas brasas como Mudos llama.
-    for (let i = 0; i < e.calls; i++) {
-      const x = (i - (e.calls - 1) / 2) * 0.17;
+    // Tantas brasas como Mudos llama, o como oleadas.
+    const n = e.waves ? WAVES.length : e.calls;
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * (e.waves ? 0.26 : 0.17);
       this.m2.makeTranslation(x, 2.72 + Math.sin(now * 2 + i) * 0.03, 0);
       this.push('ember', this.m2);
     }

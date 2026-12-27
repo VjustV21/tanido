@@ -1,17 +1,22 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { Settings } from '../core/settings';
-import { damp } from '../core/math';
+import { damp, distXZ } from '../core/math';
 import { ticks } from '../core/time';
 import { keyName, padName, type Control } from '../input/bindings';
 import type { Device } from '../input/input';
 import { COUNTER_MS } from '../sim/combat/defense';
 import { glintAt } from '../sim/enemies/defs';
 import type { Enemy } from '../sim/enemies/enemy';
+import { WEAPONS } from '../sim/combat/arsenal';
+import { MAX_RANK, RANKS } from '../sim/combat/resonance';
+import { ENEMIES, type HostileId } from '../sim/enemies/defs';
+import { hookCandidate } from '../sim/player/targeting';
 import type { Simulation } from '../sim/sim';
 
 const HINTS: readonly [string, readonly Control[]][] = [
   ['Ligero', ['light']], ['Pesado', ['heavy']], ['Lanzador', ['launcher']], ['Saltar', ['jump']],
-  ['Esquivar', ['dodge']], ['Parar', ['parry']], ['Fijar', ['lock']],
+  ['Esquivar', ['dodge']], ['Parar', ['parry']],
+  ['Cambiar de arma', ['swap']], ['Gancho', ['hook']], ['Repique', ['burst']], ['Fijar', ['lock']],
 ];
 
 const div = (id: string, cls = ''): HTMLDivElement => {
@@ -33,6 +38,17 @@ export class Hud {
   private readonly cold = div('velo-frio', 'velo');
   private readonly dead = div('velo-muerte', 'velo');
   private readonly notice = div('aviso');
+  private readonly charge: HTMLElement;
+  private readonly call: HTMLElement;
+  private readonly arms: readonly HTMLElement[];
+  private readonly style = div('resonancia');
+  private readonly rankName: HTMLElement;
+  private readonly rankBar: HTMLElement;
+  private readonly wave = div('oleada');
+  private readonly gold = div('velo-oro', 'velo');
+  private goldK = 0;
+  private rank = -1;
+  private device: Device = 'teclado';
   private ghost = 1;
   private hurtK = 0;
   private coldK = 0;
@@ -46,12 +62,21 @@ export class Hud {
   constructor(parent: HTMLElement, private readonly s: Settings) {
     this.canvas.id = 'capa';
     this.g = this.canvas.getContext('2d')!;
-    this.life.innerHTML = '<b>Tañedora</b><div class="pista"><i class="resto"></i><i class="llena"></i><i class="horas"></i></div>';
+    this.life.innerHTML =
+      `<div class="armas"><b>${WEAPONS.badajo.name}</b><b>${WEAPONS.cuerdas.name}</b></div>` +
+      '<div class="pista"><i class="resto"></i><i class="llena"></i><i class="horas"></i></div>' +
+      '<div class="repique"><i></i></div><span class="llamada"></span>';
+    this.arms = [...this.life.querySelectorAll<HTMLElement>('.armas b')];
+    this.charge = this.life.querySelector('.repique i')!;
+    this.call = this.life.querySelector('.llamada')!;
+    this.style.innerHTML = '<b></b><div><i></i></div>';
+    this.rankName = this.style.querySelector('b')!;
+    this.rankBar = this.style.querySelector('i')!;
     this.rest = this.life.querySelector('.resto')!;
     this.full = this.life.querySelector('.llena')!;
     this.hints.id = 'ayuda';
     this.dead.textContent = 'Todo vuelve a callar';
-    parent.append(this.canvas, this.hurt, this.cold, this.life, this.hints, this.notice, this.dead);
+    parent.append(this.canvas, this.hurt, this.cold, this.gold, this.life, this.style, this.wave, this.hints, this.notice, this.dead);
   }
 
   resize(w: number, h: number): void {
@@ -59,12 +84,13 @@ export class Hud {
     this.h = this.canvas.height = h;
   }
   setVisible(on: boolean): void {
-    this.life.style.display = this.canvas.style.display = on ? '' : 'none';
+    this.life.style.display = this.style.style.display = this.wave.style.display = this.canvas.style.display = on ? '' : 'none';
     // Con un grupo encima, la esquina de la ayuda hace falta para ver enemigos.
     this.hints.hidden = !on || !this.s.hints || this.crowded;
   }
 
   drawHints(device: Device): void {
+    this.device = device;
     this.hints.replaceChildren();
     const row = (k: string, v: string): void => {
       const dt = document.createElement('dt');
@@ -81,7 +107,11 @@ export class Hud {
     if (!pad) row('H', 'Ocultar esta ayuda');
   }
 
-  flash(kind: 'daño' | 'parada' | 'perfecta', n: number): void {
+  flash(kind: 'daño' | 'parada' | 'perfecta' | 'repique', n: number): void {
+    if (kind === 'repique') {
+      this.goldK = Math.max(this.goldK, n);
+      return;
+    }
     if (kind === 'daño') this.hurtK = Math.max(this.hurtK, n);
     else this.coldK = Math.max(this.coldK, n * (kind === 'parada' ? 0.6 : 0.8));
   }
@@ -91,9 +121,79 @@ export class Hud {
     this.noticeLeft = seconds;
   }
 
+  /** Resonancia, Repique, arma y oleada. */
+  private meters(sim: Simulation, dt: number): void {
+    const { style, repique, waves } = sim;
+    const p = sim.player;
+    this.arms.forEach((a, i) => a.classList.toggle('activa', (p.weapon === 'badajo' ? 0 : 1) === i));
+    this.charge.style.transform = `scaleX(${repique.charge.toFixed(4)})`;
+    this.life.classList.toggle('suena', repique.active);
+    const b = this.s.bindings.burst;
+    const key = this.device === 'mando' ? padName(b.pad) : keyName(b.key);
+    const text = repique.active ? 'Repique' : repique.ready ? `Repique: ${key}` : '';
+    if (this.call.textContent !== text) this.call.textContent = text;
+    this.call.classList.toggle('lleno', repique.charge >= 1);
+    this.goldK = damp(this.goldK, repique.active ? 0.3 : 0, 5, dt);
+    this.gold.style.opacity = (this.goldK * (0.3 + 0.7 * this.s.flash)).toFixed(3);
+
+    const { rank } = style;
+    if (rank !== this.rank) {
+      const up = rank > this.rank;
+      this.rank = rank;
+      this.style.dataset['rango'] = String(rank);
+      this.rankName.textContent = RANKS[rank]!;
+      if (up && rank > 0) this.rankName.animate([{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.3,1)' });
+    }
+    this.style.style.opacity = style.value > 4 ? '1' : '0';
+    this.rankBar.style.transform = `scaleX(${(rank >= MAX_RANK ? 1 : style.progress).toFixed(4)})`;
+    const w = waves.active ? `Oleada ${waves.index + 1} de ${waves.total} · quedan ${sim.hostiles}` : '';
+    if (this.wave.textContent !== w) this.wave.textContent = w;
+  }
+
+  /** Nombre de lo que llama una campana, al acercarse. */
+  private bellLabel(e: Enemy, x: number, y: number, u: number): void {
+    const names = Object.entries(e.squad ?? {}).map(([k, n]) => (n > 1 ? `${n} ${ENEMIES[k as HostileId].name}s` : ENEMIES[k as HostileId].name));
+    const { g } = this;
+    g.font = `${Math.max(15, 23 * u)}px Marcellus, serif`;
+    g.textAlign = 'center';
+    g.lineWidth = 4;
+    g.strokeStyle = 'rgba(10,11,31,.85)';
+    g.fillStyle = '#f1ecf6';
+    const t = e.waves ? 'Seis oleadas' : names.join(' y ');
+    g.strokeText(t, x, y);
+    g.fillText(t, x, y);
+  }
+
+  /** A qué morderá el gancho si se lanza ahora. */
+  private hookMark(sim: Simulation, cam: PerspectiveCamera, drawn: ReadonlyMap<number, Vector3>, u: number): void {
+    const p = sim.player;
+    if (!p.alive || p.state === 'gancho') return;
+    const { enemy, anchor } = hookCandidate(sim, p);
+    if (enemy && (enemy === p.lock || distXZ(enemy.pos, p.pos) < 4.5)) return;
+    const at = enemy ? drawn.get(enemy.id) : anchor;
+    if (!at) return;
+    this.v.set(at.x, at.y + (enemy ? enemy.height * 0.55 : 0), at.z).project(cam);
+    if (this.v.z >= 1) return;
+    const { g } = this;
+    const x = (this.v.x * 0.5 + 0.5) * this.w;
+    const y = (0.5 - this.v.y * 0.5) * this.h;
+    const r = (enemy ? 9 : 14) * u;
+    g.save();
+    g.translate(x, y);
+    g.rotate(Math.PI / 4);
+    g.lineWidth = 5 * u;
+    g.strokeStyle = 'rgba(10,11,31,.7)';
+    g.strokeRect(-r, -r, r * 2, r * 2);
+    g.lineWidth = 2.5 * u;
+    g.strokeStyle = '#ffc46b';
+    g.strokeRect(-r, -r, r * 2, r * 2);
+    g.restore();
+  }
+
   update(sim: Simulation, cam: PerspectiveCamera, drawn: ReadonlyMap<number, Vector3>, dt: number): void {
     const p = sim.player;
-    this.crowded = sim.enemies.reduce((n, e) => n + (e.def.brain === 'acoso' ? 1 : 0), 0) >= 3;
+    this.crowded = sim.hostiles >= 3;
+    this.meters(sim, dt);
     const k = p.hp / p.maxHp;
     this.ghost = k > this.ghost ? k : damp(this.ghost, k, 3.2, dt);
     this.full.style.transform = `scaleX(${k.toFixed(4)})`;
@@ -110,6 +210,13 @@ export class Hud {
     const { g } = this;
     g.clearRect(0, 0, this.w, this.h);
     const u = this.h / 1080;
+    this.hookMark(sim, cam, drawn, u);
+    for (const d of sim.projectiles.items) {
+      if (d.friendly) continue;
+      this.v.set(d.pos.x, d.pos.y, d.pos.z).project(cam);
+      const k = this.v.z < 1 ? 1 : -1;
+      if (k < 0 || Math.abs(this.v.x) > 1 || Math.abs(this.v.y) > 1) this.threat(this.v.x * k, this.v.y * k, u, d.glinted);
+    }
     for (const e of sim.enemies) {
       const at = drawn.get(e.id);
       if (!at || !e.alive) continue;
@@ -123,6 +230,7 @@ export class Hud {
       }
       const x = (this.v.x * 0.5 + 0.5) * this.w;
       const y = (0.5 - this.v.y * 0.5) * this.h;
+      if (e.def.brain === 'campana' && distXZ(e.pos, p.pos) < 6.5 && sim.hostiles < 3) this.bellLabel(e, x, y, u);
       if (e.def.brain !== 'campana' && (e.sinceHit < 240 || p.lock === e)) this.bar(e, x, y, u);
       if (p.lock === e) this.reticle(at, e, cam, u);
       if (p.counter > 0 && e.state === 'aturdido') this.counter(at, e, cam, p.counter / ticks(COUNTER_MS), u);
@@ -137,7 +245,7 @@ export class Hud {
 
   private bar(e: Enemy, x: number, y: number, u: number): void {
     const { g } = this;
-    const w = 84 * u;
+    const w = (e.def.hp > 400 ? 170 : 84) * u;
     const h = Math.max(4, 6 * u);
     g.fillStyle = 'rgba(10,11,31,.75)';
     g.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);

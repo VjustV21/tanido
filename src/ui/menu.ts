@@ -112,7 +112,7 @@ export class Menu {
             this.slider('Vibración del mando', 'rumble', 1),
             this.slider('Intensidad de destellos', 'flash', 1, 'Baja luces de impacto y velos de pantalla.'),
             this.slider('Volumen de efectos', 'fx', 1),
-            this.slider('Volumen de ambiente', 'music', 1),
+            this.slider('Volumen de música', 'music', 1),
             this.slider('Sensibilidad del ratón', 'mouse', 3),
             this.slider('Sensibilidad del stick', 'pad', 3),
             { label: 'Invertir eje vertical', value: () => (s.invertY ? 'Sí' : 'No'), shift: () => (s.invertY = !s.invertY) },
@@ -152,7 +152,7 @@ export class Menu {
         };
       }
       case 'golpes':
-        return { title: 'Badajo', rows: [], foot: 'Esc o B para volver.' };
+        return { title: 'Lista de golpes', rows: [], foot: 'Esc o B para volver.' };
     }
   }
 
@@ -173,10 +173,13 @@ export class Menu {
     const list = el('div', 'lista');
     if (this.page === 'golpes') {
       const name = (c: Control): string => (this.input.device === 'mando' ? padName(this.s.bindings[c].pad) : keyName(this.s.bindings[c].key));
-      for (const m of MOVES) {
-        const d = el('div', 'golpe');
-        d.append(el('b', '', m.name), el('span', '', m.input(name)), el('em', '', m.note));
-        list.append(d);
+      for (const group of MOVES) {
+        list.append(el('h3', '', group.title));
+        for (const m of group.moves) {
+          const d = el('div', 'golpe');
+          d.append(el('b', '', m.name), el('span', '', m.input(name)), el('em', '', m.note));
+          list.append(d);
+        }
       }
       this.rows = [{ label: 'Volver', ok: () => this.back() }];
     }
