@@ -89,7 +89,7 @@ export function hookCandidate(sim: Simulation, p: Player): { enemy: Enemy | null
     consider(e.pos, e.height * 0.55, 0, () => ((enemy = e), (anchor = null)));
   }
   // En el aire, la argolla gana; desde el suelo cede ante un enemigo a tiro.
-  for (const a of sim.level.anchors ?? []) consider(a, 0, p.grounded ? 3 : -3, () => ((anchor = a), (enemy = null)));
+  for (const a of sim.level.anchors ?? []) if (a !== p.spent) consider(a, 0, p.grounded ? 3 : -3, () => ((anchor = a), (enemy = null)));
   return { enemy, anchor };
 }
 

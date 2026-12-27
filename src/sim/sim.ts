@@ -13,11 +13,13 @@ import { ENEMIES, type EnemyId, type HostileId, type Squad } from './enemies/def
 import { AttackDirector } from './enemies/director';
 import { Enemy, MAX_SEALS } from './enemies/enemy';
 import type { SimEvent } from './events';
-import type { LevelDef } from './level/types';
+import type { LevelDef, Progress, Zone } from './level/types';
 import { Physics } from './physics';
 import { Player } from './player/player';
 import { NoteField } from './notes';
 import { ProjectileField } from './projectiles';
+import { RegionRun } from './region';
+import { RingField } from './rings';
 import { WaveRunner } from './waves';
 
 export const MAX_ENEMIES = 24;
@@ -57,6 +59,11 @@ export class Simulation {
   readonly projectiles: ProjectileField;
   readonly notes: NoteField;
   readonly waves: WaveRunner;
+  readonly rings: RingField;
+  /** Por dónde rondan los enemigos si nadie dice otra cosa. */
+  readonly home: Zone;
+  /** Encuentros, puertas, campanas y jefe, si el nivel es una región. */
+  readonly region: RegionRun | null;
   private lastRank = 0;
   private readonly echoes: { at: number; target: Enemy; damage: number; yaw: number }[] = [];
   readonly debug = { invincible: false, freezeAi: false };
@@ -69,8 +76,8 @@ export class Simulation {
   viewYaw = 0;
   private nextId = 1;
 
-  static async create(level: LevelDef, seed = 7, character: CharacterId = MAIN): Promise<Simulation> {
-    return new Simulation(level, await Physics.create(level), seed, CHARACTERS[character]);
+  static async create(level: LevelDef, seed = 7, character: CharacterId = MAIN, progress?: Progress): Promise<Simulation> {
+    return new Simulation(level, await Physics.create(level), seed, CHARACTERS[character], progress);
   }
 
   private constructor(
@@ -78,15 +85,19 @@ export class Simulation {
     readonly physics: Physics,
     seed: number,
     readonly character: CharacterDef,
+    progress?: Progress,
   ) {
+    this.home = { x: 0, y: 0, z: 0, r: level.roamRadius };
     this.rng = new Rng(seed);
     this.director = new AttackDirector(this.difficulty);
     this.debris = new DebrisField(physics, this.rng);
     this.projectiles = new ProjectileField(this);
     this.notes = new NoteField(this);
     this.waves = new WaveRunner(this);
+    this.rings = new RingField(this);
     this.player = new Player(this, physics.addCharacter(0.4, 1.75));
     for (const r of level.residents) this.spawn(r.id, v3(r.x, r.y, r.z), r.yaw, r.calls, r.waves);
+    this.region = level.region ? new RegionRun(this, level.region, progress) : null;
   }
 
   setDifficulty(d: Difficulty): void {
@@ -109,10 +120,12 @@ export class Simulation {
     // Copia: un golpe puede añadir enemigos (campana) mientras se recorre la lista.
     for (const e of [...this.enemies]) e.step(scale);
     this.projectiles.step(scale);
+    this.rings.step(scale);
     this.notes.step();
     this.ringEchoes();
     this.separate();
     this.waves.tick();
+    this.region?.tick();
     this.tickStyle();
     this.director.tick(scale);
     this.debris.tick();
@@ -127,7 +140,7 @@ export class Simulation {
 
   get hostiles(): number {
     let n = 0;
-    for (const e of this.enemies) if (e.alive && e.def.brain === 'acoso') n++;
+    for (const e of this.enemies) if (e.alive && e.foe) n++;
     return n;
   }
 
@@ -172,6 +185,7 @@ export class Simulation {
   // --- Combate --------------------------------------------------------------
 
   hitEnemy(e: Enemy, hit: HitWindow, yaw: number, mod: HitModifiers): void {
+    if (e.immune) return;
     const mine = mod.source === 'ataque';
     const bell = e.def.brain === 'campana';
     const boost = this.style.damage * (this.repique.active ? 1.2 : 1);
@@ -202,6 +216,7 @@ export class Simulation {
       ...(by && { attack: by.id }),
     });
     if (e.def.brain === 'campana') e.toll();
+    if (e.state === 'rendido' && mine) this.region?.boss.finish();
     if (hit.power === 'devastador') this.slow(0.3, 9);
     if (lethal) {
       this.style.bonus(8);
@@ -231,7 +246,7 @@ export class Simulation {
   }
 
   onEnemyDeath(e: Enemy, yaw: number): void {
-    const last = !this.enemies.some((o) => o !== e && o.alive && o.def.brain === 'acoso');
+    const last = !this.enemies.some((o) => o !== e && o.alive && o.foe);
     this.debris.burst(e.pos, yaw, 5 + Math.hypot(e.vel.x, e.vel.z) * 0.7);
     this.emit({ type: 'death', enemyId: e.id, kind: e.def.id, pos: v3(e.pos.x, e.pos.y, e.pos.z), yaw, last });
     if (last) this.slow(0.28, 10);
@@ -246,13 +261,14 @@ export class Simulation {
   }
 
   respawnPlayer(died: boolean): void {
-    const s = this.level.spawn;
+    const s = this.region?.respawnSpot(died) ?? this.level.spawn;
     this.player.respawnAt(s.x, s.y, s.z, s.yaw);
     this.player.invuln = ticks(1200);
     if (died) this.player.hp = this.player.maxHp;
     this.projectiles.items.length = 0;
     this.notes.items.length = 0;
-    this.emit({ type: 'respawn', pos: v3(s.x, s.y, s.z) });
+    this.rings.items.length = 0;
+    this.emit({ type: 'respawn', pos: v3(s.x, s.y, s.z), yaw: s.yaw });
   }
 
   /** Aproximación barata del encuadre: cámara a 6 m por detrás y 80° de ancho. */
@@ -267,10 +283,10 @@ export class Simulation {
 
   // --- Población ------------------------------------------------------------
 
-  spawn(id: EnemyId, p: Vec3, yaw: number, squad: Squad | null = null, waves = false): Enemy | null {
-    if (this.enemies.length >= MAX_ENEMIES + this.level.residents.length) return null;
+  spawn(id: EnemyId, p: Vec3, yaw: number, squad: Squad | null = null, waves = false, zone: Zone = this.home, chime: string | null = null): Enemy | null {
+    if (this.enemies.length >= MAX_ENEMIES + this.level.residents.length + (this.level.region?.chimes.length ?? 0)) return null;
     const { radius, height } = ENEMIES[id];
-    const enemy = new Enemy(this, this.nextId++, id, p, yaw, this.physics.addCharacter(radius, height), squad, waves);
+    const enemy = new Enemy(this, this.nextId++, id, p, yaw, this.physics.addCharacter(radius, height), squad, waves, zone, chime);
     enemy.body.teleport(p);
     this.enemies.push(enemy);
     return enemy;
@@ -281,7 +297,7 @@ export class Simulation {
   }
 
   /** Hace aparecer Mudos alrededor de la Tañedora, siempre sobre el suelo de la arena. */
-  summon(squad: Squad): void {
+  summon(squad: Squad, zone: Zone = this.region?.zone ?? this.home): void {
     // Repartidos: que no salgan todos los escudos juntos.
     const kinds: HostileId[] = [];
     const left = { ...squad };
@@ -297,15 +313,15 @@ export class Simulation {
       const r = ENEMIES[kind].ranged ? this.rng.range(10, 13) : this.rng.range(6, 10);
       let x = c.x + Math.sin(a) * r;
       let z = c.z + Math.cos(a) * r;
-      const far = Math.hypot(x, z);
-      const lim = this.level.roamRadius - 2;
+      const far = Math.hypot(x - zone.x, z - zone.z);
+      const lim = zone.r - 2;
       if (far > lim) {
-        x *= lim / far;
-        z *= lim / far;
+        x = zone.x + (x - zone.x) * (lim / far);
+        z = zone.z + (z - zone.z) * (lim / far);
       }
-      const ground = this.physics.raycast(x, 3, z, 0, -1, 0, 6);
-      const p = v3(x, ground ? 3 - ground.dist + 0.05 : 0.05, z);
-      this.spawn(kind, p, yawTo(p, c));
+      const ground = this.physics.raycast(x, zone.y + 3, z, 0, -1, 0, 6);
+      const p = v3(x, zone.y + (ground ? 3 - ground.dist + 0.05 : 0.05), z);
+      this.spawn(kind, p, yawTo(p, c), null, false, zone);
       this.emit({ type: 'spawn', pos: p });
     }
   }
@@ -314,7 +330,7 @@ export class Simulation {
   clearHostiles(): void {
     this.waves.stop();
     this.projectiles.items.length = 0;
-    for (const e of this.enemies) if (e.def.brain === 'acoso') e.die(e.yaw);
+    for (const e of this.enemies) if (e.foe) e.die(e.yaw);
   }
 
   /** Empuje suave entre cuerpos: nadie se apila ni bloquea el paso. */
@@ -339,7 +355,7 @@ export class Simulation {
     const yaw = d > 1e-3 ? yawTo(b.pos, a.pos) : a.seed * 6.28;
     const push = (min - d) * 0.25;
     const fixedA = a.def.anchored || a.freeze > 0;
-    const fixedB = b instanceof Enemy ? b.def.anchored || b.freeze > 0 : b.freeze > 0 || a.def.brain === 'acoso';
+    const fixedB = b instanceof Enemy ? b.def.anchored || b.freeze > 0 : b.freeze > 0 || a.foe;
     if (!fixedA) this.nudge(a, yaw, fixedB ? push * 2 : push);
     if (!fixedB) this.nudge(b, yaw + Math.PI, fixedA ? push * 2 : push);
   }

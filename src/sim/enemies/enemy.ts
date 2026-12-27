@@ -6,6 +6,8 @@ import { overlaps, type Hurtbox } from '../combat/shapes';
 import type { HitWindow } from '../combat/types';
 import type { CharacterBody } from '../physics';
 import type { Simulation } from '../sim';
+import type { Zone } from '../level/types';
+import { DuelMind, HOP } from './duel';
 import { ENEMIES, enemyAttackLength, glintAt, type EnemyAttackDef, type EnemyDef, type EnemyId, type Squad } from './defs';
 
 export type EnemyState =
@@ -18,6 +20,10 @@ export type EnemyState =
   | 'caido'
   | 'levanta'
   | 'aturdido'
+  /** Solo jefes: salto para quitarse de encima, cambio de fase y de rodillas a la espera del remate. */
+  | 'zafarse'
+  | 'rito'
+  | 'rendido'
   | 'muerto';
 
 const GRAVITY = 27;
@@ -83,6 +89,16 @@ export class Enemy implements Hurtbox {
   readonly fsm: StateMachine<Enemy, EnemyState>;
   /** Cuántos Mudos llama, si es una campana. */
   readonly calls: number;
+  /** Por dónde ronda. */
+  zone: Zone;
+  /** Solo los duelistas. */
+  readonly duel: DuelMind | null;
+  /** Nada lo toca: entrada y cambios de fase. */
+  immune = false;
+  /** La vida no baja de aquí: cada fase del jefe se pelea entera. */
+  hpFloor = 0;
+  /** Campana muda del escenario. */
+  readonly chime: string | null;
   /** Desfase propio para que el grupo no respire al unísono. */
   readonly seed: number;
 
@@ -95,6 +111,8 @@ export class Enemy implements Hurtbox {
     readonly body: CharacterBody,
     readonly squad: Squad | null = null,
     readonly waves = false,
+    zone: Zone = sim.home,
+    chime: string | null = null,
   ) {
     this.def = ENEMIES[kind];
     this.calls = Object.values(squad ?? {}).reduce((a, n) => a + n, 0);
@@ -107,13 +125,20 @@ export class Enemy implements Hurtbox {
     this.yaw = this.prevYaw = yaw;
     this.hp = this.def.hp;
     this.guard = this.def.guard;
+    this.zone = zone;
+    this.chime = chime;
+    this.duel = this.def.brain === 'duelo' ? new DuelMind() : null;
     this.seed = sim.rng.next();
     this.cooldown = this.def.brain === 'campana' ? 0 : sim.rng.range(10, 70);
     this.drift = sim.rng.sign();
     this.ring = this.pickRing();
-    this.fsm = new StateMachine<Enemy, EnemyState>(this, STATES, this.def.brain === 'acoso' ? 'aparecer' : 'acoso');
+    this.fsm = new StateMachine<Enemy, EnemyState>(this, STATES, this.foe ? 'aparecer' : 'acoso');
   }
 
+  /** Mudo que pelea: ni muñeco ni campana. */
+  get foe(): boolean {
+    return this.def.brain === 'acoso' || this.def.brain === 'duelo';
+  }
   get state(): EnemyState {
     return this.fsm.current;
   }
@@ -201,7 +226,9 @@ export class Enemy implements Hurtbox {
   }
 
   /** Recibe un golpe de la Tañedora. `yaw` es la dirección del empuje. */
-  takeHit(hit: HitWindow, yaw: number, mod: HitModifiers): HitResult {
+  takeHit(raw: HitWindow, yaw: number, mod: HitModifiers): HitResult {
+    const k = this.def.stubborn;
+    const hit = k === undefined ? raw : { ...raw, guardDamage: raw.guardDamage * k };
     const airborne = this.airborne || this.state === 'arrastrado' || this.flying || !this.grounded;
     // Por la espalda el escudo no cuenta, pero sigue siendo pesado: se tambalea, no despega.
     const flank = this.def.frontal === true && this.guard > 0 && Math.abs(wrapAngle(yaw + Math.PI - this.yaw)) > 1.75;
@@ -219,17 +246,20 @@ export class Enemy implements Hurtbox {
     this.guard = res.guardAfter;
     this.hp -= res.damage;
     if (this.def.immortal) this.hp = Math.max(1, this.hp);
+    if (this.hpFloor > 0) this.hp = Math.max(this.hpFloor, this.hp);
+    if (this.def.rooted && /^(lanzado|estrellado|arrastrado)$/.test(res.reaction)) res.reaction = 'retroceso';
+    if (this.duel) this.duel.pressed = res.reaction === 'guardia' ? this.duel.pressed + 1 : 0;
     // El acorde de los sellos suena dentro del golpe que los detona: ni lo alarga ni lo acorta.
     this.freeze = mod.source === 'sello' ? Math.max(this.freeze, ticks(hit.hitstop) + 1) : ticks(hit.hitstop) + 1;
 
-    if (this.def.brain === 'campana') return res;
+    if (this.def.brain === 'campana' || this.state === 'rendido') return res;
     if (this.hp <= 0) return res;
 
     if (res.reaction === 'rotura') {
       if (this.def.frontal) this.sim.debris.burst(this.pos, yaw, 7, ['bronce', 'bronce', 'bronce', 'bronce', 'bronce']);
       this.sim.emit({ type: 'guardBreak', pos: v3(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z) });
       this.push(yaw, hit.push * 0.5);
-      this.stunFor(STUN_BROKEN);
+      this.stunFor(this.def.opening ? ticks(this.def.opening) : STUN_BROKEN);
     } else if (res.reaction === 'guardia' || res.reaction === 'nada') {
       if (res.reaction === 'guardia') this.push(yaw, hit.push * (hit.heft === undefined ? 0.25 : 0.6));
     } else if (res.reaction === 'tambaleo') {
@@ -295,6 +325,7 @@ export class Enemy implements Hurtbox {
     this.attack = null;
     this.engage = 0;
     this.sim.director.release(this.id);
+    this.duel?.rest(this);
     this.cooldown = (rested ? this.sim.rng.range(45, 100) : this.sim.rng.range(8, 34)) * this.sim.director.rules.patience;
   }
 
@@ -302,6 +333,11 @@ export class Enemy implements Hurtbox {
     this.interrupt();
     if (!this.def.anchored) this.push(yaw, 5);
     this.guard = Math.max(0, this.guard - PARRY_WEAR);
+    if (this.duel && this.guard <= 0) {
+      // La última parada le vence la guardia: es la recompensa, así que abre tanto como romperla.
+      this.sim.emit({ type: 'guardBreak', pos: v3(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z) });
+      return this.stunFor(this.def.opening ? ticks(this.def.opening) : STUN_BROKEN);
+    }
     this.stunFor(this.guard > 0 ? STUN_SHAKEN : STUN_PARRIED);
   }
 
@@ -329,6 +365,7 @@ export class Enemy implements Hurtbox {
   // --- Cerebros -----------------------------------------------------------
 
   think(scale: number): void {
+    if (this.duel) return this.duel.think(this, scale);
     if (this.def.brain === 'muneco') return this.thinkDummy(scale);
     if (this.def.brain === 'metronomo') return this.thinkMetronome(scale);
     if (this.def.brain === 'campana') {
@@ -344,6 +381,7 @@ export class Enemy implements Hurtbox {
     this.cooldown = ticks(1500);
     if (this.waves) this.sim.waves.start();
     if (this.squad) this.sim.summon(this.squad);
+    if (this.chime) this.sim.region?.ringChime(this.chime);
     this.sim.emit({ type: 'bell', pos: v3(this.pos.x, this.pos.y + 1.4, this.pos.z), calls: this.calls });
   }
 
@@ -382,7 +420,8 @@ export class Enemy implements Hurtbox {
   }
 
   private thinkHarass(scale: number): void {
-    const { player: p, director, rng, level } = this.sim;
+    const { player: p, director, rng } = this.sim;
+    const { zone } = this;
     const d = distXZ(this.pos, p.pos);
     this.face(yawTo(this.pos, p.pos), 9, scale);
     if (this.sim.debug.freezeAi || !p.alive) {
@@ -433,10 +472,10 @@ export class Enemy implements Hurtbox {
     const a = around + this.drift * (seen ? 0.35 : 0.6);
     let tx = p.pos.x + Math.sin(a) * this.ring;
     let tz = p.pos.z + Math.cos(a) * this.ring;
-    const r = Math.hypot(tx, tz);
-    if (r > level.roamRadius) {
-      tx *= level.roamRadius / r;
-      tz *= level.roamRadius / r;
+    const r = Math.hypot(tx - zone.x, tz - zone.z);
+    if (r > zone.r) {
+      tx = zone.x + (tx - zone.x) * (zone.r / r);
+      tz = zone.z + (tz - zone.z) * (zone.r / r);
     }
     const gap = Math.hypot(tx - this.pos.x, tz - this.pos.z);
     const crowded = this.def.ranged === true && d < this.ring - 2.5;
@@ -469,13 +508,13 @@ export class Enemy implements Hurtbox {
     return v3(this.pos.x + Math.sin(this.yaw) * 0.6, this.pos.y + this.height * 0.85, this.pos.z + Math.cos(this.yaw) * 0.6);
   }
 
-  private steer(yaw: number, speed: number, scale: number): void {
+  steer(yaw: number, speed: number, scale: number): void {
     const acc = 38 * DT * scale;
     this.vel.x = moveToward(this.vel.x, Math.sin(yaw) * speed, acc);
     this.vel.z = moveToward(this.vel.z, Math.cos(yaw) * speed, acc);
   }
 
-  private beginAttack(atk: EnemyAttackDef): void {
+  beginAttack(atk: EnemyAttackDef): void {
     this.attack = atk;
     this.strikeDone = 0;
     this.glinted = 0;
@@ -518,6 +557,7 @@ export class Enemy implements Hurtbox {
       if (t - scale <= ticks(s.from)) {
         this.sim.emit({ type: 'enemySwing', pos: v3(this.pos.x, this.pos.y + 1, this.pos.z) });
         if (atk.shock) this.sim.emit({ type: 'enemyShock', pos: v3(this.pos.x, this.pos.y, this.pos.z), radius: atk.shock });
+        if (atk.ring) this.sim.rings.cast(this, atk.ring.speed, atk.ring.max, atk.ring.damage);
         if (atk.shot) {
           const at = v3(p.pos.x, p.pos.y + 1.05, p.pos.z);
           this.sim.projectiles.fire(this, this.muzzle(), at, atk.shot.speed, atk.shot.radius, s.damage, s.push);
@@ -653,5 +693,18 @@ const STATES: Record<EnemyState, StateDef<Enemy, EnemyState>> = {
       }
     },
   },
+  zafarse: {
+    update(e, dt) {
+      const k = e.fsm.t / HOP;
+      const s = k < 0.75 ? 13 * (1 - k) : 0;
+      e.vel.x = Math.sin(e.duel!.hopYaw) * s;
+      e.vel.z = Math.cos(e.duel!.hopYaw) * s;
+      e.face(yawTo(e.pos, e.sim.player.pos), 14, dt);
+      if (k >= 1) e.fsm.go('acoso');
+    },
+  },
+  // De estos dos sale cuando lo dice el combate del jefe (`boss.ts`).
+  rito: { update: (e, dt) => e.brake(40, dt) },
+  rendido: { update: (e, dt) => e.brake(40, dt) },
   muerto: { update() {} },
 };

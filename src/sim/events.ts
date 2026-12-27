@@ -51,12 +51,14 @@ export type SimEvent =
   | { type: 'seal'; targetId: number; pos: Vec3; count: number }
   | { type: 'detonate'; pos: Vec3; count: number; radius: number; yaw: number }
   | { type: 'dodge'; pos: Vec3; yaw: number; air: boolean }
+  /** Un duelista se quita de encima. */
+  | { type: 'hop'; pos: Vec3; yaw: number }
   | { type: 'perfect'; pos: Vec3 }
   | { type: 'parryStart' }
   | { type: 'parry'; pos: Vec3 }
   | { type: 'playerHit'; pos: Vec3; yaw: number; damage: number; staggered: boolean }
   | { type: 'playerDeath'; pos: Vec3 }
-  | { type: 'respawn'; pos: Vec3 }
+  | { type: 'respawn'; pos: Vec3; yaw: number }
   | { type: 'jump'; pos: Vec3; kind: 'suelo' | 'doble' | 'pisotón' | 'pared' }
   /** `load`: peso de lo que lleva encima, de 0 a 1. */
   | { type: 'land'; pos: Vec3; speed: number; load: number }
@@ -68,4 +70,23 @@ export type SimEvent =
   | { type: 'guardBreak'; pos: Vec3 }
   | { type: 'death'; enemyId: number; kind: EnemyId; pos: Vec3; yaw: number; last: boolean }
   | { type: 'spawn'; pos: Vec3 }
-  | { type: 'bell'; pos: Vec3; calls: number };
+  | { type: 'bell'; pos: Vec3; calls: number }
+  /** Onda por el suelo. */
+  | { type: 'ring'; pos: Vec3; max: number }
+  // --- Región
+  | { type: 'checkpoint'; pos: Vec3; name: string; first: boolean }
+  | { type: 'chime'; id: string; pos: Vec3 }
+  /** Algo detenido vuelve a moverse, y llega a su sitio. */
+  | { type: 'mover'; id: string; pos: Vec3; look: 'puerta' | 'escombro'; end: boolean }
+  | { type: 'encounter'; id: string; on: boolean; pos: Vec3 }
+  | { type: 'echoHeard'; id: string; text: string; pos: Vec3 }
+  | { type: 'learned'; id: string }
+  /** Entra el jefe, cambia de fase, se hunde el suelo, cae de rodillas, el remate y el final. */
+  | { type: 'bossEnter'; pos: Vec3 }
+  | { type: 'bossPhase'; phase: number; pos: Vec3 }
+  | { type: 'crumble'; pos: Vec3 }
+  | { type: 'bossKneel'; pos: Vec3 }
+  | { type: 'finale'; pos: Vec3 }
+  | { type: 'regionDone' }
+  /** Hay algo nuevo que guardar. */
+  | { type: 'progress' };

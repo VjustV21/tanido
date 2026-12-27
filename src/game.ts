@@ -419,7 +419,7 @@ export class Game {
     const foe = p.target;
     const air = foe?.alive && !p.grounded && foe.sinceHit < 45 ? (this.enemies.drawn.get(foe.id) ?? null) : null;
     let crowd = 0;
-    for (const e of sim.enemies) if (e.def.brain === 'acoso' && distXZ(e.pos, p.pos) < 10) crowd++;
+    for (const e of sim.enemies) if (e.foe && distXZ(e.pos, p.pos) < 10) crowd++;
     // En pausa la cámara se queda donde está: al volver, el encuadre es el mismo.
     this.camera.update(this.menu.open ? 0 : dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics, air, crowd);
     this.performer.updateFx(sdt, this.camera.cam);

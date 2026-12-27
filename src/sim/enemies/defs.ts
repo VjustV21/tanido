@@ -1,6 +1,6 @@
 import type { HitShape } from '../combat/types';
 
-export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan';
+export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero';
 /** Cuántos de cada. */
 export type Squad = Partial<Record<HostileId, number>>;
 export type EnemyId = HostileId | 'muneco' | 'muneco_blindado' | 'metronomo' | 'campanilla';
@@ -30,9 +30,13 @@ export interface EnemyAttackDef {
   shock?: number;
   /** `false`: el destello es coral y solo vale esquivar. */
   parryable: boolean;
+  /** Fases del jefe en que lo usa, de la primera a la última. */
+  phase?: readonly [number, number];
+  /** Cada golpe suelta una onda por el suelo. */
+  ring?: { speed: number; max: number; damage: number };
 }
 
-export type Brain = 'acoso' | 'muneco' | 'metronomo' | 'campana';
+export type Brain = 'acoso' | 'duelo' | 'muneco' | 'metronomo' | 'campana';
 
 export interface EnemyDef {
   id: EnemyId;
@@ -55,6 +59,12 @@ export interface EnemyDef {
   steady?: number;
   /** Distancia a la que ronda sin turno. */
   ring?: readonly [number, number];
+  /** Parte del desgaste de guardia que le hacen los golpes. Las paradas no se rebajan. */
+  stubborn?: number;
+  /** Cuánto se queda abierto al perder la guardia, en ms. */
+  opening?: number;
+  /** Ni despega ni se deja arrastrar: jefes. */
+  rooted?: boolean;
   /** Altura de vuelo. */
   fly?: number;
   /** Pelea de lejos: busca línea de tiro y retrocede si te acercas. */
@@ -192,6 +202,74 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
         id: 'carga', name: 'Procesión', windup: 900, glint: 160,
         strikes: [{ from: 920, to: 1240, shape: claw(1.9, 75), damage: 15, push: 14 }],
         recovery: 900, range: 9.5, minRange: 4.6, trackUntil: 820, lunge: { from: 900, to: 1200, dist: 9, timed: true }, parryable: true,
+      },
+    ],
+  },
+  /**
+   * Jefe. Machacar su guardia no lo abre: una parada y su contraataque, sí. También tres paradas. Los avisos coral (rebato, ondas) no se
+   * paran: enseñan a esquivar y a saltar. En la segunda fase rompe el compás; en la tercera, enlaza.
+   */
+  campanero: {
+    id: 'campanero', name: 'El Campanero Hueco', brain: 'duelo', hp: 4600, radius: 0.7, height: 2.6,
+    anchored: false, immortal: false, guard: 225, mass: 4, steady: 6500, rooted: true, stubborn: 0.3, opening: 2700, ring: [3.2, 4.8], walk: 2.9, run: 7.6,
+    attacks: [
+      {
+        id: 'maitines', name: 'Toque de maitines', windup: 640,
+        strikes: [{ from: 640, to: 760, shape: claw(3.3, 80), damage: 13, push: 7 }],
+        recovery: 600, range: 3.8, trackUntil: 540, lunge: { from: 570, to: 720, dist: 2 }, parryable: true, phase: [1, 2],
+      },
+      {
+        id: 'vaiven', name: 'Vaivén', windup: 660,
+        strikes: [
+          { from: 660, to: 760, shape: claw(3.3, 80), damage: 10, push: 3 },
+          { from: 1180, to: 1280, shape: claw(3.3, 80), damage: 10, push: 3 },
+          { from: 1760, to: 1880, shape: claw(3.6, 90), damage: 17, push: 9 },
+        ],
+        recovery: 820, range: 3.6, trackUntil: 1660, lunge: { from: 600, to: 1820, dist: 5.5 }, parryable: true,
+      },
+      {
+        id: 'cuerda', name: 'Cuerda tensa', windup: 780, glint: 185,
+        strikes: [{ from: 800, to: 1100, shape: claw(2.1, 60), damage: 17, push: 10 }],
+        recovery: 760, range: 11.5, minRange: 4.4, trackUntil: 700, lunge: { from: 780, to: 1060, dist: 9.6, timed: true }, parryable: true,
+      },
+      {
+        id: 'rebato', name: 'A rebato', windup: 1000,
+        strikes: [{ from: 1000, to: 1090, shape: { kind: 'arc', radius: 5, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 21, push: 11 }],
+        recovery: 1050, range: 4.4, weight: 0.65, trackUntil: 700, shock: 5, parryable: false,
+      },
+      {
+        id: 'ras', name: 'Tañido a ras', windup: 920,
+        strikes: [{ from: 920, to: 1000, shape: { kind: 'arc', radius: 2.4, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 16, push: 9 }],
+        recovery: 900, range: 13, minRange: 3, weight: 0.8, trackUntil: 760, shock: 2.4, parryable: false, phase: [2, 2], ring: { speed: 10.5, max: 15, damage: 14 },
+      },
+      {
+        // Dos rápidos y uno que se hace esperar: responder al destello vale, contar no.
+        id: 'quebrado', name: 'Compás quebrado', windup: 620,
+        strikes: [
+          { from: 620, to: 710, shape: claw(3.3, 80), damage: 10, push: 2 },
+          { from: 1090, to: 1180, shape: claw(3.3, 80), damage: 10, push: 2 },
+          { from: 2080, to: 2200, shape: claw(3.8, 100), damage: 21, push: 11 },
+        ],
+        recovery: 900, range: 3.8, trackUntil: 1980, lunge: { from: 560, to: 2160, dist: 6 }, parryable: true, phase: [2, 3],
+      },
+      {
+        id: 'arrebato', name: 'Arrebato', windup: 600,
+        strikes: [
+          { from: 600, to: 690, shape: claw(3.3, 80), damage: 9, push: 2 },
+          { from: 1070, to: 1160, shape: claw(3.3, 80), damage: 9, push: 2 },
+          { from: 1540, to: 1630, shape: claw(3.3, 80), damage: 9, push: 2 },
+          { from: 2010, to: 2100, shape: claw(3.3, 80), damage: 9, push: 2 },
+          { from: 2660, to: 2780, shape: claw(3.8, 100), damage: 20, push: 12 },
+        ],
+        recovery: 1050, range: 4, weight: 1.2, trackUntil: 2560, lunge: { from: 540, to: 2720, dist: 9 }, parryable: true, phase: [3, 3],
+      },
+      {
+        id: 'doble_ras', name: 'Doble a muerto', windup: 920,
+        strikes: [
+          { from: 920, to: 1000, shape: { kind: 'arc', radius: 2.4, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 16, push: 9 },
+          { from: 1660, to: 1740, shape: { kind: 'arc', radius: 2.4, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 16, push: 9 },
+        ],
+        recovery: 950, range: 13, weight: 0.9, trackUntil: 1500, shock: 2.4, parryable: false, phase: [3, 3], ring: { speed: 11, max: 15, damage: 14 },
       },
     ],
   },

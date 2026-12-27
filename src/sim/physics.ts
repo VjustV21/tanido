@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DT } from '../core/time';
 import type { Vec3 } from '../core/math';
-import type { LevelDef } from './level/types';
+import type { LevelDef, Solid } from './level/types';
 
 // Grupos de colisión: (pertenencia << 16) | con quién choca.
 const STATIC = 0x0001;
@@ -64,26 +64,33 @@ export class Physics {
   private constructor(level: LevelDef) {
     this.world = new RAPIER.World({ x: 0, y: -22, z: 0 });
     this.world.timestep = DT;
-    for (const s of level.solids) {
-      const desc =
-        s.kind === 'box'
-          ? RAPIER.ColliderDesc.cuboid(s.h[0], s.h[1], s.h[2])
-          : RAPIER.ColliderDesc.cylinder(s.hh, s.r);
-      desc.setTranslation(s.c[0], s.c[1], s.c[2]);
-      if (s.kind === 'box' && s.ry) {
-        desc.setRotation({ x: 0, y: Math.sin(s.ry / 2), z: 0, w: Math.cos(s.ry / 2) });
-      }
-      desc.setCollisionGroups(groups(STATIC, CHARACTER | DEBRIS));
-      desc.setFriction(0.8);
-      const col = this.world.createCollider(desc);
-      if (s.kind === 'box' && s.runnable) this.runnable.add(col.handle);
-    }
+    for (const s of level.solids) this.addSolid(s);
     this.kcc = this.world.createCharacterController(0.03);
     this.kcc.setSlideEnabled(true);
     this.kcc.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
     this.kcc.enableAutostep(0.4, 0.2, false);
     // Un primer paso construye las estructuras de consulta.
     this.world.step();
+  }
+
+  /** Pieza del escenario. Quien la guarde puede moverla o quitarla después. */
+  addSolid(s: Solid): RAPIER.Collider {
+    const desc =
+      s.kind === 'box'
+        ? RAPIER.ColliderDesc.cuboid(s.h[0], s.h[1], s.h[2])
+        : RAPIER.ColliderDesc.cylinder(s.hh, s.r);
+    desc.setTranslation(s.c[0], s.c[1], s.c[2]);
+    if (s.kind === 'box' && s.ry) {
+      desc.setRotation({ x: 0, y: Math.sin(s.ry / 2), z: 0, w: Math.cos(s.ry / 2) });
+    }
+    desc.setCollisionGroups(groups(STATIC, CHARACTER | DEBRIS));
+    desc.setFriction(0.8);
+    const col = this.world.createCollider(desc);
+    if (s.kind === 'box' && s.runnable) this.runnable.add(col.handle);
+    return col;
+  }
+  removeSolid(col: RAPIER.Collider): void {
+    this.world.removeCollider(col, true);
   }
 
   addCharacter(radius: number, height: number): CharacterBody {

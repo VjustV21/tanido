@@ -21,7 +21,7 @@ import { Geo } from './geo';
 import { ATMOSPHERE_GLSL, fogUniforms, stylized } from './materials';
 import { PAL } from './palette';
 
-const SURFACE = { losa: PAL.stoneDark, muro: PAL.stone, columna: PAL.stoneLight, bronce: PAL.bronze } satisfies Record<Surface, unknown>;
+const SURFACE = { losa: PAL.stoneDark, muro: PAL.stone, columna: PAL.stoneLight, bronce: PAL.bronze, roca: PAL.indigoMid, madera: PAL.wood, teja: PAL.clothLight } satisfies Record<Surface, unknown>;
 
 /** Escenario: geometría estática fundida en pocas mallas, cielo, luces y el hito del horizonte. */
 export class Scenery {

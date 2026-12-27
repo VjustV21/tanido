@@ -107,6 +107,8 @@ export class Player implements Hurtbox {
   /** Ha cambiado de arma durante el ataque en curso: la recuperación se puede cortar. */
   private swapped = false;
   hook: Hook | null = null;
+  /** Argolla de la que acaba de salir despedida: no vuelve a morder hasta pisar suelo o pared. */
+  spent: Vec3 | null = null;
   private hookRest = 0;
   attack: AttackDef | null = null;
   attackButton: AttackButton = 'light';
@@ -229,6 +231,7 @@ export class Player implements Hurtbox {
   }
 
   private touchDown(): void {
+    this.spent = null;
     this.refreshAir();
     this.sim.emit({ type: 'land', pos: v3(this.pos.x, this.pos.y, this.pos.z), speed: this.fallSpeed, load: this.handling.load });
   }
@@ -250,7 +253,7 @@ export class Player implements Hurtbox {
     if (!this.lock) return;
     if (!this.lock.alive) {
       // Muere el objetivo: salta al siguiente enemigo de verdad, no a un muñeco.
-      this.lock = lockCandidate(this.pos, input.camYaw, enemies.filter((e) => e.def.brain === 'acoso'));
+      this.lock = lockCandidate(this.pos, input.camYaw, enemies.filter((e) => e.foe));
     } else if (distXZ(this.pos, this.lock.pos) > LOCK_BREAK) {
       this.lock = null;
     } else if (input.pressed & Act.targetNext) {
@@ -589,7 +592,7 @@ export class Player implements Hurtbox {
     const first = done.size === 0;
     this.batProjectiles(h, reach);
     for (const e of this.sim.enemies) {
-      if (!e.alive || done.has(e.id) || !overlaps(h.shape, this.pos, this.yaw, e, reach)) continue;
+      if (!e.alive || e.immune || done.has(e.id) || !overlaps(h.shape, this.pos, this.yaw, e, reach)) continue;
       if (def.sustain && distXZ(this.pos, e.pos) - e.radius > this.beam) continue;
       const out = distXZ(this.pos, e.pos) > 0.3 ? yawTo(this.pos, e.pos) : this.yaw;
       const round = h.pull !== undefined || (h.shape.kind === 'arc' && h.shape.halfAngle >= 180);
@@ -697,6 +700,7 @@ export class Player implements Hurtbox {
     this.vel.z *= k;
     // La argolla te catapulta; el enemigo te deja encima, lista para golpear.
     this.vel.y = h.anchor ? 14.5 : 5.5;
+    this.spent = h.anchor;
     this.airT = 999;
     this.refreshAir();
     this.endHook();
@@ -773,6 +777,12 @@ export class Player implements Hurtbox {
     const t = this.fsm.t;
     if (this.act((a) => a === 'dodge' || !parryActive(t))) return;
     if (t >= ticks(PARRY_MS + PARRY_RECOVERY_MS)) this.fsm.go(this.grounded ? 'suelo' : 'aire');
+  }
+
+  /** Alguien está a merced: el próximo golpe es el contraataque, y va a por él. */
+  openCounter(e: Enemy): void {
+    this.counter = Math.max(this.counter, 4);
+    this.parriedBy = e;
   }
 
   /** Un ataque enemigo alcanza a la Tañedora. */
@@ -881,6 +891,7 @@ export class Player implements Hurtbox {
   }
 
   startWall(): void {
+    this.spent = null;
     this.refreshAir();
     this.vel.y = Math.max(this.vel.y * 0.5, 3.2);
     this.sim.emit({ type: 'wallrun', pos: v3(this.pos.x, this.pos.y, this.pos.z) });
