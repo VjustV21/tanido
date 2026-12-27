@@ -1,4 +1,4 @@
-import { Group, Vector3, type Camera, type Object3D } from 'three';
+import { Group, Mesh, MeshStandardMaterial, Vector3, type Camera, type Object3D } from 'three';
 import { damp } from '../core/math';
 import { ticks } from '../core/time';
 import type { Enemy } from '../sim/enemies/enemy';
@@ -56,6 +56,13 @@ export class Performer {
     const cloth = stylized({ instanced: false, rim: 0.4 });
     this.scarves = look.cloth.map((c) => new Scarf(group, cloth, c));
     this.flair = look.flair?.(group, this.fx, this.rig) ?? null;
+  }
+
+  /** Oscurece cuerpo, armas y telas: 1 es a plena luz. El resplandor propio no cambia. */
+  shade(k: number): void {
+    this.group.traverse((o) => {
+      if (o instanceof Mesh && o.material instanceof MeshStandardMaterial) o.material.color.setScalar(k);
+    });
   }
 
   onEvent(e: SimEvent, p: Player): void {

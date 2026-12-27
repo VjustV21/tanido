@@ -21,7 +21,7 @@ const DIST = process.env.TANIDO_DIST ?? new URL('../dist', import.meta.url).path
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 
 /** Sirve dist/ y abre el juego. `query` por defecto expone window.tanido. */
-export async function launch({ width = 1280, height = 720, query = '?prueba' } = {}) {
+export async function launch({ width = 1280, height = 720, query = '?prueba', scale = 1 } = {}) {
   // Servidor estático mínimo en un puerto libre: varias pruebas pueden correr en paralelo.
   const server = createServer(async (req, res) => {
     const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -37,7 +37,7 @@ export async function launch({ width = 1280, height = 720, query = '?prueba' } =
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
   const { port } = server.address();
   const browser = await playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage({ viewport: { width, height } });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall') && errors.push(m.text()));

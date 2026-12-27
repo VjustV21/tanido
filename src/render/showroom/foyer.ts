@@ -17,12 +17,15 @@ const FOV = 30;
 const GAP = 1.9;
 const FRONT = 0.95;
 const BACK = -0.75;
+/** Luz que recibe quien espera su turno. */
+const DIM = 0.42;
 
 interface Actor {
   who: Character;
   sim: Simulation;
   performer: Performer;
   x: number;
+  light: number;
 }
 
 /** `portada`: solo el elegido, junto al menú. `elenco`: todos, para elegir. */
@@ -67,8 +70,9 @@ export class Foyer {
       sim.player.weapon = who.look.shows;
       const x = (i - (cast.length - 1) / 2) * GAP;
       sim.player.respawnAt(x, 0.02, who.def.id === chosen ? FRONT : BACK, 0);
-      return { who, sim, performer, x };
+      return { who, sim, performer, x, light: who.def.id === chosen ? 1 : DIM };
     });
+    for (const a of this.actors) a.performer.shade(a.light);
     this.resize(16, 9);
     // Las telas ya cuelgan quietas en el primer cuadro.
     for (let i = 0; i < 60; i++) for (const a of this.actors) this.walk(a);
@@ -143,6 +147,8 @@ export class Foyer {
       const mine = a.who.def.id === this.chosen;
       if (mine) lead = a;
       a.performer.group.visible = mine || cast;
+      const light = damp(a.light, mine ? 1 : DIM, 6, dt);
+      if (Math.abs(light - a.light) > 1e-4) a.performer.shade((a.light = light));
       a.performer.update(a.sim.player, { alpha, dt, sdt: dt });
     }
     const first = dt === 0;
