@@ -1,0 +1,75 @@
+import type { Settings } from '../core/settings';
+import { keyName, padName, type Control } from '../input/bindings';
+import type { InputManager } from '../input/input';
+
+/** Entrada de la interfaz que no es una acción del juego. */
+export type Hint = { key: readonly string[]; pad: readonly PadHint[] };
+export type PadHint = number | 'LS' | 'RS' | 'dpad';
+
+const NS = 'http://www.w3.org/2000/svg';
+function svg(box: string, draw: string, cls = ''): SVGSVGElement {
+  const n = document.createElementNS(NS, 'svg');
+  n.setAttribute('viewBox', box);
+  n.setAttribute('aria-hidden', 'true');
+  if (cls) n.setAttribute('class', cls);
+  n.innerHTML = draw;
+  return n;
+}
+const badge = (cls: string, label: string, body: string | Node): HTMLElement => {
+  const n = document.createElement('kbd');
+  n.className = cls;
+  n.setAttribute('aria-label', label);
+  n.append(body);
+  return n;
+};
+
+const LETTERS = ['A', 'B', 'X', 'Y'];
+const SHAPES = [
+  '<path d="M6 6 18 18M18 6 6 18"/>', '<circle cx="12" cy="12" r="7"/>', '<rect x="5.5" y="5.5" width="13" height="13"/>', '<path d="M12 4.5 20 18.5H4z"/>',
+];
+const SHOULDER = [['LB', 'RB', 'LT', 'RT'], ['L1', 'R1', 'L2', 'R2']] as const;
+
+function padGlyph(b: PadHint, shapes: boolean): HTMLElement {
+  if (b === 'dpad' || (typeof b === 'number' && b >= 12 && b <= 15)) {
+    const arm = b === 12 ? 'M9.5 3h5v6h-5z' : b === 13 ? 'M9.5 15h5v6h-5z' : b === 14 ? 'M3 9.5h6v5H3z' : b === 15 ? 'M15 9.5h6v5h-6z' : '';
+    return badge('boton suelto', b === 'dpad' ? 'Cruceta' : padName(b), svg('0 0 24 24', `<path class="hueco" d="M9 2.5h6V9h6.5v6H15v6.5H9V15H2.5V9H9z"/><path class="lleno" d="${arm}"/>`));
+  }
+  if (b === 'LS' || b === 'RS') return badge('boton suelto', b === 'LS' ? 'Stick izquierdo' : 'Stick derecho', svg('0 0 24 24', `<circle class="hueco" cx="12" cy="12" r="10"/><circle class="lleno" cx="12" cy="12" r="6.4"/><text x="12" y="15.6">${b === 'LS' ? 'L' : 'R'}</text>`));
+  const name = padName(b);
+  if (b < 4) return badge('boton', name, shapes ? svg('0 0 24 24', SHAPES[b]!, 'trazo') : LETTERS[b]!);
+  if (b < 8) return badge('boton hombro', name, SHOULDER[shapes ? 1 : 0][b - 4]!);
+  if (b === 10 || b === 11) return badge('boton', name, b === 10 ? 'L3' : 'R3');
+  return badge('boton hombro', name, name);
+}
+
+const MOUSE: Record<string, string> = {
+  Mouse0: '<path class="lleno" d="M11.2 2.6V10H5.5V8.4a5.8 5.8 0 0 1 5.7-5.8z"/>',
+  Mouse2: '<path class="lleno" d="M12.8 2.6V10h5.7V8.4a5.8 5.8 0 0 0-5.7-5.8z"/>',
+  Mouse1: '<rect class="lleno" x="10.6" y="4.4" width="2.8" height="5.4" rx="1.4"/>',
+  Wheel: '<rect class="lleno" x="10.6" y="4.4" width="2.8" height="5.4" rx="1.4"/><path class="trazo" d="M1.5 9 3 6.5 4.5 9M1.5 14 3 16.5 4.5 14"/>',
+  Drag: '<path class="lleno" d="M11.2 2.6V10H5.5V8.4a5.8 5.8 0 0 1 5.7-5.8z"/><path class="trazo" d="M3 13 .8 15.2 3 17.4M21 13l2.2 2.2L21 17.4"/>',
+};
+const MOUSE_LABEL: Record<string, string> = { Wheel: 'Rueda del ratón', Drag: 'Arrastrar con el ratón' };
+
+function keyGlyph(code: string): HTMLElement {
+  const mouse = MOUSE[code];
+  if (mouse) return badge('boton suelto', MOUSE_LABEL[code] ?? keyName(code), svg('0 0 24 24', `<rect class="hueco" x="5.5" y="2.5" width="13" height="19" rx="6.5"/>${mouse}`));
+  return badge('tecla', keyName(code), keyName(code));
+}
+
+/** Iconos de una acción de la interfaz en el dispositivo que se está usando. */
+export const hintGlyphs = (h: Hint, input: InputManager): HTMLElement[] =>
+  input.device === 'mando' ? h.pad.map((b) => padGlyph(b, input.shapes)) : h.key.map(keyGlyph);
+
+/** Icono de una acción del juego, con la asignación actual. */
+export function controlGlyph(c: Control, s: Settings, input: InputManager): HTMLElement {
+  const { key, pad } = s.bindings[c];
+  if (input.device !== 'mando') return key ? keyGlyph(key) : badge('tecla', 'Sin asignar', '—');
+  return pad >= 0 ? padGlyph(pad, input.shapes) : badge('boton', 'Sin asignar', '—');
+}
+
+/** Siluetas de las armas, para la lista. */
+export const WEAPON_ICON = {
+  badajo: (): SVGSVGElement => svg('0 0 48 48', '<path d="M8 43 28 17"/><path class="lleno" d="M27 20.5C24.5 14 28 7.5 34.5 4.5l3-2 1.6 3 3 2.4-1.2 3.3C39.5 17.5 34.5 22.5 27 20.5z"/><path class="grieta" d="m31 17 3-3.6-.6-2.4 4-4.5"/>'),
+  cuerdas: (): SVGSVGElement => svg('0 0 48 48', '<ellipse cx="17" cy="19" rx="11" ry="13"/><ellipse cx="17" cy="19" rx="6.5" ry="8.5"/><path d="M27.5 23c6 2 9.5 6 6.5 10-2 3-6 2-5 6"/><path class="lleno" d="m26.5 38.5 5 .5-1.5 6.5h-2.5z"/><path class="grieta" d="M17 6V2.5M13.5 3h7"/>'),
+} as const;

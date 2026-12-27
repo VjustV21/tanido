@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, Scene, Vector2, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, Scene, Vector2, WebGLRenderTarget, WebGLRenderer, type Camera } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -11,6 +11,7 @@ export class View {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   private composer: EffectComposer | null = null;
+  private pass: RenderPass | null = null;
   private quality: Quality | null = null;
   private scale = 1;
   private slowFrames = 0;
@@ -47,7 +48,7 @@ export class View {
       if (this.quality !== 'baja') {
         const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: this.quality === 'alta' ? 4 : 0 });
         const c = new EffectComposer(this.renderer, target);
-        c.addPass(new RenderPass(this.scene, cam.cam));
+        c.addPass((this.pass = new RenderPass(this.scene, cam.cam)));
         const bloom = new UnrealBloomPass(new Vector2(4, 4), 0.42, 0.55, 0.92);
         // Medio tamaño: a la vista es igual y cuesta una cuarta parte.
         const size = bloom.setSize.bind(bloom);
@@ -78,9 +79,13 @@ export class View {
     }
   }
 
-  render(cam: FollowCamera): void {
+  /** Dibuja la partida o, si se indica, otra escena con la misma cadena de imagen. */
+  render(cam: Camera, scene: Scene = this.scene): void {
     this.renderer.info.reset();
-    if (this.composer) this.composer.render();
-    else this.renderer.render(this.scene, cam.cam);
+    if (this.composer) {
+      this.pass!.scene = scene;
+      this.pass!.camera = cam;
+      this.composer.render();
+    } else this.renderer.render(scene, cam);
   }
 }

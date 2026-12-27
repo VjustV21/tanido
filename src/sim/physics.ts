@@ -137,4 +137,9 @@ export class Physics {
   step(): void {
     this.world.step();
   }
+
+  /** Devuelve la memoria de WebAssembly. Después no se puede usar. */
+  dispose(): void {
+    this.world.free();
+  }
 }

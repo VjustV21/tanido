@@ -6,6 +6,9 @@ type Roots = Record<keyof typeof ROOTS, string>;
 export interface WeaponDef {
   id: WeaponId;
   name: string;
+  /** Para qué sirve, en dos verbos, y qué es. Lo muestran la lista de golpes y la pantalla de Equipo. */
+  style: string;
+  about: string;
   attacks: Readonly<Record<string, AttackDef>>;
   roots: Roots;
   /** Cadena ligera de tierra, cadena aérea y remate pesado según cuántos ligeros van. */
@@ -16,11 +19,15 @@ export interface WeaponDef {
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   badajo: {
-    id: 'badajo', name: 'Badajo', attacks: BADAJO, roots: ROOTS,
+    id: 'badajo', name: 'Badajo', style: 'rompe y derriba',
+    about: 'Martillo hecho del badajo de la campana partida. Pega de cerca y revienta guardias.',
+    attacks: BADAJO, roots: ROOTS,
     ground: ['l1', 'l2', 'l3', 'l4'], air: ['a1', 'a2', 'a3', 'a4'], finish: ['h1', 'lh', 'llh', 'lllh'],
   },
   cuerdas: {
-    id: 'cuerdas', name: 'Cuerdas', attacks: CUERDAS,
+    id: 'cuerdas', name: 'Cuerdas', style: 'juntan y elevan',
+    about: 'Dos cuerdas de campana, una en cada cadera. Llegan lejos, atrapan y suben al grupo.',
+    attacks: CUERDAS,
     roots: {
       light: 'c1', heavy: 'ch1', launcher: 'claunch', airLight: 'ca1', airHeavy: 'pesca', airLauncher: 'crelift',
       dodgeLight: 'cestela', counter: 'ccontra',

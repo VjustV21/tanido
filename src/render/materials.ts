@@ -10,6 +10,10 @@ export const fogUniforms = {
   uFogGlow: { value: PAL.coral.clone().multiplyScalar(0.62) },
   uBellDir: { value: BELL_DIR },
   uDensity: { value: 0.0125 },
+  /** Distancia a la que lo cercano se desvanece: 1 en combate, casi nada al inspeccionar. */
+  uNear: { value: 1 },
+  /** Luz de contorno: violeta en la partida, coral en la pantalla de Equipo. */
+  uRim: { value: new Color(0.36, 0.38, 0.85) },
 };
 
 /** Color de atmósfera en una dirección. Lo comparten niebla y cielo para que el borde no exista. */
@@ -74,6 +78,7 @@ varying float vGlow; varying vec3 vWorld;
 ${opts.instanced ? 'varying vec4 vFlash;' : ''}
 ${opts.braid ? 'varying vec2 vWeave;' : ''}
 ${opts.veil ? 'uniform vec3 uFocus;' : ''}
+uniform float uNear; uniform vec3 uRim;
 ${ATMOSPHERE_GLSL}
 // Trama 4x4: lo que se pega a la cámara se desvanece en vez de tapar el combate.
 float bayer(vec2 p){ vec2 a = mod(floor(p), 4.0); vec2 b = floor(a * 0.5); vec2 c = mod(a, 2.0);
@@ -82,7 +87,7 @@ float bayer(vec2 p){ vec2 a = mod(floor(p), 4.0); vec2 b = floor(a * 0.5); vec2 
       .replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
-${fades ? `float keep = smoothstep(${near[0].toFixed(1)}, ${near[1].toFixed(1)}, length(vWorld - cameraPosition));` : ''}
+${fades ? `float keep = smoothstep(${near[0].toFixed(1)} * uNear, ${near[1].toFixed(1)} * uNear, length(vWorld - cameraPosition));` : ''}
 ${opts.veil ? `// Quien se cruza entre la cámara y la Tañedora se vuelve trama: nunca la tapa.
 vec3 sight = uFocus - cameraPosition; float far = length(sight); sight /= far;
 float along = dot(vWorld - cameraPosition, sight);
@@ -110,7 +115,7 @@ float ember = copper * groove;`
         `#include <emissivemap_fragment>
 totalEmissiveRadiance += ${opts.braid ? '(vColor.rgb * groove * 0.7 + vec3(1.0, 0.36, 0.2) * ember * 1.6)' : 'vColor.rgb'} * vGlow${opts.instanced ? ' * (1.0 + vFlash.a)' : ''};
 float rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
-totalEmissiveRadiance += vec3(0.36, 0.38, 0.85) * rimF * ${rim.toFixed(2)};
+totalEmissiveRadiance += uRim * rimF * ${rim.toFixed(2)};
 ${opts.instanced ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,
       )
       .replace(

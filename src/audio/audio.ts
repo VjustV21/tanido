@@ -186,6 +186,10 @@ export class AudioEngine {
   }
 
   private weapon: WeaponId = 'badajo';
+  /** Arma cuyo timbre llevan los próximos impactos. */
+  setWeapon(w: WeaponId): void {
+    this.weapon = w;
+  }
 
   onEvent(e: SimEvent): void {
     switch (e.type) {

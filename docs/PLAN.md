@@ -22,12 +22,16 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
 - **Oleadas**: seis, en `src/sim/waves.ts`; la última junta a veinte de los cinco tipos.
 - **Música**: siete capas en `src/audio/score.ts`.
 
+## Añadido tras la fase 2: pantalla de Equipo
+
+- En la pausa siempre, y en el menú principal si hay partida guardada. Las dos armas, su ficha y los 22 movimientos en vivo.
+- Queda para la fase 4: movimientos por desbloquear (el soporte está hecho) y reliquias (no se muestran).
+
 ## Reparto de lo que el encargo no asigna a una fase
 
 - **Fase 1**: doble salto, carrera por paredes, reaparición, reasignación de controles, opciones de
   sacudida y destellos, dificultad y límite de atacantes simultáneos. Son la base sobre la que se
   juzga el combate y salen más caros si se añaden después.
 - **Fase 2**: el gancho, porque comparte lógica con las Cuerdas (atraer / ir hacia el enemigo).
-- **Fase 3**: guardado de partida. En la fase 1 solo se guardan opciones y controles: aún no hay
-  progreso que guardar.
+- **Fase 3**: guardado de partida. Por ahora solo se guardan opciones, controles y el arma elegida.
 - **Fase 4**: árbol de habilidades, reliquias, atajos y secretos.

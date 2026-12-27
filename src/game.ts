@@ -1,34 +1,32 @@
-import { Color, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { AudioEngine } from './audio/audio';
-import { DEG, clamp, damp, distXZ } from './core/math';
+import { clamp, distXZ } from './core/math';
+import { loadGame, saveGame, type SaveGame } from './core/save';
 import { loadSettings, saveSettings } from './core/settings';
-import { DT, ticks } from './core/time';
+import { DT } from './core/time';
 import { InputManager } from './input/input';
 import { Rumble } from './input/rumble';
 import { FollowCamera } from './render/camera';
 import { DebugDraw } from './render/debugDraw';
 import { EnemyRigs } from './render/enemyRig';
-import { Effects } from './render/fx/effects';
-import { Scarf } from './render/fx/scarf';
-import { Trail } from './render/fx/trail';
-import { focus, stylized } from './render/materials';
-import { PlayerRig } from './render/playerRig';
+import type { Effects } from './render/fx/effects';
+import { focus } from './render/materials';
+import { Performer } from './render/performer';
+import type { PlayerRig } from './render/playerRig';
 import { Scenery } from './render/scenery';
+import { Showroom } from './render/showroom/showroom';
 import { View } from './render/view';
-import { WHIP_FEEL } from './render/whips/clips';
 import { RANKS } from './sim/combat/resonance';
+import type { WeaponId } from './sim/combat/types';
 import { TEST_ROOM } from './sim/level/testRoom';
 import type { SimEvent } from './sim/events';
 import { Simulation } from './sim/sim';
 import { DebugPanel } from './ui/debugPanel';
+import { Equipment } from './ui/equipment';
 import { Hud } from './ui/hud';
 import { Menu } from './ui/menu';
 
 const MAX_STEPS = 5;
-/** La estela se calienta con la Resonancia: del coral al blanco. */
-const TRAIL = [[1, 0.42, 0.33], [1, 0.42, 0.33], [1.1, 0.5, 0.3], [1.2, 0.62, 0.3], [1.25, 0.78, 0.36], [1.3, 1.05, 0.8]].map(([r, g, b]) => new Color(r, g, b));
-const TRAIL_GOLD = new Color(1.5, 0.95, 0.35);
-
 /** Une simulación (60 Hz fijos) y presentación (a la frecuencia de la pantalla). */
 export class Game {
   readonly settings = loadSettings();
@@ -40,18 +38,20 @@ export class Game {
   readonly menu: Menu;
   readonly debug: DebugPanel;
   private readonly rumble: Rumble;
+  private readonly performer: Performer;
   private readonly rig: PlayerRig;
-  private readonly enemies: EnemyRigs;
   private readonly fx: Effects;
-  private readonly trail: Trail;
-  private readonly scarves: Scarf[];
+  private readonly enemies: EnemyRigs;
   private readonly scenery: Scenery;
   private readonly debugDraw: DebugDraw;
   private acc = 0;
   private last = 0;
-  private clock = 0;
-  private stepClock = 0;
   private perf = { fps: 60, simMs: 0, frameMs: 16, draws: 0, tris: 0, ratio: 1 };
+  /** Partida guardada: aparece al entrar por primera vez en la sala. */
+  save: SaveGame | null = loadGame();
+  /** Pantalla de Equipo. Mientras está abierta, la partida ni avanza ni se dibuja. */
+  readonly equipment: Equipment;
+  showroom: Showroom | null = null;
   /** En modo manual el bucle no avanza solo: lo conducen las pruebas. */
   manual = false;
 
@@ -70,23 +70,25 @@ export class Game {
     this.rumble = new Rumble(this.settings, () => this.input.device === 'mando');
     this.hud = new Hud(host, this.settings);
     this.scenery = new Scenery(scene, sim.level);
-    this.rig = new PlayerRig(scene);
-    this.enemies = new EnemyRigs(scene);
-    this.rig.whip.onStow = () => this.audio.play('whip', { gain: 0.4, rate: 1.5 });
-    this.rig.whip.onSlam = (at, yaw) => this.fx.lashGround(at, yaw);
-    this.fx = new Effects(scene, {
+    this.performer = new Performer(scene, {
       shake: (n) => this.camera.shake(n),
       kick: (n) => this.camera.kick(n),
       screenFlash: (k, n) => this.hud.flash(k, n),
     });
-    this.trail = new Trail(scene);
-    const cloth = stylized({ instanced: false, rim: 0.4 });
-    this.scarves = [new Scarf(scene, cloth, 0), new Scarf(scene, cloth, 2.4)];
+    this.rig = this.performer.rig;
+    this.fx = this.performer.fx;
+    this.rig.whip.onStow = () => this.audio.play('whip', { gain: 0.4, rate: 1.5 });
+    this.performer.onStep = (sprint) => this.audio.play('step', { gain: sprint ? 1.4 : 1 });
+    this.enemies = new EnemyRigs(scene);
     this.debugDraw = new DebugDraw(scene);
     this.menu = new Menu(host, this.settings, this.input);
+    this.equipment = new Equipment(host, this.settings, this.input);
+    this.wireEquipment();
+    if (this.save) sim.player.weapon = this.save.weapon;
     this.debug = new DebugPanel(host, () => this.sim);
 
     this.menu.onPlay = () => {
+      if (!this.save) this.keep(this.sim.player.weapon);
       this.audio.start();
       this.applySettings();
       this.input.release();
@@ -97,7 +99,10 @@ export class Game {
     this.menu.onRestart = () => void this.restart();
     this.menu.onChange = () => this.applySettings();
     this.menu.onSound = () => this.audio.play('ui');
-    this.input.onDevice = (d) => this.hud.drawHints(d);
+    this.input.onDevice = (d) => {
+      this.hud.drawHints(d);
+      if (this.equipment.open) this.equipment.redraw();
+    };
     this.input.onKey = (code, e) => this.onKey(code, e);
     document.addEventListener('pointerlockchange', () => {
       // Escape suelta el puntero antes de llegar como tecla: es la señal de pausa.
@@ -122,7 +127,8 @@ export class Game {
     if (this.menu.open) {
       if (/^(Arrow|Space|Enter)/.test(code)) e.preventDefault();
       this.audio.start();
-      this.menu.key(code);
+      if (this.equipment.open) this.equipment.key(code);
+      else this.menu.key(code);
       return;
     }
     if (code === 'Escape') this.pause();
@@ -147,12 +153,58 @@ export class Game {
     const invincible = this.sim.debug.invincible;
     const old = this.sim;
     this.sim = await Simulation.create(TEST_ROOM, (Date.now() & 0xffff) + 1);
-    old.physics.world.free();
+    old.physics.dispose();
+    if (this.save) this.sim.player.weapon = this.save.weapon;
     this.sim.debug.invincible = invincible;
     this.acc = 0;
     this.enemies.reset();
     this.applySettings();
     this.camera.snap(new Vector3(this.sim.player.pos.x, 0, this.sim.player.pos.z), this.sim.level.spawn.yaw);
+  }
+
+  // --- Pantalla de Equipo ---------------------------------------------------
+
+  private keep(weapon: WeaponId): void {
+    this.save = { weapon };
+    this.menu.saved = true;
+    saveGame(this.save);
+  }
+
+  private wireEquipment(): void {
+    const { equipment, menu, audio } = this;
+    menu.saved = this.save !== null;
+    menu.onEquipment = () => {
+      this.input.release();
+      this.audio.setSlow(false);
+      equipment.show(this.sim.player.weapon);
+      this.hud.setVisible(false);
+      const room = Showroom.create(this.settings, this.sim.player.weapon, audio);
+      void room.then((r) => {
+        // Se cerró antes de terminar de montarse.
+        if (!equipment.open || this.showroom) return r.dispose();
+        this.showroom = r;
+        this.resize();
+        equipment.attach(r);
+      });
+    };
+    equipment.onSound = (kind) => {
+      if (kind === 'equipar') {
+        audio.play('toll', { gain: 0.32, rate: 1.7 });
+        audio.play('hookBite', { gain: 0.5 });
+      } else audio.play('ui', { gain: kind === 'elegir' ? 1 : 0.6 });
+    };
+    equipment.onEquip = (w) => {
+      // Solo cambia el arma: el ataque en curso acaba y la siguiente pulsación sigue desde su paso.
+      this.sim.player.weapon = w;
+      this.keep(w);
+    };
+    equipment.onLayout = () => this.showroom?.frameTo(equipment.stage());
+    equipment.onClose = () => {
+      this.showroom?.dispose();
+      this.showroom = null;
+      audio.setWeapon(this.sim.player.attack?.weapon ?? this.sim.player.weapon);
+      menu.show(menu.home, 'Equipo');
+    };
   }
 
   private applySettings(): void {
@@ -173,6 +225,8 @@ export class Game {
     this.camera.cam.updateProjectionMatrix();
     this.view.resize(w, h);
     this.hud.resize(w, h);
+    this.showroom?.resize(w, h);
+    this.showroom?.frameTo(this.equipment.stage());
   }
 
   start(): void {
@@ -196,6 +250,11 @@ export class Game {
   /** Avanza `dt` segundos reales: entrada, ticks que toquen y animación interpolada. */
   frame(dt: number): void {
     const nav = this.input.poll(dt);
+    if (this.equipment.open) {
+      this.equipment.pad(nav, dt);
+      this.showroom?.update(dt);
+      return;
+    }
     if (this.menu.open) this.menu.pad(nav);
     else if (nav.start) this.pause();
     const playing = !this.menu.open;
@@ -230,13 +289,9 @@ export class Game {
 
   private dispatch(e: SimEvent): void {
     // Hacia dónde barre el golpe: las chispas y la víctima salen por ahí.
-    if (e.type === 'hit' || e.type === 'hookGrab') {
-      const { attack, hook } = this.sim.player;
-      this.fx.lash = this.enemies.lash = attack?.weapon === 'cuerdas' ? WHIP_FEEL[attack.id]!.side * DEG : hook || e.type === 'hookGrab' ? 0 : null;
-    }
-    this.rig.onEvent(e);
+    if (e.type === 'hit' || e.type === 'hookGrab') this.fx.lash = this.enemies.lash = Performer.lashOf(e, this.sim.player);
+    this.performer.onEvent(e);
     this.enemies.onEvent(e);
-    this.fx.onEvent(e);
     this.audio.onEvent(e);
     this.rumble.onEvent(e);
     if (e.type === 'respawn') this.camera.snap(new Vector3(e.pos.x, e.pos.y, e.pos.z), this.sim.level.spawn.yaw);
@@ -253,49 +308,24 @@ export class Game {
   private animate(dt: number, sdt: number, alpha: number): void {
     const { sim, rig } = this;
     const p = sim.player;
-    this.clock += sdt;
     const slowed = sim.enemySlow > 0;
     const { rank } = sim.style;
     const ringing = sim.repique.active;
-    rig.heat = damp(rig.heat, rank * 0.22 + (ringing ? 1.8 : 0), 5, dt);
     focus.value.copy(rig.root).setY(rig.root.y + 1.2);
-    this.fx.rank = rank;
-    this.fx.repique = ringing;
     this.audio.setCombat(rank, sim.hostiles > 0, ringing);
-    rig.update(p, alpha, sdt, sim.enemies, this.enemies.drawn);
-    this.enemies.update(sim.enemies, sim.debris, sim.projectiles.items, alpha, sdt, slowed, this.clock);
-
-    const def = p.attack;
-    const t = p.fsm.t;
-    const live = def && t >= ticks(def.startup) * 0.45 && t <= ticks(def.startup + def.active) + 4;
-    // Entra y sale con rampa: sin ella la cinta empieza con un corte recto.
-    this.heat = damp(this.heat, !live ? 0 : def.hits[0]!.power === 'ligero' ? 0.6 : 0.95, 26, sdt);
-    if (sdt > 0) {
-      const frozen = p.freeze > 0;
-      this.trail.color.copy(ringing ? TRAIL_GOLD : TRAIL[rank]!);
-      for (const t of rig.whip.trails) t.edge.copy(this.trail.color).multiplyScalar(0.7 + rank * 0.12 + (ringing ? 0.3 : 0));
-      this.trail.update(rig.hammerHead, rig.hammerNeck, rig.shoulders, rig.weapon === 'badajo' ? this.heat : 0, frozen);
-      for (const d of sim.projectiles.items) this.fx.dropTrail(this.tmp.set(d.pos.x, d.pos.y, d.pos.z), d.friendly);
-    }
-    this.scarves.forEach((s, i) => {
-      const side = i === 0 ? 0.06 : -0.06;
-      this.tmp.set(rig.nape.x + Math.cos(rig.yaw) * side, rig.nape.y, rig.nape.z - Math.sin(rig.yaw) * side);
-      s.update(this.tmp, rig.yaw, p.grounded ? rig.root.y : -99, sdt, this.clock);
-    });
-
-    if (sdt > 0) {
-      if (p.state === 'suelo' && p.speed > 6 && rig.weapon === 'badajo' && rig.hammerHead.y < rig.root.y + 0.36) this.fx.drag(rig.hammerHead, rig.yaw);
-      if (p.charge > 0.12) this.fx.chargeUp(rig.hammerHead, p.charge);
-      this.footsteps(sdt);
-    }
+    this.performer.update(p, { alpha, dt, sdt, rank, ringing, enemies: sim.enemies, drawn: this.enemies.drawn });
+    const { clock } = this.performer;
+    this.enemies.update(sim.enemies, sim.debris, sim.projectiles.items, alpha, sdt, slowed, clock);
+    if (sdt > 0) for (const d of sim.projectiles.items) this.fx.dropTrail(this.tmp.set(d.pos.x, d.pos.y, d.pos.z), d.friendly);
     const lock = p.lock ? (this.enemies.drawn.get(p.lock.id) ?? null) : null;
     const foe = p.target;
     const air = foe?.alive && !p.grounded && foe.sinceHit < 45 ? (this.enemies.drawn.get(foe.id) ?? null) : null;
     let crowd = 0;
     for (const e of sim.enemies) if (e.def.brain === 'acoso' && distXZ(e.pos, p.pos) < 10) crowd++;
-    this.camera.update(dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics, air, crowd);
-    this.fx.update(sdt, this.camera.cam, rig.root);
-    this.scenery.update(rig.root, this.clock);
+    // En pausa la cámara se queda donde está: al volver, el encuadre es el mismo.
+    this.camera.update(this.menu.open ? 0 : dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics, air, crowd);
+    this.performer.updateFx(sdt, this.camera.cam);
+    this.scenery.update(rig.root, clock);
     this.audio.setListener(rig.root.x, rig.root.z, this.camera.yaw);
     this.audio.setSlow(slowed);
     this.debugDraw.visible = this.debug.state.hitboxes;
@@ -306,20 +336,10 @@ export class Game {
     this.debug.update(this.perf);
   }
   private readonly tmp = new Vector3();
-  private heat = 0;
-
-  private footsteps(dt: number): void {
-    const p = this.sim.player;
-    if (!(p.state === 'suelo' && p.speed > 3) && p.state !== 'pared') return;
-    this.stepClock += dt * Math.max(p.speed, 5);
-    if (this.stepClock > 2.2) {
-      this.stepClock = 0;
-      this.audio.play('step', { gain: p.sprint ? 1.4 : 1 });
-    }
-  }
 
   draw(): void {
-    this.view.render(this.camera);
+    if (this.showroom) this.view.render(this.showroom.camera, this.showroom.scene);
+    else this.view.render(this.camera.cam);
     this.perf.draws = this.view.renderer.info.render.calls;
     this.perf.tris = this.view.renderer.info.render.triangles;
   }

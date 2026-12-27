@@ -28,6 +28,74 @@ const click = async (page, button = 'left') => {
   await page.mouse.up({ button });
 };
 
+/** Mando simulado: `tap` pulsa un botón y `stick` mueve un eje. */
+const fakePad = async (page) => {
+  await page.evaluate(() => {
+    const pad = { connected: true, mapping: 'standard', id: 'prueba', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    navigator.getGamepads = () => [pad];
+    window.pad = (b, on) => (pad.buttons[b] = { pressed: on, value: on ? 1 : 0 });
+    window.stick = (i, v) => (pad.axes[i] = v);
+    window.buzz = [];
+    pad.vibrationActuator = { playEffect: async (_, p) => window.buzz.push(p), reset: async () => window.buzz.push(null) };
+  });
+  return async (b, hold = 2) => {
+    await page.evaluate((k) => window.pad(k, true), b);
+    await advance(page, hold);
+    await page.evaluate((k) => window.pad(k, false), b);
+    await advance(page, 1);
+  };
+};
+/** Pausa desde la partida aunque el tiempo lo lleve la prueba. */
+const pause = (page) => page.evaluate(() => { const g = window.tanido; g.manual = false; g.pause(); g.manual = true; });
+const room = (page) => page.waitForFunction(() => window.tanido.showroom && document.querySelector('#equipo.lista-ya'));
+/** Todo lo que debe seguir igual al volver de Equipo. */
+const world = (page) => page.evaluate(() => {
+  const { sim, camera } = window.tanido;
+  const p = sim.player;
+  const c = camera.cam;
+  return JSON.stringify({
+    tick: sim.tick, pos: p.pos, vel: p.vel, yaw: p.yaw, hp: p.hp, state: p.state, t: p.fsm.t, attack: p.attack?.id, serial: p.attackSerial, freeze: p.freeze,
+    cam: [camera.yaw, camera.pitch, ...c.position.toArray(), ...c.quaternion.toArray(), c.fov],
+    enemies: sim.enemies.map((e) => [e.id, e.def.id, e.pos, e.hp, e.state, e.fsm.t]),
+    style: sim.style, repique: sim.repique,
+  });
+});
+/** Toca los movimientos de la lista uno a uno y dice qué ataques han salido. */
+const playAll = (page) => page.evaluate(() => {
+  const g = window.tanido;
+  const p = g.showroom.sim.player;
+  return [...document.querySelectorAll('.mov')].map((row, i, all) => {
+    if (i) g.equipment.key('ArrowDown');
+    if (document.querySelectorAll('.mov.activa').length !== 1) throw new Error('el foco se ha perdido');
+    g.equipment.key('Enter');
+    const ids = [];
+    let { attackSerial } = p;
+    let n = 0;
+    for (; g.showroom.busy && n < 900; n++) {
+      g.frame(1 / 60 + 1e-9);
+      if (p.attackSerial !== attackSerial) ids.push(p.attack.id);
+      ({ attackSerial } = p);
+    }
+    for (let k = 0; k < 30; k++) g.frame(1 / 60 + 1e-9);
+    const rest = p.state === 'suelo' && Math.hypot(p.pos.x, p.pos.z) < 0.5 && !document.querySelector('.sonando');
+    return `${row.querySelector('.nombre').textContent}: ${ids.join(' ')}${rest ? '' : ' (no vuelve al reposo)'}`;
+  });
+});
+const BADAJO = ['Cadena de cuatro: l1 l2 l3 l4', 'Embate: l1 lh', 'Vuelta de campana: l1 l2 llh', 'Toque de ánimas: l1 l2 l3 lllh', 'Cadena pesada: h1 h2 h3', 'Golpe mayor cargado: h1', 'Alzada: launcher', 'Cadena aérea: a1 a2 a3 a4', 'Repunte: relift', 'Caída a plomo: plunge plunge_land', 'Estela: estela', 'Contracampana: contra'];
+const CUERDAS = ['Cadena de cuatro: c1 c2 c3 c4', 'Lazada: c1 clh', 'Molinillo: c1 c2 cllh', 'Cadena pesada: ch1 ch2 ch3', 'Izada: claunch', 'Cadena aérea: ca1 ca2 ca3 ca4', 'Pesca: pesca', 'Tirabuzón: crelift', 'Fleco: cestela', 'Réplica: ccontra'];
+/** Una partida a medias: combo, enemigos cerca y algo de Resonancia. */
+const BRAWL = 'g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 4, Math.PI); g.camera.snap({ x: 0, y: 0, z: 4 }, Math.PI); g.sim.callEnemies(5);';
+const midCombo = async (page) => {
+  await page.mouse.move(400, 300);
+  await advance(page, 70);
+  await click(page);
+  await until(page, `g.sim.player.attack?.id === 'l1'`, 30);
+  await until(page, 'g.sim.player.fsm.t > 10', 60);
+  await click(page);
+  await until(page, `g.sim.player.attack?.id === 'l2'`, 60);
+  await advance(page, 3);
+};
+
 const cases = {
   async tiempoReal({ page, shot }) {
     // Sin modo manual: el bucle de verdad, con teclas sostenidas.
@@ -162,20 +230,7 @@ const cases = {
   },
 
   async mando({ page, shot }) {
-    await page.evaluate(() => {
-      const pad = { connected: true, mapping: 'standard', id: 'prueba', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
-      navigator.getGamepads = () => [pad];
-      window.pad = (b, on) => (pad.buttons[b] = { pressed: on, value: on ? 1 : 0 });
-      window.stick = (i, v) => (pad.axes[i] = v);
-      window.buzz = [];
-      pad.vibrationActuator = { playEffect: async (_, p) => window.buzz.push(p), reset: async () => window.buzz.push(null) };
-    });
-    const tap = async (b, hold = 2) => {
-      await page.evaluate((k) => window.pad(k, true), b);
-      await advance(page, hold);
-      await page.evaluate((k) => window.pad(k, false), b);
-      await advance(page, 1);
-    };
+    const tap = await fakePad(page);
     await manual(page);
     await tap(0); // A: entrar
     assert.equal(await st(page, 'g.menu.open'), false);
@@ -386,6 +441,218 @@ const cases = {
     await until(page, '!g.sim.waves.active', 100);
     assert.match(await page.locator('#aviso').textContent(), /Los Mudos callan/);
     await shot('29-fin');
+  },
+
+  async equipo({ page, shot }) {
+    // Recorrido completo con teclado y ratón de verdad.
+    assert.equal(await page.getByRole('button', { name: 'Equipo' }).count(), 0, 'sin partida guardada no sale en el principal');
+    await enter(page, BRAWL);
+    await midCombo(page);
+    await pause(page);
+    await advance(page, 5);
+    const before = await world(page);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await room(page);
+    await advance(page, 40);
+    const turn = () => st(page, 'g.showroom.yaw');
+    const dist = () => st(page, 'g.showroom.camera.position.distanceTo(g.showroom.look)');
+
+    await page.mouse.move(420, 260);
+    const [yaw, far] = [await turn(), await dist()];
+    await page.mouse.down();
+    await page.mouse.move(520, 260, { steps: 4 });
+    await page.mouse.up();
+    assert.ok(Math.abs(await turn() - yaw) > 0.5, 'arrastrar gira');
+    await page.mouse.wheel(0, -400);
+    await page.waitForFunction((d) => window.tanido.showroom.dist < d - 0.6, far);
+    await until(page, `g.showroom.camera.position.distanceTo(g.showroom.look) < ${far - 0.6}`, 60);
+    await page.keyboard.press('KeyR');
+    await advance(page, 60);
+    assert.ok(Math.abs(await turn() - yaw) < 0.01 && Math.abs(await dist() - far) < 0.05, 'R restablece');
+
+    for (const [down, id, list] of [[false, 'badajo', BADAJO], [true, 'cuerdas', CUERDAS]]) {
+      if (down) await page.keyboard.press('ArrowDown');
+      await advance(page, 40);
+      assert.equal(await st(page, 'g.showroom.performer.rig.weapon'), id);
+      await page.keyboard.press('KeyF');
+      await advance(page, 40);
+      assert.ok(await dist() < far - 2, 'inspeccionar acerca');
+      await shot(`30-inspeccion-${id}`);
+      await page.keyboard.press('Escape');
+      await advance(page, 30);
+      assert.equal(await st(page, 'g.equipment.open && !g.showroom.inspecting'), true, 'Esc deja primero de inspeccionar');
+      await page.keyboard.press('KeyE');
+      assert.deepEqual(await playAll(page), list);
+      await page.keyboard.press('KeyQ');
+    }
+    // Un clic en un movimiento también lo toca, y cambiar de arma a medias no se atasca.
+    await page.locator('.mov').nth(1).click();
+    await advance(page, 25);
+    assert.equal(await st(page, 'g.showroom.acting'), true);
+    await page.locator('.arma').nth(0).click();
+    await until(page, `!g.showroom.busy && g.showroom.performer.rig.weapon === 'badajo'`, 300);
+    assert.equal(await world(page), before, 'nada de esto toca la partida');
+
+    await page.locator('.arma').nth(1).click();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('.en-uso .nombre').textContent(), 'CuerdasEn uso');
+    await page.keyboard.press('Escape');
+    assert.equal(await st(page, 'g.showroom'), null);
+    assert.equal(await page.locator('.fila.activa').textContent(), 'Equipo', 'el foco vuelve a su sitio');
+    await advance(page, 3);
+    assert.equal(await world(page), before, 'todo sigue igual al volver');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await advance(page, 1);
+    assert.equal(await st(page, 'g.sim.tick'), JSON.parse(before).tick + 1);
+    assert.equal(await st(page, 'g.sim.player.attack.id'), 'l2', 'el golpe a medias continúa');
+    await click(page);
+    await until(page, `g.sim.player.attack?.id === 'c3'`, 60); // y el combo sigue con la otra arma
+
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    assert.equal(await st(page, 'g.sim.player.weapon'), 'cuerdas', 'se conserva al recargar');
+    await manual(page);
+    await page.getByRole('button', { name: 'Equipo' }).click();
+    await room(page);
+    assert.equal(await page.locator('.en-uso.elegida .nombre').textContent(), 'CuerdasEn uso');
+    await page.keyboard.press('Escape');
+    assert.equal(await st(page, 'g.menu.open && g.menu.page'), 'inicio', 'vuelve al menú principal');
+    assert.equal(await page.locator('.fila.activa').textContent(), 'Equipo');
+  },
+
+  async equipoMando({ page, shot }) {
+    // Lo mismo, sin tocar teclado ni ratón.
+    const tap = await fakePad(page);
+    await manual(page);
+    await tap(0);
+    await page.evaluate((s) => new Function('g', s)(window.tanido), BRAWL);
+    await advance(page, 60);
+    await tap(2);
+    await advance(page, 4);
+    await tap(9);
+    if (!(await st(page, 'g.menu.open'))) await pause(page); // el modo manual no pausa solo
+    await advance(page, 3);
+    const before = await world(page);
+    await tap(13);
+    await tap(0);
+    await room(page);
+    await advance(page, 40);
+    const get = () => st(page, '({ yaw: g.showroom.yaw, d: g.showroom.camera.position.distanceTo(g.showroom.look) })');
+    const a = await get();
+    const push = async (i, v, n) => {
+      await page.evaluate(([k, x]) => window.stick(k, x), [i, v]);
+      await advance(page, n);
+      await page.evaluate((k) => window.stick(k, 0), i);
+      await advance(page, 1);
+    };
+    await push(2, 1, 30);
+    assert.ok(Math.abs((await get()).yaw - a.yaw) > 0.8, 'el stick derecho gira');
+    await tap(7, 30);
+    await advance(page, 20);
+    assert.ok((await get()).d < a.d - 0.8, 'RT acerca');
+    const near = (await get()).d;
+    await tap(6, 30);
+    await advance(page, 20);
+    assert.ok((await get()).d > near + 0.8, 'LT aleja');
+    await tap(11);
+    await advance(page, 60);
+    assert.ok(Math.abs((await get()).d - a.d) < 0.05 && Math.abs((await get()).yaw - a.yaw) < 0.01, 'R3 restablece');
+    await tap(3);
+    await advance(page, 40);
+    assert.ok((await get()).d < a.d - 2, 'Y inspecciona');
+    await tap(1);
+    assert.equal(await st(page, 'g.equipment.open'), true);
+    await tap(5);
+    assert.deepEqual(await playAll(page), BADAJO);
+    await tap(4);
+    await push(1, 1, 2); // stick izquierdo: Cuerdas
+    await advance(page, 40);
+    assert.equal(await st(page, 'g.showroom.performer.rig.weapon'), 'cuerdas');
+    await tap(5);
+    assert.deepEqual(await playAll(page), CUERDAS);
+    await shot('31-equipo-mando');
+    assert.equal(await page.locator('.mandos').evaluate((n) => /Intro|Esc/.test(n.textContent)), false, 'ayudas del mando');
+    await tap(4);
+    await tap(0);
+    assert.equal(await page.locator('.en-uso .nombre').textContent(), 'CuerdasEn uso');
+    await tap(1);
+    await advance(page, 2);
+    assert.equal(await world(page), before);
+    assert.equal(await st(page, 'g.sim.player.weapon'), 'cuerdas');
+    assert.equal(await st(page, 'g.menu.open && !g.equipment.open'), true);
+    assert.equal(await st(page, 'JSON.parse(localStorage.getItem("tanido.partida.v1")).weapon'), 'cuerdas');
+  },
+
+  async equipoMemoria({ page }) {
+    // Veinte aperturas: ni la gráfica, ni el documento, ni el sonido, ni la memoria crecen.
+    await page.addInitScript(() => {
+      const live = (window.live = { sounds: [], listeners: 0, wasm: [] });
+      const { instantiate } = WebAssembly;
+      WebAssembly.instantiate = async (...a) => {
+        const r = await instantiate(...a);
+        for (const x of Object.values((r.instance ?? r).exports)) if (x instanceof WebAssembly.Memory) live.wasm.push(x);
+        return r;
+      };
+      for (const t of [window, document]) {
+        const { addEventListener: add, removeEventListener: del } = t;
+        t.addEventListener = (...a) => (live.listeners++, add.apply(t, a));
+        t.removeEventListener = (...a) => (live.listeners--, del.apply(t, a));
+      }
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await page.evaluate(() => {
+      const { audio } = window.tanido;
+      const play = audio.play.bind(audio);
+      audio.play = (name, o) => (window.live.sounds.push(name), play(name, o));
+    });
+    await enter(page);
+    await pause(page);
+    const cdp = await page.context().newCDPSession(page);
+    const measure = async () => {
+      await cdp.send('HeapProfiler.collectGarbage');
+      const heap = (await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6;
+      return { heap, ...(await page.evaluate(() => {
+        const g = window.tanido;
+        const { memory, programs } = g.view.renderer.info;
+        return { geometries: memory.geometries, textures: memory.textures, programs: programs.length, nodes: document.querySelectorAll('*').length, listeners: window.live.listeners, wasm: window.live.wasm.reduce((n, m) => n + m.buffer.byteLength, 0) / 1e6, children: g.view.scene.children.length };
+      })) };
+    };
+    const cycle = async () => {
+      await page.evaluate(() => (window.tanido.menu.show('pausa', 'Equipo'), window.tanido.menu.key('Enter')));
+      await room(page);
+      const sounds = await page.evaluate(() => {
+        const g = window.tanido;
+        const run = (n) => { for (let i = 0; i < n; i++) g.frame(1 / 60 + 1e-9); };
+        run(10);
+        g.draw();
+        window.live.sounds.length = 0;
+        g.equipment.key('ArrowDown');
+        run(40);
+        g.equipment.key('KeyE');
+        g.equipment.key('Enter');
+        run(90);
+        g.draw();
+        return window.live.sounds.join(' ');
+      });
+      const scene = await st(page, '({ n: g.showroom.scene.children.length, hammers: g.showroom.performer.rig.solid.meshes?.hammer?.count ?? 1 })');
+      await page.keyboard.press('Escape');
+      await advance(page, 2);
+      return { sounds, ...scene };
+    };
+    // Las primeras calientan cachés: programas de la gráfica y código compilado.
+    const first = await cycle();
+    for (let i = 0; i < 9; i++) await cycle();
+    const a = await measure();
+    let last;
+    for (let i = 0; i < 20; i++) last = await cycle();
+    const b = await measure();
+    console.log(`    20 aperturas: ${a.heap.toFixed(1)} → ${b.heap.toFixed(1)} MB; geometrías ${a.geometries} → ${b.geometries}; texturas ${a.textures} → ${b.textures}; programas ${a.programs} → ${b.programs}; física ${a.wasm.toFixed(1)} → ${b.wasm.toFixed(1)} MB; sonidos por ciclo: ${last.sounds}`);
+    assert.deepEqual({ ...b, heap: 0 }, { ...a, heap: 0 });
+    assert.ok(b.heap - a.heap < 1, `la memoria sube ${(b.heap - a.heap).toFixed(1)} MB`);
+    assert.deepEqual(last, first, 'ni armas ni sonidos duplicados');
   },
 
   async menus({ page, shot }) {

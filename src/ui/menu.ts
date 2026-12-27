@@ -2,6 +2,7 @@ import { saveSettings, defaults, type Quality, type Settings } from '../core/set
 import { CONTROL_NAMES, keyName, padName, rebind, type Control } from '../input/bindings';
 import type { InputManager, MenuInput } from '../input/input';
 import { DIFFICULTY, type Difficulty } from '../sim/combat/damage';
+import { el } from './dom';
 import { MOVES } from './moves';
 
 interface Row {
@@ -16,12 +17,6 @@ interface Row {
 }
 type Page = 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes';
 
-const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''): HTMLElementTagNameMap[K] => {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text) n.textContent = text;
-  return n;
-};
 const cycle = <T>(list: readonly T[], v: T, d: number): T => list[(list.indexOf(v) + d + list.length) % list.length] as T;
 const pct = (v: number): string => `${Math.round(v * 100)} %`;
 
@@ -39,18 +34,37 @@ export class Menu {
   onRestart: () => void = () => {};
   onChange: () => void = () => {};
   onSound: () => void = () => {};
+  onEquipment: () => void = () => {};
+  /** Hay partida guardada: el Equipo se puede abrir desde el principio. */
+  get saved(): boolean {
+    return this.hasSave;
+  }
+  set saved(on: boolean) {
+    this.hasSave = on;
+    // La portada ya puede estar dibujada: le falta la fila.
+    if (this.open && this.page === 'inicio') this.render();
+  }
+  private hasSave = false;
 
   constructor(parent: HTMLElement, private readonly s: Settings, private readonly input: InputManager) {
     parent.append(this.root);
     this.show('inicio');
   }
 
-  show(page: Page): void {
+  /** Página a la que se vuelve desde cualquier otra. */
+  get home(): Page {
+    return this.started ? 'pausa' : 'inicio';
+  }
+
+  /** `focus`: nombre de la fila donde dejar el foco. */
+  show(page: Page, focus?: string): void {
     this.page = page;
     this.open = true;
     this.index = 0;
     this.root.hidden = false;
     this.render();
+    const i = this.rows.findIndex((r) => r.label === focus);
+    if (i > 0) this.focus(i);
   }
   hide(): void {
     this.open = false;
@@ -60,7 +74,7 @@ export class Menu {
 
   private back(): void {
     if (this.page === 'pausa') this.play();
-    else if (this.page !== 'inicio') this.show(this.started ? 'pausa' : 'inicio');
+    else if (this.page !== 'inicio') this.show(this.home);
   }
   private started = false;
   private play(): void {
@@ -85,12 +99,14 @@ export class Menu {
     const s = this.s;
     const nav = 'Muévete con las flechas o la cruceta. Intro o A acepta, Esc o B vuelve.';
     const go = (label: string, p: Page): Row => ({ label, ok: () => this.show(p) });
+    // Tiene pantalla propia: el menú se aparta, pero la partida sigue en pausa.
+    const equipment: Row = { label: 'Equipo', ok: () => { this.root.hidden = true; this.onEquipment(); } };
     switch (this.page) {
       case 'inicio':
         return {
           title: 'TAÑIDO',
           text: 'La campana que medía el tiempo se partió. Llevas un pedazo fundido en el brazo: golpea, y lo detenido vuelve a moverse.',
-          rows: [{ label: 'Entrar en la sala de pruebas', ok: () => this.play() }, go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones')],
+          rows: [{ label: 'Entrar en la sala de pruebas', ok: () => this.play() }, ...(this.saved ? [equipment] : []), go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones')],
           foot: nav,
         };
       case 'pausa':
@@ -98,6 +114,7 @@ export class Menu {
           title: 'En suspenso',
           rows: [
             { label: 'Continuar', ok: () => this.play() },
+            equipment,
             go('Lista de golpes', 'golpes'), go('Controles', 'controles'), go('Opciones', 'opciones'),
             { label: 'Reiniciar la sala', ok: () => { this.onRestart(); this.play(); } },
           ],

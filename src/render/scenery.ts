@@ -83,7 +83,7 @@ export class Scenery {
     const far = new Mesh(this.horizon(rng), stylized({ instanced: false, rim: 0.05, roughness: 0.95, haze: 0.34 }));
     far.frustumCulled = false;
     scene.add(far);
-    scene.add(this.sky());
+    scene.add(skyDome());
 
     // Cascotes detenidos en plena caída: el instante congelado de esta región.
     this.rocks = new Batches(
@@ -215,30 +215,6 @@ export class Scenery {
     return g.build();
   }
 
-  private sky(): Mesh {
-    const m = new ShaderMaterial({
-      side: BackSide,
-      depthWrite: false,
-      uniforms: fogUniforms,
-      vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }`,
-      fragmentShader: `${ATMOSPHERE_GLSL}
-varying vec3 vD;
-float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
-void main(){
-  vec3 d = normalize(vD);
-  vec3 c = atmosphere(d);
-  vec2 g = vec2(atan(d.x, d.z) * 46.0, d.y * 62.0);
-  vec2 id = floor(g); vec2 f = fract(g) - 0.5;
-  float s = step(0.965, h(id)) * smoothstep(0.16, 0.0, length(f - (vec2(h(id + 3.0), h(id + 7.0)) - 0.5) * 0.6)) * smoothstep(0.12, 0.5, d.y);
-  gl_FragColor = vec4(c + vec3(0.7, 0.75, 1.0) * s * 0.7, 1.0);
-}`,
-    });
-    const sky = new Mesh(new SphereGeometry(1, 32, 20), m);
-    sky.frustumCulled = false;
-    sky.renderOrder = -10;
-    return sky;
-  }
-
   update(focus: Vector3, now: number): void {
     // La sombra sigue al jugador en pasos de texel para que no hierva.
     const step = 40 / 2048;
@@ -266,4 +242,29 @@ function trapezoid(w0: number, w1: number, d: number): BufferGeometry {
   g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3));
   g.setAttribute('normal', new BufferAttribute(new Float32Array(v.length), 3));
   return g;
+}
+
+/** Bóveda del cielo con la atmósfera común. */
+export function skyDome(): Mesh {
+  const m = new ShaderMaterial({
+    side: BackSide,
+    depthWrite: false,
+    uniforms: fogUniforms,
+    vertexShader: `varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }`,
+    fragmentShader: `${ATMOSPHERE_GLSL}
+varying vec3 vD;
+float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+void main(){
+  vec3 d = normalize(vD);
+  vec3 c = atmosphere(d);
+  vec2 g = vec2(atan(d.x, d.z) * 46.0, d.y * 62.0);
+  vec2 id = floor(g); vec2 f = fract(g) - 0.5;
+  float s = step(0.965, h(id)) * smoothstep(0.16, 0.0, length(f - (vec2(h(id + 3.0), h(id + 7.0)) - 0.5) * 0.6)) * smoothstep(0.12, 0.5, d.y);
+  gl_FragColor = vec4(c + vec3(0.7, 0.75, 1.0) * s * 0.7, 1.0);
+}`,
+  });
+  const sky = new Mesh(new SphereGeometry(1, 32, 20), m);
+  sky.frustumCulled = false;
+  sky.renderOrder = -10;
+  return sky;
 }

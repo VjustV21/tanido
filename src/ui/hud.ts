@@ -84,7 +84,7 @@ export class Hud {
     this.h = this.canvas.height = h;
   }
   setVisible(on: boolean): void {
-    this.life.style.display = this.style.style.display = this.wave.style.display = this.canvas.style.display = on ? '' : 'none';
+    this.life.style.display = this.notice.style.display = this.style.style.display = this.wave.style.display = this.canvas.style.display = on ? '' : 'none';
     // Con un grupo encima, la esquina de la ayuda hace falta para ver enemigos.
     this.hints.hidden = !on || !this.s.hints || this.crowded;
   }

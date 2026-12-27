@@ -6,7 +6,7 @@ import type { Enemy } from '../sim/enemies/enemy';
 import type { SimEvent } from '../sim/events';
 import type { Player } from '../sim/player/player';
 import { boneMatrix, solveTwoBone } from './anim/ik';
-import { CLIPS as HAMMER_CLIPS, STANCE, attackPhase, blendFrom, sampleClip, type Pose } from './anim/pose';
+import { CLIPS as HAMMER_CLIPS, STANCE, attackPhase, blendFrom, sampleClip, type Pose, type PoseKey } from './anim/pose';
 import { Batches, type Flash } from './batch';
 import { Geo } from './geo';
 import { stylized } from './materials';
@@ -63,8 +63,9 @@ function buildParts() {
   const thigh = g().cyl(0.088, 0.062, THIGH, 6, PAL.stoneDark, { at: [0, -THIGH / 2, 0] });
   const shin = g()
     .cyl(0.074, 0.05, SHIN * 0.86, 6, PAL.abyss, { at: [0, -SHIN * 0.42, 0] })
-    .torus(0.076, 0.014, 7, PAL.bronze, { at: [0, -0.05, 0], rot: [Math.PI / 2, 0, 0] })
-    .box(0.1, 0.075, 0.24, PAL.abyss, { at: [0, -SHIN + 0.02, 0.055] });
+    .torus(0.076, 0.014, 7, PAL.bronze, { at: [0, -0.05, 0], rot: [Math.PI / 2, 0, 0] });
+  // Con el tobillo en el origen: sigue a la espinilla, salvo cuando descansa plana en el suelo.
+  const boot = g().box(0.1, 0.075, 0.24, PAL.abyss, { at: [0, 0.02, 0.055] });
   const panel = g()
     .box(0.2, 0.62, 0.022, PAL.coat, { at: [0, -0.31, 0], vary: 0.05 })
     .box(0.215, 0.045, 0.028, PAL.bronze, { at: [0, -0.6, 0] })
@@ -80,12 +81,15 @@ function buildParts() {
     .box(0.03, 0.27, 0.03, PAL.coral, { at: [0, 1.32, 0.245], rot: [0.05, 0, 0.45], glow: 3 })
     .box(0.03, 0.2, 0.03, PAL.coral, { at: [0.2, 1.36, -0.14], rot: [0, 0.6, -0.3], glow: 3 })
     .box(0.03, 0.24, 0.03, PAL.coral, { at: [-0.2, 1.28, -0.14], rot: [0, -0.6, 0.5], glow: 3 });
-  const parts = { pelvis, chest, head, uarmL, farmL, uarmR, farmR, thigh, shin, panel, hammer };
+  const parts = { pelvis, chest, head, uarmL, farmL, uarmR, farmR, thigh, shin, boot, panel, hammer };
   return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build()])) as Record<keyof typeof parts, ReturnType<Geo['build']>>;
 }
 type PartKey = keyof ReturnType<typeof buildParts>;
 
 const PANELS = [-2.5, -1.35, 1.35, 2.5, 3.14159] as const;
+
+/** Segundos que tarda el arma en ir de la espalda o la cadera a la mano. */
+const DRAW = 0.1;
 
 /** Convierte el estado de la simulación en matrices de piezas. */
 export class PlayerRig {
@@ -113,6 +117,14 @@ export class PlayerRig {
   /** Brillo de las esquirlas: sube con la Resonancia y arde en el Repique. */
   heat = 0;
   private swapFlash = 0;
+  /**
+   * Presentación: una postura de reposo propia para cada arma, con las Cuerdas en la mano y un cambio
+   * de arma más pausado. En combate es `null`.
+   */
+  private rest: Record<WeaponId, Partial<Pose>> | null = null;
+  private restK = 0;
+  private restClock = 0;
+  private drawTime = DRAW;
   /** Manos al cambiar de arma: el brazo va de una postura a otra en vez de saltar. */
   private readonly handFrom = [new Vector3(), new Vector3()] as const;
   private readonly handNow = [new Vector3(), new Vector3()] as const;
@@ -146,6 +158,12 @@ export class PlayerRig {
     this.ghost = new Batches(scene, buildParts(), add, 40, false);
   }
 
+  present(rest: Record<WeaponId, Partial<Pose>>, drawTime: number): void {
+    this.rest = rest;
+    this.drawTime = drawTime;
+    this.whip.show = drawTime;
+  }
+
   onEvent(e: SimEvent): void {
     if (e.type === 'jump' && (e.kind === 'doble' || e.kind === 'pisotón')) this.flipT = 0;
     if (e.type === 'jump' && e.kind !== 'doble') this.landT = 1;
@@ -166,15 +184,16 @@ export class PlayerRig {
     this.weapon = p.attack?.weapon ?? p.weapon;
 
     // El tirón del gancho es una postura propia aunque la simulación ya esté en «suelo».
-    const key = p.state === 'ataque' ? `a${p.attackSerial}` : this.whip.hauling > 0.05 ? `${p.state}!` : p.state;
+    const key = p.state === 'ataque' ? `a${p.attackSerial}` : this.whip.hauling > 0.05 ? `${p.state}!` : this.rest ? p.state + this.weapon : p.state;
     if (key !== this.key) {
       Object.assign(this.from, this.pose);
       this.blend = 0;
-      this.blendTime = p.state === 'ataque' ? 0.05 : p.state === 'esquiva' || p.state === 'parada' ? 0.045 : 0.13;
+      this.blendTime = p.state === 'ataque' ? 0.05 : p.state === 'esquiva' || p.state === 'parada' ? 0.045 : this.rest ? this.drawTime : 0.13;
       this.key = key;
     }
     this.target(p, t, dt, this.pose);
     if (this.weapon === 'cuerdas') this.bareHands(p, t, this.pose);
+    if (this.rest) this.settle(p, dt, this.rest[this.weapon], this.pose);
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / this.blendTime);
       blendFrom(this.from, this.blend * (2 - this.blend), this.pose);
@@ -185,11 +204,30 @@ export class PlayerRig {
       this.handFrom.forEach((h, i) => h.copy(this.handNow[i]!));
       this.hammerFrom.copy(this.hammerNow);
     }
-    this.armBlend = Math.min(1, this.armBlend + dt / 0.1);
+    this.armBlend = Math.min(1, this.armBlend + dt / this.drawTime);
     this.emitParts(p, t, dt, enemies, drawn);
     this.updateGhosts(p, dt);
     this.solid.flush();
     this.ghost.flush();
+  }
+
+  /** Quieta en la presentación: postura del arma, respiración y el peso que pasa de un pie a otro. */
+  private settle(p: Player, dt: number, rest: Partial<Pose>, o: Pose): void {
+    const still = p.state === 'suelo' && p.speed < 0.6;
+    this.restK = still ? damp(this.restK, 1, 9, dt) : 0;
+    this.restClock += dt;
+    if (this.restK < 1e-3) return;
+    for (const k of Object.keys(rest) as PoseKey[]) o[k] = lerp(o[k], rest[k]!, this.restK);
+    const air = Math.sin(this.restClock * 1.9) * this.restK;
+    const sway = Math.sin(this.restClock * 0.62) * this.restK;
+    o.cp -= air * 1.5;
+    o.kp += air * 1.1 - sway * 0.6;
+    o.hy += air * 0.006;
+    o.rhy += air * 0.012;
+    o.lhy += air * 0.012;
+    o.hx += sway * 0.014;
+    o.hr += sway * 0.9;
+    o.kw += sway * 2.5;
   }
 
   /**
@@ -522,6 +560,7 @@ export class PlayerRig {
 
     const whips = this.weapon === 'cuerdas';
     if (whips) handR.set(-0.215 + o.rhx, SHOULDER_Y + o.rhy, o.rhz).applyMatrix4(this.mChest);
+    else if (this.restK > 0) handR.lerp(tmp.set(-0.215 + o.rhx, SHOULDER_Y + o.rhy, o.rhz).applyMatrix4(this.mChest), this.restK);
     const wf = this.whipFrame;
     Object.assign(wf, { p, t, dt: p.freeze > 0 && p.state !== 'ataque' ? 0 : dt, root: this.root, yaw: this.yaw, weapon: this.weapon, heat: this.heat, enemies, drawn });
     wf.hip.multiplyMatrices(this.mRoot, this.mHip);
@@ -555,6 +594,7 @@ export class PlayerRig {
     tmp.copy(chestC).setY(chestC.y);
     handL.set(o.lx, o.ly, o.lz).add(tmp);
     if (whips) handL.set(0.2 + o.lhx, SHOULDER_Y + o.lhy, o.lhz).applyMatrix4(this.mChest);
+    else if (this.restK > 0) handL.lerp(tmp.set(0.2 + o.lhx, SHOULDER_Y + o.lhy, o.lhz).applyMatrix4(this.mChest), this.restK);
     if (o.two > 0) handL.lerp(tmp.copy(handR).addScaledVector(dir, -0.3), o.two);
     if (whips) this.toHip(handL, 1);
     this.shift(handL, 1);
@@ -591,6 +631,14 @@ export class PlayerRig {
       solveTwoBone(hipJ, foot, THIGH, SHIN, pole, knee);
       this.emitBone('thigh', hipJ, knee, pole);
       this.emitBone('shin', knee, foot, pole);
+      // `boneMatrix` ha dejado la espinilla en mTmp: la bota comparte su giro.
+      this.mTmp.setPosition(tmp.set(0, -SHIN, 0).applyMatrix4(this.mTmp));
+      if (this.restK > 0) {
+        const flat = this.mBoot.makeRotationY(side * 0.32).setPosition(tmp.x, 0.018, tmp.z);
+        this.mixMatrix(this.mTmp, flat, this.restK);
+        this.mTmp.copy(flat);
+      }
+      this.emit('boot', this.mTmp);
     }
 
     this.nape.set(0, 0.56, -0.12).applyMatrix4(this.mChest).applyMatrix4(this.mRoot);
@@ -603,6 +651,7 @@ export class PlayerRig {
     if (k > 0.001) hand.lerp(this.tmpV.copy(this.whip.sides[side].exit).applyMatrix4(this.inv), k);
   }
   private readonly tmpV = new Vector3();
+  private readonly mBoot = new Matrix4();
 
   /** Suaviza el salto de postura de los brazos al cambiar de arma. */
   private shift(hand: Vector3, side: 0 | 1): void {

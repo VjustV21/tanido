@@ -24,6 +24,8 @@ const FULL = 7.4;
 /** Segundos con la cuerda en la mano sin usarla antes de recogerla, y lo que tarda en volver. */
 const HOLD = 0.1;
 const STOW = 0.3;
+/** Lo que cuelga de cada mano en la pantalla de Equipo. */
+const SHOWN = 1.62;
 const HOOK_TICKS = 9;
 /** Enganche en la cadera: lado (x), alto y delante, en metros. */
 const HOOK_AT = [0.225, 0.045, 0.015] as const;
@@ -114,6 +116,8 @@ export class WhipRig {
   private ready = false;
   /** Las manos están en otra cosa: las cuerdas vuelven solas. */
   private busy = false;
+  /** Presentación: quieta, las lleva en la mano, y tarda estos segundos en sacarlas. 0 en combate. */
+  show = 0;
   /** Avisa de la recogida para que suene. */
   onStow: (() => void) | null = null;
   /** Las cuerdas dan contra el suelo: puntos donde levantar polvo. */
@@ -322,7 +326,8 @@ export class WhipRig {
 
     const hook = p.hook !== null && i === 0;
     const parry = p.state === 'parada' && f.weapon === 'cuerdas' && i === 0;
-    const wanted = (track?.used ?? false) || hook || parry || wrap.on;
+    const shown = this.show > 0 && !def && f.weapon === 'cuerdas' && p.state === 'suelo';
+    const wanted = (track?.used ?? false) || hook || parry || wrap.on || shown;
     s.wanted = wanted;
     if (wanted) {
       if (s.serial !== p.attackSerial * 4 + (hook ? 1 : parry ? 2 : 0)) {
@@ -331,13 +336,14 @@ export class WhipRig {
       }
       s.idle = 0;
       s.stow = -1;
-      s.grab = clamp(s.grab + Math.max(dt, step) / 0.034, 0, 1);
+      s.grab = clamp(s.grab + Math.max(dt, step) / (shown ? this.show : 0.034), 0, 1);
       if (wrap.on) s.length = lerp(s.length, wrap.at.distanceTo(hands[i]!) + wrap.r * Math.PI * 2 * WRAP_TURNS + 0.25, wrap.k);
       else if (track && def) {
         // El alcance se mide desde el cuerpo; la mano ya va adelantada.
         const want = aimAt(track.ext, phaseOf(def, f.t)) * (reachOf(def) - 0.45);
         s.length = lerp(s.base, want, smooth(f.t / (contactTick(def) * 0.55)));
       } else if (parry) s.length = lerp(s.base, hands[0].distanceTo(hands[1]) + 0.24, clamp(f.t / 2, 0, 1));
+      else if (shown) s.length += (SHOWN - s.length) * (1 - Math.exp(-9 * dt));
       return;
     }
     if (s.grab <= 0) {

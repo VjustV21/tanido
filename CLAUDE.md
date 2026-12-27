@@ -20,7 +20,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 ## Arquitectura
 
 - `src/sim/` — el juego. 60 Hz fijos, determinista, sin Three.js, DOM ni `Math.random` (usa `Rng`).
-  - `combat/badajo.ts`, `cuerdas.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests.
+  - `combat/badajo.ts`, `cuerdas.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
   - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
   - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo.
@@ -28,9 +28,11 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
   - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa.
   - `whips/` — las Cuerdas. `whipRig.ts` decide qué hace cada una (colgada, en la mano, enrollada en alguien, recogiéndose); `lash.ts` es la física (Verlet, 240 pasos por segundo); `clips.ts`, posturas y puntería; `ropeMesh.ts`, la malla trenzada y el rollo; `lashTrail.ts`, la estela.
+  - `performer.ts` — la Tañedora con todo lo suyo (cuerpo, estela, bufandas, efectos). La comparten la partida y la pantalla de Equipo.
+  - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `poses.ts` (reposo de cada arma), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida).
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
-- `src/audio/` — sonido sintetizado al arrancar. `score.ts` — partitura como datos; `music.ts` la toca y sube o baja capas. `src/ui/` — menús, HUD y panel debug.
+- `src/audio/` — sonido sintetizado al arrancar. `score.ts` — partitura como datos; `music.ts` la toca y sube o baja capas. `src/ui/` — menús, HUD y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones de `equipment.ts`.
 - `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
 
 ## Convenciones
@@ -77,4 +79,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - La onda se consigue apuntando cada tramo hacia donde miraba la mano hace `lag` ticks: la mano acaba antes y la punta llega en el tick del golpe. Todo ataque nuevo de Cuerdas necesita clip, `WHIP_FEEL` y pasar `tests/whips.test.ts`, que mide que la cuerda toca a la víctima en ese tick.
 - El dibujo se adapta a la hitbox, nunca al revés. Solo hay dos cuerdas: si Corro o Pesca atrapan a más de dos, se enrollan en los más lejanos.
 - El golpe de Cuerdas usa efectos propios, más pequeños que los del Badajo, y empuja el cuerpo de la víctima hacia donde barría.
-- De momento solo se guardan opciones y controles.
+- Se guardan opciones, controles y una partida mínima (`core/save.ts`): el arma elegida en Equipo. Cambiar de arma peleando no la toca.
+- Equipo lleva su propia `Simulation`, sin enemigos: las demostraciones juegan los ataques de verdad y no pueden tocar la partida, que ni avanza ni se dibuja mientras tanto. Un movimiento nuevo en `moves.ts` con `combo` ya se puede ver ahí.
+- `Move.locked` bloquea un movimiento y explica cómo conseguirlo. Ninguno lo usa hasta que haya habilidades (fase 4).
+- Niebla y luz de contorno son uniformes comunes: la escena de Equipo los presta solo mientras se dibuja.

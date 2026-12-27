@@ -83,3 +83,66 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 #debug button.on { background: rgba(255, 107, 85, .5); }
 #debug kbd { color: var(--bronce); font: inherit; }
 @media (max-width: 720px) { #ayuda { display: none; } #vida { width: 56vw; left: 16px; bottom: 16px; } #resonancia { right: 16px; width: 44vw; } }
+
+/* Equipo. Las medidas van con el alto de la pantalla: a tres metros de un televisor se lee igual. */
+#equipo { --u: clamp(15px, 2.25vh, 30px); position: fixed; inset: 0; font-size: var(--u); line-height: 1.35; cursor: grab; touch-action: none; user-select: none; }
+#equipo[hidden] { display: none; }
+#equipo.girando { cursor: grabbing; }
+#equipo::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(270deg, rgba(10, 11, 31, .93) 0 27vw, rgba(10, 11, 31, 0) 40vw), linear-gradient(90deg, rgba(10, 11, 31, .86), rgba(10, 11, 31, .6) 14vw, rgba(10, 11, 31, 0) 26vw), linear-gradient(0deg, rgba(10, 11, 31, .85), rgba(10, 11, 31, 0) 15vh); }
+#equipo .telon { position: absolute; inset: 0; background: #0a0b1f; pointer-events: none; }
+#equipo.lista-ya .telon { opacity: 0; transition: opacity .24s ease-out; }
+#equipo h2 { font: 400 calc(var(--u) * 2.1)/1.1 var(--titulo); margin: 0; }
+#equipo h3 { font: 400 calc(var(--u) * 1.25)/1.2 var(--titulo); margin: calc(var(--u) * .7) 0 calc(var(--u) * .25); }
+#equipo p { margin: 0; max-width: none; color: var(--bruma); }
+#equipo button { border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#equipo .arsenal, #equipo .ficha { position: absolute; top: 5vh; transition: opacity .2s; cursor: default; }
+#equipo .arsenal { left: 3vw; width: 17vw; min-width: 190px; }
+#equipo .ficha { right: 3vw; width: 29vw; min-width: 350px; bottom: 11.5vh; display: flex; flex-direction: column; }
+#equipo.actuando .ficha { opacity: .82; }
+#equipo.actuando .arsenal { opacity: .4; }
+
+#equipo .arma { display: flex; align-items: center; gap: .7em; width: 100%; min-height: 4.2em; margin-top: .7em; padding: .5em .7em; }
+#equipo .arsenal h2 { margin-bottom: .5em; }
+#equipo .arma svg { flex: none; width: 3em; height: 3em; fill: none; stroke: var(--bronce); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#equipo .arma svg .lleno { fill: var(--bronce); }
+#equipo .arma svg .grieta { stroke: var(--coral); stroke-width: 2.2; }
+#equipo .arma .nombre { font: 400 1.3em/1.15 var(--titulo); }
+#equipo .arma:not(.elegida) { opacity: .72; }
+#equipo .uso { display: none; font: 700 .66em/1.3 var(--texto); color: var(--coral); }
+#equipo .en-uso .uso { display: block; }
+#equipo .elegida { background: rgba(194, 144, 79, .13); box-shadow: inset 4px 0 0 rgba(194, 144, 79, .6); }
+#equipo .activa { background: rgba(194, 144, 79, .34); box-shadow: inset 5px 0 0 var(--coral), 0 0 0 2px rgba(255, 178, 154, .75); }
+
+#equipo .estilo { color: var(--oro); font-weight: 700; margin: .15em 0 .3em; }
+#equipo .barras { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .28em .8em; margin-top: .7em; }
+#equipo .pista { position: relative; height: .62em; background: rgba(169, 171, 214, .22); }
+#equipo .pista i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--bronce), var(--oro)); transition: width .26s cubic-bezier(.2, .8, .3, 1); }
+#equipo .pista b { position: absolute; top: -.2em; bottom: -.2em; width: 3px; margin-left: -3px; background: var(--tinta); }
+#equipo .cifra { min-width: 3.6em; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+#equipo .leyenda { margin-top: .35em; font-size: .86em; }
+#equipo .movimientos { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -.5em; padding: 3px .5em 1em; scroll-padding: 1.5em 0 1.6em; mask-image: linear-gradient(#000 calc(100% - 1.6em), transparent); scrollbar-width: thin; scrollbar-color: var(--bronce) transparent; }
+#equipo .movimientos.sigue { mask-image: linear-gradient(transparent, #000 1.5em calc(100% - 1.6em), transparent); }
+#equipo .mov { display: flex; align-items: center; justify-content: space-between; gap: .8em; width: 100%; min-height: 1.98em; padding: .1em .7em; }
+#equipo .mov .nombre { white-space: nowrap; }
+#equipo .mov.cerrado .nombre { opacity: .55; }
+#equipo .mov.cerrado .nombre::before { content: ''; display: inline-block; width: .62em; height: .5em; margin-right: .55em; background: var(--bruma); box-shadow: 0 -.34em 0 -.12em var(--bruma); }
+#equipo .mov.sonando .nombre { color: var(--oro); font-weight: 700; }
+#equipo .pulsa { display: flex; align-items: center; gap: .22em; color: var(--bruma); white-space: nowrap; }
+#equipo .pulsa small { font-size: .84em; margin-right: .25em; }
+#equipo .detalle { min-height: 3.3em; padding-top: .5em; color: var(--tinta); }
+
+#equipo .mandos { position: absolute; left: 3vw; right: 3vw; bottom: 3vh; display: flex; justify-content: space-between; align-items: center; gap: .4em; cursor: default; }
+#equipo .mandato { display: flex; align-items: center; gap: .32em; padding: .2em 0; white-space: nowrap; font-size: .94em; }
+#equipo button.mandato:hover { color: var(--oro); }
+
+#equipo kbd { flex: none; display: inline-grid; place-items: center; min-width: 1.7em; height: 1.7em; padding: 0 .4em; font: 700 .86em/1 var(--texto); color: var(--tinta); }
+#equipo .tecla { border: 1.5px solid var(--bruma); border-bottom-width: 3px; border-radius: 4px; background: rgba(28, 29, 74, .9); }
+#equipo .boton { border: 1.5px solid var(--bruma); border-radius: 50%; padding: 0; background: rgba(28, 29, 74, .9); }
+#equipo .boton.hombro { border-radius: .5em .5em .2em .2em; padding: 0 .4em; }
+#equipo .boton.suelto { border: 0; background: none; border-radius: 0; }
+#equipo kbd svg { width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2.4; }
+#equipo .suelto svg { width: 1.85em; height: 1.85em; }
+#equipo kbd .hueco { fill: rgba(28, 29, 74, .9); stroke: var(--bruma); stroke-width: 1.5; }
+#equipo kbd .lleno { fill: var(--tinta); stroke: none; }
+#equipo kbd .trazo { fill: none; stroke: var(--bruma); stroke-width: 1.7; }
+#equipo kbd text { fill: var(--indigo); stroke: none; font: 700 10px var(--texto); text-anchor: middle; }

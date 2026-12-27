@@ -15,7 +15,15 @@ export interface MenuInput {
   ok: boolean;
   back: boolean;
   start: boolean;
+  /** LB, RB, Y y R3: solo los usa la pantalla de Equipo. */
+  prev: boolean;
+  next: boolean;
+  look: boolean;
+  reset: boolean;
 }
+const noMenu = (): MenuInput => ({
+  up: false, down: false, left: false, right: false, ok: false, back: false, start: false, prev: false, next: false, look: false, reset: false,
+});
 
 /** Zona muerta radial con reescalado: el stick arranca suave y llega a 1. */
 function stick(x: number, y: number): [number, number] {
@@ -37,8 +45,12 @@ export class InputManager {
   private lookX = 0;
   private lookY = 0;
   private padLook: [number, number] = [0, 0];
+  /** Gatillos, de -1 (izquierdo, alejar) a 1 (derecho, acercar). */
+  zoom = 0;
+  /** Los botones frontales llevan formas (✕ ○ □ △) en vez de letras. */
+  shapes = false;
   private flick = false;
-  private menuPrev: MenuInput = { up: false, down: false, left: false, right: false, ok: false, back: false, start: false };
+  private menuPrev = noMenu();
   private menuRepeat = 0;
   /** Si hay captura pendiente, la próxima entrada va aquí en vez de al juego. */
   private capture: { device: 'key' | 'pad'; done: (v: string | number | null) => void } | null = null;
@@ -157,7 +169,8 @@ export class InputManager {
 
   /** Una vez por frame: lee el mando y devuelve lo que interese a los menús. */
   poll(dt: number): MenuInput {
-    const menu: MenuInput = { up: false, down: false, left: false, right: false, ok: false, back: false, start: false };
+    const menu = noMenu();
+    this.zoom = 0;
     let pad: Gamepad | null = null;
     try {
       for (const g of navigator.getGamepads()) if (g?.connected && (!pad || g.mapping === 'standard')) pad = g;
@@ -196,6 +209,16 @@ export class InputManager {
       menu.ok = !!now[0];
       menu.back = !!now[1];
       menu.start = !!now[9];
+      menu.prev = !!now[4];
+      menu.next = !!now[5];
+      menu.look = !!now[3];
+      menu.reset = !!now[11];
+      this.zoom = (pad.buttons[7]?.value ?? 0) - (pad.buttons[6]?.value ?? 0);
+      const shapes = /054c|sony|dualsense|dualshock|playstation/i.test(pad.id);
+      if (shapes !== this.shapes) {
+        this.shapes = shapes;
+        this.onDevice(this.device);
+      }
       this.padPrev = now;
     } else {
       this.padPrev = [];
@@ -222,6 +245,11 @@ export class InputManager {
       menu[k] = menu[k] && (!prev[k] || (isDir && rep));
     }
     return menu;
+  }
+
+  /** Stick derecho tal cual, para los menús. */
+  get stick(): readonly [number, number] {
+    return this.padLook;
   }
 
   /** Giro de cámara de este frame, en radianes. Con objetivo fijado, el stick cambia de objetivo. */
