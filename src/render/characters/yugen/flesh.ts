@@ -1,5 +1,5 @@
 import type { Color } from 'three';
-import { Clay, ball, channels, cord, slab, trunk, type Lump, type Mass, type Skin, type Slice } from '../../clay';
+import { Clay, ball, channels, cord, rows, slab, trunk, type Lump, type Mass, type Skin, type Slice } from '../../clay';
 import { sculptPose } from '../../bodyRig';
 import { Geo } from '../../geo';
 import { JACKET, SEWN, SHIN_CUTS, SKELETON, SOLE, THIGH_CUTS, baggy, boot, chest, drape, head, lapel, pelvis, quilt, skull, tube } from './body';
@@ -7,7 +7,6 @@ import { TONE } from './tones';
 
 const { upper: UPPER, fore: FORE, thigh: THIGH } = SKELETON;
 const RAD = Math.PI / 180;
-const rows = (list: readonly (readonly [number, number])[], flat = 1): Slice[] => list.map(([y, r]) => ({ y, rx: r, rz: r * flat }));
 /** Valor entre puntos [x, y] ordenados. */
 const curve = (pts: readonly (readonly [number, number])[], x: number): number => {
   let i = 0;

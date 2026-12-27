@@ -37,6 +37,8 @@ export interface Slice {
   rz: number;
   z?: number;
 }
+/** Cortes redondos a lo largo de un hueso: [altura, radio]. */
+export const rows = (list: readonly (readonly [number, number])[], flat = 1): Slice[] => list.map(([y, r]) => ({ y, rx: r, rz: r * flat }));
 /** Volumen que pasa por varios cortes. `square`: 1 = elipse; menos, más cuadrado. `puff`: relieve según altura y rumbo. */
 export function trunk(bone: string, cuts: readonly Slice[], color: Paint, o: { square?: number; puff?: (y: number, a: number) => number; k?: number; soft?: Soft } = {}): Lump {
   const list = [...cuts].sort((a, b) => a.y - b.y);

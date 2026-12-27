@@ -1,6 +1,6 @@
 // Retratos de un cuerpo quieto: frente, tres cuartos, perfil y espalda con luz de estudio, silueta y
 // comparación con la Tañedora. Uso: npm run retrato -- <carpeta> [vista...]   (compila antes)
-// Con TANIDO_DIST=<dist> se retrata otra compilación.
+// Con TANIDO_QUIEN=tanedora se retrata a la Tañedora. Con TANIDO_DIST=<dist> se retrata otra compilación.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { OUT, launch, manual } from './lib.mjs';
@@ -15,7 +15,7 @@ await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.string
 await page.reload();
 await page.waitForFunction(() => window.tanido?.foyer, null, { timeout: 30000 });
 await manual(page);
-await page.evaluate(() => {
+await page.evaluate((solo) => {
   const g = window.tanido, f = g.foyer, D = Math.PI / 180;
   g.settings.quality = 'alta'; g.view.configure(g.camera);
   const [tan, yug] = ['tanedora', 'yugen'].map((id) => f.actors.find((a) => a.who.def.id === id));
@@ -44,10 +44,10 @@ await page.evaluate(() => {
   window.R = {
     /** quién: 'yugen' | 'juntos'; ang: grados alrededor; look/dist/fov: encuadre. */
     shot({ duo = false, ang = 0, y = 1.13, dist = 7.8, fov = 20, w = 900, h = 1200, dark = false, rank = 0, dx = 0, pose = {} }) {
-      place(yug, duo ? 0.62 : 0, 'meridiana', { ...calm, ...pose });
-      place(tan, duo ? -0.62 : 40, 'badajo', tan.who.look.rest.badajo);
-      tan.performer.group.visible = duo;
-      yug.performer.group.visible = true;
+      place(yug, duo ? 0.62 : solo ? 40 : 0, 'meridiana', { ...calm, ...pose });
+      place(tan, duo ? -0.62 : solo ? 0 : 40, 'badajo', tan.who.look.rest.badajo);
+    tan.performer.group.visible = duo || solo;
+      yug.performer.group.visible = !solo;
       for (let i = 0; i < 150; i++) for (const a of [tan, yug]) a.sim.step(still), a.performer.update(a.sim.player, { alpha: 1, dt: 1 / 60, sdt: 1 / 60, rank: a === yug ? rank : 0 });
       g.view.resize(w, h);
       const c = f.camera, a = ang * D;
@@ -70,7 +70,7 @@ await page.evaluate(() => {
     },
     /** Alto y ancho del cuerpo sin armas ni telas. */
     size() {
-      const r = yug.performer.rig, skip = /sword|horn|ring|pendulum|cord/, v = new V();
+      const r = (solo ? tan : yug).performer.rig, skip = /hammer|sword|horn|ring|pendulum|cord/, v = new V();
       let [x0, x1, y0, y1] = [9, -9, 9, -9];
       R.shot({});
       for (const { part, id, m } of r.frame.slice(0, r.frameN)) {
@@ -82,7 +82,8 @@ await page.evaluate(() => {
       return { alto: +(y1 - y0).toFixed(3), suelo: +y0.toFixed(3), ancho: +(x1 - x0).toFixed(3), triangulos: tris };
     },
   };
-});
+}, process.env.TANIDO_QUIEN === 'tanedora');
+const solo = process.env.TANIDO_QUIEN === 'tanedora';
 const VIEWS = {
   frente: {}, 'tres-cuartos': { ang: 38 }, 'tres-cuartos-2': { ang: -38 }, perfil: { ang: 90 }, 'perfil-2': { ang: -90 }, espalda: { ang: 180 }, 'espalda-tres-cuartos': { ang: 218 },
   silueta: { dark: true }, 'silueta-perfil': { dark: true, ang: 90 },
@@ -92,7 +93,7 @@ const VIEWS = {
 };
 for (const [name, v] of Object.entries(VIEWS)) {
   if (only.length && !only.includes(name)) continue;
-  const url = await page.evaluate((x) => window.R.shot(x), v);
+  const url = await page.evaluate((x) => window.R.shot(x), solo ? { ...v, w: 1280, h: 720 } : v);
   writeFileSync(path.join(dir, `${name}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
 }
 console.log(dir, JSON.stringify(await page.evaluate(() => window.R.size())), g.errors);

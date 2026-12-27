@@ -3,17 +3,16 @@ import { clamp, lerp, wrapAngle } from '../../core/math';
 import type { Player } from '../../sim/player/player';
 import { boneMatrix } from '../anim/ik';
 import { CLIPS as HAMMER_CLIPS, type Pose } from '../anim/pose';
-import { BodyRig, Carried, type ArmFrame, type Rest, type Skeleton } from '../bodyRig';
+import { BodyRig, Carried, type ArmFrame, type Rest } from '../bodyRig';
 import type { Effects } from '../fx/effects';
-import { Geo, PLAIN, WROUGHT, cached } from '../geo';
+import type { Skin } from '../clay';
+import { Geo, WROUGHT, cached } from '../geo';
 import { PAL } from '../palette';
 import { WHIP_CLIPS } from '../whips/clips';
 import { WhipRig, type WhipFrame } from '../whips/whipRig';
+import { SKELETON, SOLE, buildSkin, panel } from './tanedoraBody';
 
 const RAD = Math.PI / 180;
-const SKELETON: Skeleton = { hip: 0.94, shoulder: 0.5, shoulderR: 0.215, shoulderL: 0.2, upper: 0.31, fore: 0.33, thigh: 0.47, shin: 0.48 };
-const { upper: UPPER, fore: FORE, thigh: THIGH, shin: SHIN } = SKELETON;
-
 /** El Badajo: asta de madera que engorda donde se agarra y, por cabeza, la lágrima de una campana. */
 function badajo(): Geo {
   const g = new Geo({ ...WROUGHT, seed: 5 });
@@ -40,56 +39,8 @@ function badajo(): Geo {
   return g;
 }
 
-function buildParts() {
-  const g = () => new Geo(PLAIN);
-  const pelvis = g()
-    .cyl(0.135, 0.19, 0.2, 8, PAL.coat, { at: [0, 0.04, 0], scale: [1, 1, 0.8] })
-    .cyl(0.155, 0.155, 0.05, 8, PAL.bronze, { at: [0, 0.13, 0], scale: [1, 1, 0.82] })
-    .box(0.07, 0.08, 0.03, PAL.bronze, { at: [0, 0.13, 0.13], rot: [0, 0, Math.PI / 4] });
-  const chest = g()
-    .cyl(0.2, 0.135, 0.42, 8, PAL.coat, { at: [0, 0.3, 0], scale: [1, 1, 0.68] })
-    .cyl(0.11, 0.19, 0.1, 8, PAL.coatLight, { at: [0, 0.54, 0], scale: [1, 1, 0.8] })
-    .box(0.05, 0.4, 0.02, PAL.bronze, { at: [0.03, 0.3, 0.125], rot: [-0.1, 0, 0.35] })
-    // Esquirla de campana fundida en el hombro derecho.
-    .lathe([[0.03, 0.14], [0.1, 0.12], [0.15, 0], [0.19, -0.1]], 7, PAL.bronze, { at: [-0.24, 0.5, 0], rot: [0.1, 0, 0.5], vary: 0.2 })
-    .box(0.02, 0.2, 0.02, PAL.coral, { at: [-0.31, 0.47, 0.1], rot: [0.3, 0, 0.7], glow: 2.6 })
-    .box(0.02, 0.13, 0.02, PAL.coral, { at: [-0.24, 0.52, 0.13], rot: [0.1, 0, -0.3], glow: 2.6 });
-  // Sombrero en forma de campana: la silueta que la identifica de lejos.
-  const head = g()
-    .ico(0.115, 1, PAL.skin, { at: [0, 0.08, 0.01], scale: [0.9, 1.1, 0.95], vary: 0.03 })
-    .box(0.17, 0.05, 0.03, PAL.stoneDark, { at: [0, 0.09, 0.1] })
-    .cyl(0.13, 0.1, 0.26, 7, PAL.hair, { at: [0, 0.03, -0.05], vary: 0.06 })
-    .lathe([[0.012, 0.44], [0.05, 0.42], [0.1, 0.33], [0.13, 0.22], [0.17, 0.15], [0.29, 0.1], [0.285, 0.085], [0.13, 0.13]], 10, PAL.coat, { vary: 0.12 })
-    .torus(0.288, 0.013, 14, PAL.bronze, { at: [0, 0.095, 0], rot: [Math.PI / 2, 0, 0] })
-    .torus(0.13, 0.016, 12, PAL.coral, { at: [0, 0.225, 0], rot: [Math.PI / 2, 0, 0], glow: 0.7 })
-    .ico(0.03, 0, PAL.bronze, { at: [0, 0.46, 0] });
-  const uarmL = g().cyl(0.062, 0.05, UPPER, 6, PAL.coatLight, { at: [0, -UPPER / 2, 0] });
-  const farmL = g()
-    .cyl(0.052, 0.062, FORE * 0.8, 6, PAL.coat, { at: [0, -FORE * 0.4, 0] })
-    .ico(0.05, 0, PAL.skin, { at: [0, -FORE, 0] });
-  const uarmR = g()
-    .cyl(0.078, 0.07, UPPER, 6, PAL.bronzeDark, { at: [0, -UPPER / 2, 0], vary: 0.2 })
-    .box(0.018, 0.2, 0.018, PAL.coral, { at: [0, -0.16, 0.072], rot: [0, 0, 0.25], glow: 2.4 });
-  const farmR = g()
-    .cyl(0.074, 0.112, FORE * 0.85, 7, PAL.bronze, { at: [0, -FORE * 0.45, 0], vary: 0.2 })
-    .torus(0.112, 0.016, 8, PAL.patina, { at: [0, -FORE * 0.86, 0], rot: [Math.PI / 2, 0, 0] })
-    .box(0.02, 0.22, 0.02, PAL.coral, { at: [-0.05, -0.14, 0.078], rot: [-0.12, 0, 0.3], glow: 2.8 })
-    .box(0.02, 0.15, 0.02, PAL.coral, { at: [0.05, -0.2, 0.082], rot: [-0.12, 0, -0.5], glow: 2.8 })
-    .ico(0.066, 0, PAL.bronzeDark, { at: [0, -FORE, 0] });
-  const thigh = g().cyl(0.088, 0.062, THIGH, 6, PAL.stoneDark, { at: [0, -THIGH / 2, 0] });
-  const shin = g()
-    .cyl(0.074, 0.05, SHIN * 0.86, 6, PAL.abyss, { at: [0, -SHIN * 0.42, 0] })
-    .torus(0.076, 0.014, 7, PAL.bronze, { at: [0, -0.05, 0], rot: [Math.PI / 2, 0, 0] });
-  // Con el tobillo en el origen: sigue a la espinilla, salvo cuando descansa plana en el suelo.
-  const boot = g().box(0.1, 0.075, 0.24, PAL.abyss, { at: [0, 0.02, 0.055] });
-  const panel = g()
-    .box(0.2, 0.62, 0.022, PAL.coat, { at: [0, -0.31, 0], vary: 0.05 })
-    .box(0.215, 0.045, 0.028, PAL.bronze, { at: [0, -0.6, 0] })
-    .box(0.14, 0.03, 0.028, PAL.coatLight, { at: [0, -0.5, 0] });
-  const hammer = badajo();
-  const parts = { pelvis, chest, head, uarmL, farmL, uarmR, farmR, thigh, shin, boot, panel, hammer };
-  return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build(true)])) as Record<keyof typeof parts, ReturnType<Geo['build']>>;
-}
+const buildParts = () => ({ panel: panel().build(true), hammer: badajo().build(true) });
+let skin: Skin | null = null;
 
 /** La Tañedora: el Badajo a la espalda o en las manos y una Cuerda en cada cadera. */
 export class TanedoraRig extends BodyRig {
@@ -100,14 +51,16 @@ export class TanedoraRig extends BodyRig {
   private readonly m = new Matrix4();
   private readonly a = new Vector3();
   private readonly b = new Vector3();
+  private readonly wrist = new Vector3();
   private readonly one = new Vector3(1, 1, 1);
 
   constructor(scene: Object3D) {
     super(
       scene,
       {
-        skeleton: SKELETON, parts: () => cached('tanedora', buildParts), clips: { ...HAMMER_CLIPS, ...WHIP_CLIPS },
+        skeleton: SKELETON, parts: () => cached('tanedora', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...HAMMER_CLIPS, ...WHIP_CLIPS },
         panels: [-2.5, -1.35, 1.35, 2.5, 3.14159].map((phi) => ({ phi })),
+        sole: SOLE,
         ghost: [1, 0.36, 0.34], ghostly: ['plunge', 'lh'],
       },
       ['badajo', 'cuerdas'],
@@ -250,7 +203,20 @@ export class TanedoraRig extends BodyRig {
     this.hammer.lift();
   }
 
+  /** Las manos giran para que lo que agarran pase entre los dedos y la palma. */
+  private fists(dir: Vector3): void {
+    for (const side of [0, 1] as const) {
+      const arm = this.forearms[side];
+      const held = this.free ? 0 : side ? clamp(this.pose.two, 0, 1) : 1;
+      const front = this.a.setFromMatrixColumn(arm, 2).lerp(dir, held);
+      boneMatrix(this.b.setFromMatrixPosition(arm), this.wrist.set(0, -SKELETON.fore, 0).applyMatrix4(arm), front, this.m);
+      this.emit(side ? 'palmL' : 'palmR', this.m);
+      this.emit(side ? 'fistL' : 'fistR', this.m);
+    }
+  }
+
   protected emitWeapons({ hand, dir }: ArmFrame): void {
+    this.fists(dir);
     // El martillo se modela a lo largo de +Y desde el agarre: hueso invertido.
     if (this.free) this.m.compose(this.a.set(-0.13, 0.56, -0.27), this.rot(10, 0, -170), this.one).premultiply(this.mChest);
     else boneMatrix(hand, this.a.copy(hand).addScaledVector(dir, -1), this.b.set(0, 0.3, 1), this.m);
