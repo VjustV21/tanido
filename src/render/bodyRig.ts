@@ -31,8 +31,6 @@ export interface Panel {
   phi: number;
   /** Pieza que lo dibuja. */
   part?: string;
-  /** Largo del paño: con él, el bajo se dobla en vez de hundirse en el suelo. */
-  long?: number;
 }
 export type Tint = readonly [r: number, g: number, b: number];
 
@@ -700,31 +698,20 @@ export abstract class BodyRig {
     const whirl = p.state === 'ataque' && this.pose.spin !== 0 ? 0.55 : 0;
     const tmp = this.v[12]!;
     const { spring, damp: brake, wind: catches, rest, hang, waist } = this.body.drape ?? DRAPE;
-    this.body.panels.forEach(({ phi, part, long }, i) => {
+    this.body.panels.forEach(({ phi, part }, i) => {
       const b = this.swing[i]!;
       const ox = Math.sin(phi);
       const oz = Math.cos(phi);
       const wind = -(ox * lx + oz * lz) * catches;
       const tilt = this.pose.hp * oz * RAD;
-      // Agachado, el paño se abre la mitad de lo que haría falta para no tocar el suelo; el resto se recoge en él.
-      const floor = long && p.grounded ? this.clear(long) * 0.45 + tilt : -9;
-      const goal = Math.max(clamp(rest + wind + whirl - Math.min(0, p.vel.y) * 0.035 + tilt * hang, -0.1 + Math.min(0, tilt) * Math.max(0, hang), 1.5), floor);
+      const goal = clamp(rest + wind + whirl - Math.min(0, p.vel.y) * 0.035 + tilt * hang, -0.1 + Math.min(0, tilt) * Math.max(0, hang), 1.5);
       const h = Math.min(dt, 0.033);
       b.v += ((goal - b.a) * spring - b.v * brake) * h;
       b.a += b.v * h;
-      this.mTmp.compose(tmp.set(ox * waist[0], 0.05, oz * waist[1]), this.q.setFromEuler(this.e.set(-b.a, phi, 0, 'YXZ')), this.tmpV.set(1, long && p.grounded ? clamp(this.room / (long * Math.max(0.2, Math.cos(b.a - tilt))), 0.4, 1) : 1, 1));
+      this.mTmp.compose(tmp.set(ox * waist[0], 0.05, oz * waist[1]), this.q.setFromEuler(this.e.set(-b.a, phi, 0, 'YXZ')), this.tmpV.set(1, 1, 1));
       this.mTmp.premultiply(this.mHip);
       this.emit(part ?? 'panel', this.mTmp);
     });
-  }
-
-  /** Ángulo con que un paño de este largo roza el suelo sin entrar en él. */
-  private clear(long: number): number {
-    return this.room >= long ? 0 : Math.acos(clamp(this.room / long, 0, 1));
-  }
-  /** De la cintura del abrigo al suelo. */
-  private get room(): number {
-    return this.body.skeleton.hip + this.pose.hy + 0.02;
   }
 
   private readonly mOut = new Matrix4();

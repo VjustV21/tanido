@@ -32,6 +32,7 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
 - **Personajes** en el menú de inicio: quién juega, con partida propia cada cual. Las partidas de antes pasan a la Tañedora.
 - **Yugen**, con Meridiana (espadón, 20 ataques) y Vigilia (saxofón, 20). Sellos: las notas los dejan y Meridiana los detona.
 - **Peso de Yugen**: más lento, más fuerte y más robusto con Meridiana; Vigilia sigue ágil. Valores de antes y de ahora en `docs/yugen-peso.md`.
+- **Aspecto de Yugen**: músico callejero y antiguo fundidor, con cuerpo, ropa y enganches nuevos. Mismos ataques, tiempos y daño. Antes y después en `docs/yugen-aspecto/`.
 - Pendiente porque su sistema no existe todavía, y no se simula:
   - **Fase 3 y 4, jefes**: cuando exista El Último Eco debe imitar también las armas de Yugen (sus ataques ya son datos). Cada jefe define su `steady`, y hay que comprobar que la esquiva de Yugen le basta.
   - **Fase 4, habilidades**: un árbol por personaje. `Move.locked` está listo; ningún movimiento lo usa.

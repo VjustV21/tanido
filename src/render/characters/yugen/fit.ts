@@ -1,6 +1,5 @@
 import { type Matrix4, Vector3 } from 'three';
 import { clamp } from '../../../core/math';
-import { HORN } from './parts';
 
 /** Pierna en espacio raíz. */
 export interface Leg {
@@ -70,4 +69,3 @@ export function strapSag(a: Vector3, b: Vector3, length: number): number {
 }
 /** Correa del saxofón, de anilla a anilla. */
 export const STRAP = 0.34;
-export const HOOK = HORN.strap;

@@ -18,10 +18,10 @@ const tail = (side: number, phase: number, length: number): Cloth => ({
 export const YUGEN: Character = {
   def: CHARACTERS.yugen,
   text: {
-    phrase: '«Guardo el silencio que cabe entre dos campanadas. Hoy voy a gastarlo».',
+    phrase: '«Fundí campanas media vida. Ahora toco en la calle: acepto monedas, no consejos».',
     style: 'Prepara con el saxofón, remata con el espadón',
     difficulty: { level: 2, word: 'Exigente' },
-    intro: 'Entre una campanada y la siguiente hay un silencio, y alguien lo custodia. Yugen solo lo rompe para combatir.',
+    intro: 'Fundió campanas hasta que dejaron de sonar. Hoy toca en la calle, y carga un espadón por si no gusta.',
     relay: 'Cambia en mitad del combo y ataca: cada arma entra con un golpe propio. Con Vigilia sellas al grupo; con Meridiana detonas los sellos.',
     repique: 'un espadón espectral repite tus golpes, nada te interrumpe y curas el doble',
   },

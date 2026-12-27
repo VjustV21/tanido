@@ -93,11 +93,11 @@ export class Performer {
       this.trail.update(rig.tip, rig.neck, rig.shoulders, rig.edged ? this.heat * this.glare : 0, p.freeze > 0);
     }
     this.scarves.forEach((s, i) => {
-      const { side, up = 0, back = 0, knot } = look.cloth[i]!;
+      const { side, knot } = look.cloth[i]!;
       const from = knot ? rig.crown : rig.nape;
       const sin = Math.sin(rig.yaw);
       const cos = Math.cos(rig.yaw);
-      tmp.set(from.x + cos * side - sin * back, from.y + up, from.z - sin * side - cos * back);
+      tmp.set(from.x + cos * side, from.y, from.z - sin * side);
       s.update(tmp, rig.yaw, p.grounded ? rig.root.y : -99, sdt, this.clock);
     });
     this.flair?.update(p, f);

@@ -10,7 +10,7 @@ import type { Effects } from '../../fx/effects';
 import { BodyRig, Carried, type ArmFrame, type Panel } from '../../bodyRig';
 import { GREETING, HORN_CLIPS, SWORD_CLIPS } from './clips';
 import { LOOSE, RING, SKELETON, SOLE, VOLUME, WAIST, sunk } from './body';
-import { HOOK, STRAP, clearLegs, strapSag } from './fit';
+import { STRAP, clearLegs, strapSag } from './fit';
 import { BLADE, HORN, MOUTH, PENDULUM, buildParts } from './parts';
 
 const RAD = Math.PI / 180;
@@ -533,7 +533,7 @@ export class YugenRig extends BodyRig {
         from.add(tmp.multiplyScalar(1 - io(high)));
         this.hornM.setPosition(from);
         if (low > 0) break;
-        hook.copy(HOOK).applyMatrix4(this.hornM);
+        hook.copy(HORN.strap).applyMatrix4(this.hornM);
         ring.set(...RING).applyMatrix4(this.mChest);
         const over = hook.distanceTo(ring) - STRAP * 0.96;
         if (over <= 0 || i === 2) break;
@@ -629,7 +629,7 @@ export class YugenRig extends BodyRig {
     // La correa: del pecho al enganche del saxofón.
     const [a, b, z] = this.tv as [Vector3, Vector3, Vector3];
     a.set(...RING).lerp(b.set(0.02, 0.42, 0.153), clamp(this.hornK, 0, 1)).applyMatrix4(this.mChest);
-    b.copy(HOOK).applyMatrix4(this.hornM);
+    b.copy(HORN.strap).applyMatrix4(this.hornM);
     // Cuelga en curva: cuatro tramos de cuero.
     const [, , , from, to] = this.tv as [Vector3, Vector3, Vector3, Vector3, Vector3];
     const sag = strapSag(a, b, STRAP);
@@ -726,7 +726,14 @@ export class YugenRig extends BodyRig {
         tip.set(-0.36 + Math.sin(goal * RAD) * BLADE, 0.8 - c * BLADE, -0.27 - this.leanK * BLADE * 0.8).applyMatrix4(this.mChest);
         if (tip.y > 0.1) break;
       }
-      this.tiltK = damp(this.tiltK, goal, goal > this.tiltK ? 30 : 6, dt);
+      // Encogido, los talones la levantarían de la espalda: se cruza hasta pasar por un lado de las piernas.
+      at.set(-0.36, 0.8, -0.27);
+      let best = Infinity;
+      for (let t = goal, from = goal; from >= 37 && t <= 75; t += 9) {
+        const cost = this.leanFor(at, t * RAD) + (t - from) * 0.007;
+        if (cost < best - 0.02) [best, goal] = [cost, t];
+      }
+      this.tiltK = damp(this.tiltK, goal, goal > this.tiltK || this.wall ? 30 : 6, dt);
       const tilt = this.tiltK * RAD;
       at.set(-0.36, 0.8, -0.27);
       const lean = this.leanFor(at, tilt);

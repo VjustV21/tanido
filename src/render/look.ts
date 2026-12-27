@@ -38,9 +38,6 @@ export interface Cloth {
   drag?: number;
   /** Cuelga del nudo del pelo en vez de la nuca, y lo sigue cuando mueve la cabeza. */
   knot?: boolean;
-  /** Desde ahí: arriba y atrás. */
-  up?: number;
-  back?: number;
 }
 
 /** Efectos que solo tiene un personaje. */

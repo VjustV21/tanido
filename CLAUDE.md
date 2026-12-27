@@ -12,7 +12,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run build` — comprueba tipos y genera `dist/`
 - `npm run build:single` — un único HTML autocontenido en `dist-single/`
 - `npm run e2e [-- caso...]` — Playwright contra `dist/` (compila antes). Capturas en `e2e/out/`: hay que mirarlas
-- `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas por fases (frente, lado y espaldas) en `e2e/out/<carpeta>/`: las Cuerdas (`cuerdas`), Yugen (`meridiana`, `vigilia`, `y-*`). Los dos personajes van en llamadas distintas. Con `TANIDO_DIST=<dist>` se compara con otra compilación
+- `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas por fases (frente, lado y espaldas) en `e2e/out/<carpeta>/`: las Cuerdas (`cuerdas`), Yugen (`meridiana`, `vigilia`, `y-*`; `y-pared` es la carrera por la pared). Los dos personajes van en llamadas distintas. Con `TANIDO_DIST=<dist>` se compara con otra compilación
 - `npm run retrato -- <carpeta> [vista...]` — Yugen quieto con luz de estudio: frente, perfil, espalda, silueta, rostro, brazo y junto a la Tañedora. Dice su alto y sus triángulos
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
@@ -31,7 +31,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
   - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa. `anim/footing.ts` — pies plantados en el suelo del mundo (solo si el cuerpo define `gait`).
   - `whips/` — las Cuerdas. `whipRig.ts` decide qué hace cada una (colgada, en la mano, enrollada en alguien, recogiéndose); `lash.ts` es la física (Verlet, 240 pasos por segundo); `clips.ts`, posturas y puntería; `ropeMesh.ts`, la malla trenzada y el rollo; `lashTrail.ts`, la estela.
-  - `bodyRig.ts` — cuerpo común: posturas, zancada, cinemática inversa, reposos. `characters/` — lo de cada uno (`tanedoraRig.ts`, `yugen/`: piezas, clips, manejo de armas y efectos propios).
+  - `bodyRig.ts` — cuerpo común: posturas, zancada, cinemática inversa, reposos. `characters/` — lo de cada uno (`tanedoraRig.ts`, `yugen/`: `body.ts` el cuerpo y su ropa, `parts.ts` las armas, `clips.ts`, `fit.ts` cómo libra el instrumento la ropa, `rig.ts` el manejo, `flair.ts` los efectos). `anim/slack.ts` — tela suelta: cada vértice dice cuánto cede y un muelle por pieza lo mueve.
   - `look.ts` — lo que un personaje enseña al dibujo: cuerpo, colores, telas, reposos, efectos.
   - `performer.ts` — el personaje con todo lo suyo (cuerpo, estela, telas, efectos). Lo comparten la partida, Equipo y el inicio.
   - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida). `foyer.ts` — portada y selector: los personajes en 3D.
@@ -104,4 +104,6 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - `heft` en un golpe es su peso: a los ligeros los despide, a los medianos los echa atrás y a los pesados los tambalea. Tras un tambaleo hay un rato en que nada los mueve (`EnemyDef.steady`): un jefe debe definirlo para no quedar en bucle.
 - `carry` es el paso con que recupera el equilibrio tras el tajo. `poise` aguanta golpes de hasta ese daño sin interrumpirse.
 - La sacudida dirigida (`jolt`) empuja la cámara hacia donde barre la hoja y vuelve en 0,22 s; no se suma y respeta la opción. `Tones.shake` rebaja la general.
+- La ropa de Yugen es volumen: `VOLUME` y `sunk` (en `body.ts`) dicen cuánto se hunde algo en chaqueta y pantalón. Armas, puños y codos se apartan con esos mismos volúmenes; si cambia la ropa, se adaptan solos. `tests/yugenCuerpo.test.ts` lo mide en todos sus ataques.
+- El saxofón cuelga de una correa de largo fijo: al hacerse sitio gira alrededor del cuerpo, no se aleja de él. La hoja guardada se cruza más cuando las piernas la levantarían de la espalda.
 - Un ataque nuevo de Meridiana necesita clip y pasar `tests/pesoDibujo.test.ts`: la hoja toca a la víctima en el tick del golpe y los pies no patinan.
