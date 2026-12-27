@@ -1,0 +1,290 @@
+import { Vector3 } from 'three';
+import { AudioEngine } from './audio/audio';
+import { clamp } from './core/math';
+import { loadSettings, saveSettings } from './core/settings';
+import { DT, ticks } from './core/time';
+import { InputManager } from './input/input';
+import { FollowCamera } from './render/camera';
+import { DebugDraw } from './render/debugDraw';
+import { EnemyRigs } from './render/enemyRig';
+import { Effects } from './render/fx/effects';
+import { Scarf } from './render/fx/scarf';
+import { Trail } from './render/fx/trail';
+import { stylized } from './render/materials';
+import { PlayerRig } from './render/playerRig';
+import { Scenery } from './render/scenery';
+import { View } from './render/view';
+import { TEST_ROOM } from './sim/level/testRoom';
+import type { SimEvent } from './sim/events';
+import { Simulation } from './sim/sim';
+import { DebugPanel } from './ui/debugPanel';
+import { Hud } from './ui/hud';
+import { Menu } from './ui/menu';
+
+const MAX_STEPS = 5;
+
+/** Une simulación (60 Hz fijos) y presentación (a la frecuencia de la pantalla). */
+export class Game {
+  readonly settings = loadSettings();
+  readonly view: View;
+  readonly input: InputManager;
+  readonly camera: FollowCamera;
+  readonly audio = new AudioEngine();
+  readonly hud: Hud;
+  readonly menu: Menu;
+  readonly debug: DebugPanel;
+  private readonly rig: PlayerRig;
+  private readonly enemies: EnemyRigs;
+  private readonly fx: Effects;
+  private readonly trail: Trail;
+  private readonly scarves: Scarf[];
+  private readonly scenery: Scenery;
+  private readonly debugDraw: DebugDraw;
+  private acc = 0;
+  private last = 0;
+  private clock = 0;
+  private stepClock = 0;
+  private perf = { fps: 60, simMs: 0, frameMs: 16, draws: 0, tris: 0, ratio: 1 };
+  /** En modo manual el bucle no avanza solo: lo conducen las pruebas. */
+  manual = false;
+
+  static async create(host: HTMLElement): Promise<Game> {
+    return new Game(host, await Simulation.create(TEST_ROOM));
+  }
+
+  private constructor(private readonly host: HTMLElement, public sim: Simulation) {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'lienzo';
+    host.append(canvas);
+    this.view = new View(canvas, this.settings);
+    const { scene } = this.view;
+    this.camera = new FollowCamera(1, sim.level.spawn.yaw);
+    this.input = new InputManager(canvas, this.settings);
+    this.hud = new Hud(host, this.settings);
+    this.scenery = new Scenery(scene, sim.level);
+    this.rig = new PlayerRig(scene);
+    this.enemies = new EnemyRigs(scene);
+    this.fx = new Effects(scene, {
+      shake: (n) => this.camera.shake(n),
+      kick: (n) => this.camera.kick(n),
+      screenFlash: (k, n) => this.hud.flash(k, n),
+    });
+    this.trail = new Trail(scene);
+    const cloth = stylized({ instanced: false, rim: 0.4 });
+    this.scarves = [new Scarf(scene, cloth, 0), new Scarf(scene, cloth, 2.4)];
+    this.debugDraw = new DebugDraw(scene);
+    this.menu = new Menu(host, this.settings, this.input);
+    this.debug = new DebugPanel(host, () => this.sim);
+
+    this.menu.onPlay = () => {
+      this.audio.start();
+      this.applySettings();
+      this.input.release();
+      this.input.enabled = true;
+      this.input.lock();
+      if (this.sim.tick < 60) this.hud.say('Golpea las campanas para llamar a los Mudos', 6);
+    };
+    this.menu.onRestart = () => void this.restart();
+    this.menu.onChange = () => this.applySettings();
+    this.menu.onSound = () => this.audio.play('ui');
+    this.input.onDevice = (d) => this.hud.drawHints(d);
+    this.input.onKey = (code, e) => this.onKey(code, e);
+    document.addEventListener('pointerlockchange', () => {
+      // Escape suelta el puntero antes de llegar como tecla: es la señal de pausa.
+      if (!document.pointerLockElement && this.input.enabled && !this.debug.state.on) this.pause();
+    });
+    addEventListener('blur', () => this.pause());
+    addEventListener('gamepaddisconnected', () => this.pause());
+    addEventListener('resize', () => this.resize());
+    this.applySettings();
+    this.resize();
+    this.camera.snap(new Vector3(sim.player.pos.x, sim.player.pos.y, sim.player.pos.z), sim.level.spawn.yaw);
+  }
+
+  private onKey(code: string, e: KeyboardEvent): void {
+    if (code === 'F1') {
+      e.preventDefault();
+      this.debug.toggle();
+      this.hud.debugLabels = this.debug.state.on;
+      if (this.debug.state.on) this.input.unlock();
+      return;
+    }
+    if (this.menu.open) {
+      if (/^(Arrow|Space|Enter)/.test(code)) e.preventDefault();
+      this.audio.start();
+      this.menu.key(code);
+      return;
+    }
+    if (code === 'Escape') this.pause();
+    else if (code === 'KeyH') {
+      this.settings.hints = !this.settings.hints;
+      saveSettings(this.settings);
+      this.applySettings();
+    } else this.debug.key(code);
+  }
+
+  pause(): void {
+    if (this.menu.open || this.manual) return;
+    this.input.enabled = false;
+    this.input.release();
+    this.input.unlock();
+    this.menu.show('pausa');
+  }
+
+  /** Vuelve a montar la sala desde cero. */
+  private async restart(): Promise<void> {
+    const invincible = this.sim.debug.invincible;
+    const old = this.sim;
+    this.sim = await Simulation.create(TEST_ROOM, (Date.now() & 0xffff) + 1);
+    old.physics.world.free();
+    this.sim.debug.invincible = invincible;
+    this.acc = 0;
+    this.enemies.reset();
+    this.applySettings();
+    this.camera.snap(new Vector3(this.sim.player.pos.x, 0, this.sim.player.pos.z), this.sim.level.spawn.yaw);
+  }
+
+  private applySettings(): void {
+    const s = this.settings;
+    this.sim.setDifficulty(s.difficulty);
+    this.camera.shakeScale = s.shake;
+    this.camera.baseFov = s.fov;
+    this.fx.flashScale = s.flash;
+    this.audio.setVolume(s.fx, s.music);
+    this.view.configure(this.camera);
+    this.hud.drawHints(this.input.device);
+  }
+
+  private resize(): void {
+    const w = this.host.clientWidth || innerWidth;
+    const h = this.host.clientHeight || innerHeight;
+    this.camera.cam.aspect = w / h;
+    this.camera.cam.updateProjectionMatrix();
+    this.view.resize(w, h);
+    this.hud.resize(w, h);
+  }
+
+  start(): void {
+    const loop = (now: number): void => {
+      requestAnimationFrame(loop);
+      const real = (now - this.last) / 1000;
+      this.last = now;
+      if (this.manual || real <= 0) return;
+      this.perf.fps += (1 / Math.max(real, 1e-3) - this.perf.fps) * 0.06;
+      this.perf.frameMs += (real * 1000 - this.perf.frameMs) * 0.06;
+      if (!this.menu.open) this.view.watch(real * 1000);
+      this.frame(Math.min(real, 0.1));
+      this.draw();
+    };
+    requestAnimationFrame((t) => {
+      this.last = t;
+      requestAnimationFrame(loop);
+    });
+  }
+
+  /** Avanza `dt` segundos reales: entrada, ticks que toquen y animación interpolada. */
+  frame(dt: number): void {
+    const nav = this.input.poll(dt);
+    if (this.menu.open) this.menu.pad(nav);
+    else if (nav.start) this.pause();
+    const playing = !this.menu.open;
+    const d = this.debug.state;
+
+    let speed = 0;
+    if (playing) {
+      const [lx, ly] = this.input.look(dt, this.sim.player.lock !== null);
+      this.camera.look(lx, ly);
+      speed = d.paused ? 0 : d.timeScale * this.sim.slowmo.scale;
+      this.acc += dt * speed;
+      if (d.stepOnce) {
+        this.acc = DT;
+        d.stepOnce = false;
+      }
+      let n = 0;
+      const t0 = performance.now();
+      while (this.acc >= DT) {
+        this.acc -= DT;
+        // Si el equipo no da abasto el juego se ralentiza; nunca entra en espiral.
+        if (++n > MAX_STEPS) {
+          this.acc = 0;
+          break;
+        }
+        this.sim.step(this.input.frame(this.camera.yaw));
+        for (const e of this.sim.events) this.dispatch(e);
+      }
+      if (n > 0) this.perf.simMs += ((performance.now() - t0) / n - this.perf.simMs) * 0.05;
+    }
+    this.animate(dt, dt * speed, d.paused ? 1 : clamp(this.acc / DT, 0, 1));
+  }
+
+  private dispatch(e: SimEvent): void {
+    this.rig.onEvent(e);
+    this.enemies.onEvent(e);
+    this.fx.onEvent(e);
+    this.audio.onEvent(e);
+    if (e.type === 'respawn') this.camera.snap(new Vector3(e.pos.x, e.pos.y, e.pos.z), this.sim.level.spawn.yaw);
+    if (e.type === 'guardBreak') this.hud.say('Guardia rota', 1.1);
+  }
+
+  /** `dt` real para cámara e interfaz; `sdt` escalado para cuerpos y partículas. */
+  private animate(dt: number, sdt: number, alpha: number): void {
+    const { sim, rig } = this;
+    const p = sim.player;
+    this.clock += sdt;
+    const slowed = sim.enemySlow > 0;
+    rig.update(p, alpha, sdt);
+    this.enemies.update(sim.enemies, sim.debris, alpha, sdt, slowed, this.clock);
+
+    const def = p.attack;
+    const t = p.fsm.t;
+    const live = def && t >= ticks(def.startup) * 0.45 && t <= ticks(def.startup + def.active) + 4;
+    const heat = !live ? 0 : def.hits[0]!.power === 'ligero' ? 0.6 : 0.95;
+    if (sdt > 0) this.trail.update(rig.hammerHead, rig.hammerNeck, rig.shoulders, heat, p.freeze > 0);
+    this.scarves.forEach((s, i) => {
+      const side = i === 0 ? 0.06 : -0.06;
+      this.tmp.set(rig.nape.x + Math.cos(rig.yaw) * side, rig.nape.y, rig.nape.z - Math.sin(rig.yaw) * side);
+      s.update(this.tmp, rig.yaw, p.grounded ? rig.root.y : -99, sdt, this.clock);
+    });
+
+    if (sdt > 0) {
+      if (p.state === 'suelo' && p.speed > 6 && rig.hammerHead.y < rig.root.y + 0.36) this.fx.drag(rig.hammerHead, rig.yaw);
+      if (p.charge > 0.12) this.fx.chargeUp(rig.hammerHead, p.charge);
+      this.footsteps(sdt);
+    }
+    const lock = p.lock ? (this.enemies.drawn.get(p.lock.id) ?? null) : null;
+    this.camera.update(dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics);
+    this.fx.update(sdt, this.camera.cam, rig.root);
+    this.scenery.update(rig.root, this.clock);
+    this.audio.setListener(rig.root.x, rig.root.z, this.camera.yaw);
+    this.audio.setSlow(slowed);
+    this.debugDraw.visible = this.debug.state.hitboxes;
+    this.debugDraw.update(sim);
+    this.hud.setVisible(!this.menu.open);
+    this.hud.update(sim, this.camera.cam, this.enemies.drawn, dt);
+    this.perf.ratio = this.view.ratio;
+    this.debug.update(this.perf);
+  }
+  private readonly tmp = new Vector3();
+
+  private footsteps(dt: number): void {
+    const p = this.sim.player;
+    if (!(p.state === 'suelo' && p.speed > 3) && p.state !== 'pared') return;
+    this.stepClock += dt * Math.max(p.speed, 5);
+    if (this.stepClock > 2.2) {
+      this.stepClock = 0;
+      this.audio.play('step', { gain: p.sprint ? 1.4 : 1 });
+    }
+  }
+
+  draw(): void {
+    this.view.render(this.camera);
+    this.perf.draws = this.view.renderer.info.render.calls;
+    this.perf.tris = this.view.renderer.info.render.triangles;
+  }
+
+  /** Pruebas: avanza `n` ticks exactos y dibuja el último. */
+  advance(n: number): void {
+    for (let i = 0; i < n; i++) this.frame(DT + 1e-9);
+    this.draw();
+  }
+}

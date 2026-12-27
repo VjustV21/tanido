@@ -1,0 +1,94 @@
+import { Color, DoubleSide, MeshStandardMaterial, Vector3, type WebGLProgramParametersWithUniforms } from 'three';
+import { PAL } from './palette';
+
+/** Dirección de la campana rota en el horizonte: tiñe de coral la niebla y el cielo. */
+export const BELL_DIR = new Vector3(0, -0.02, -1).normalize();
+
+export const fogUniforms = {
+  uFogLow: { value: PAL.abyss.clone() },
+  uFogFar: { value: PAL.indigoMid.clone().lerp(PAL.indigo, 0.35) },
+  uFogGlow: { value: PAL.coral.clone().multiplyScalar(0.62) },
+  uBellDir: { value: BELL_DIR },
+  uDensity: { value: 0.0125 },
+};
+
+/** Color de atmósfera en una dirección. Lo comparten niebla y cielo para que el borde no exista. */
+export const ATMOSPHERE_GLSL = /* glsl */ `
+uniform vec3 uFogLow; uniform vec3 uFogFar; uniform vec3 uFogGlow; uniform vec3 uBellDir; uniform float uDensity;
+vec3 atmosphere(vec3 dir){
+  float h = dir.y;
+  vec3 c = mix(uFogFar, uFogLow, smoothstep(0.0, 0.75, abs(h)));
+  float g = max(dot(dir, uBellDir), 0.0);
+  c += uFogGlow * (pow(g, 9.0) * 0.55 + pow(g, 48.0) * 0.5) * smoothstep(0.55, -0.05, abs(h));
+  return c;
+}`;
+
+/**
+ * Material único del juego: colores por vértice, brillo propio por vértice (`glow`), destello por
+ * instancia (`iFlash`), luz de contorno para que las siluetas se lean y niebla con altura.
+ */
+export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number }): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({
+    vertexColors: true,
+    flatShading: true,
+    roughness: opts.roughness ?? 0.72,
+    metalness: opts.metalness ?? 0.12,
+    side: DoubleSide,
+    fog: false,
+  });
+  const rim = opts.rim ?? 0.5;
+  /** Fracción de niebla: el horizonte usa menos para que el hito se recorte. */
+  const haze = opts.haze ?? 1;
+  m.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {
+    Object.assign(s.uniforms, fogUniforms);
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+attribute float glow; varying float vGlow; varying vec3 vWorld;
+${opts.instanced ? 'attribute vec4 iFlash; varying vec4 vFlash;' : ''}`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+vGlow = glow;
+vec4 wp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  wp = instanceMatrix * wp;
+#endif
+vWorld = (modelMatrix * wp).xyz;
+${opts.instanced ? 'vFlash = iFlash;' : ''}`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying float vGlow; varying vec3 vWorld;
+${opts.instanced ? 'varying vec4 vFlash;' : ''}
+${ATMOSPHERE_GLSL}`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+totalEmissiveRadiance += vColor.rgb * vGlow${opts.instanced ? ' * (1.0 + vFlash.a)' : ''};
+float rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
+totalEmissiveRadiance += vec3(0.36, 0.38, 0.85) * rimF * ${rim.toFixed(2)};
+${opts.instanced ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `#include <opaque_fragment>
+{
+  vec3 ray = vWorld - cameraPosition;
+  float d = length(ray);
+  float low = smoothstep(1.0, -14.0, vWorld.y);
+  float f = 1.0 - exp(-d * uDensity * ${haze.toFixed(3)} * (1.0 + low * 3.0));
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, atmosphere(ray / d), clamp(f + low * 0.5, 0.0, 1.0));
+}`,
+      );
+  };
+  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}`;
+  return m;
+}
+
+export const hot = (c: Color, k: number): Color => c.clone().multiplyScalar(k);

@@ -1,0 +1,86 @@
+import { ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, Scene, Vector2, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import type { Quality, Settings } from '../core/settings';
+import type { FollowCamera } from './camera';
+
+/** Lienzo WebGL, posproceso y resolución adaptativa. */
+export class View {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  private composer: EffectComposer | null = null;
+  private quality: Quality | null = null;
+  private scale = 1;
+  private slowFrames = 0;
+  private w = 1;
+  private h = 1;
+
+  constructor(canvas: HTMLCanvasElement, private readonly s: Settings) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.info.autoReset = false;
+  }
+
+  get ratio(): number {
+    const cap = this.quality === 'alta' ? 1.5 : this.quality === 'media' ? 1 : 0.75;
+    return Math.min(devicePixelRatio, cap) * this.scale;
+  }
+
+  resize(w: number, h: number): void {
+    this.w = w;
+    this.h = h;
+    this.apply();
+  }
+
+  /** Reconstruye la cadena de imagen si cambió la calidad. */
+  configure(cam: FollowCamera): void {
+    if (this.quality !== this.s.quality) {
+      this.quality = this.s.quality;
+      this.scale = 1;
+      this.composer?.dispose();
+      this.composer = null;
+      if (this.quality !== 'baja') {
+        const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: this.quality === 'alta' ? 4 : 0 });
+        const c = new EffectComposer(this.renderer, target);
+        c.addPass(new RenderPass(this.scene, cam.cam));
+        const bloom = new UnrealBloomPass(new Vector2(4, 4), 0.42, 0.55, 0.92);
+        // Medio tamaño: a la vista es igual y cuesta una cuarta parte.
+        const size = bloom.setSize.bind(bloom);
+        bloom.setSize = (x, y) => size(x / 2, y / 2);
+        c.addPass(bloom);
+        c.addPass(new OutputPass());
+        this.composer = c;
+      }
+    }
+    this.apply();
+  }
+
+  private apply(): void {
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(this.w, this.h, false);
+    this.composer?.setPixelRatio(this.ratio);
+    this.composer?.setSize(this.w, this.h);
+  }
+
+  /** Si el equipo se queda corto de forma sostenida, baja la resolución antes que la fluidez. */
+  watch(frameMs: number): void {
+    if (!this.s.adaptive || this.scale <= 0.6) return;
+    this.slowFrames = frameMs > 19 && frameMs < 80 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 2);
+    if (this.slowFrames > 75) {
+      this.slowFrames = 0;
+      this.scale = Math.max(0.6, this.scale - 0.12);
+      this.apply();
+    }
+  }
+
+  render(cam: FollowCamera): void {
+    this.renderer.info.reset();
+    if (this.composer) this.composer.render();
+    else this.renderer.render(this.scene, cam.cam);
+  }
+}

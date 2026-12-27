@@ -1,0 +1,206 @@
+import { Color, PointLight, Vector3, type Camera, type Scene } from 'three';
+import type { SimEvent } from '../../sim/events';
+import { PAL } from '../palette';
+import { Particles } from './particles';
+
+const HOT = new Color(1.6, 0.95, 0.6);
+const CORAL = new Color(1.5, 0.45, 0.32);
+const COLD = new Color(0.7, 1.15, 1.6);
+const EMBER = new Color(1.3, 0.55, 0.3);
+const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.4);
+
+interface Flare {
+  light: PointLight;
+  life: number;
+  power: number;
+}
+
+export interface FeelSink {
+  shake(amount: number): void;
+  kick(fov: number): void;
+  screenFlash(kind: 'daño' | 'parada' | 'perfecta', amount: number): void;
+}
+
+/** Traduce eventos de la simulación a luz, partículas y sacudida. */
+export class Effects {
+  readonly particles: Particles;
+  private readonly flares: Flare[] = [];
+  private readonly p = new Vector3();
+  private ambientClock = 0;
+  /** 0..1, de las opciones de accesibilidad. */
+  flashScale = 1;
+
+  constructor(scene: Scene, private readonly feel: FeelSink) {
+    this.particles = new Particles(scene);
+    for (let i = 0; i < 2; i++) {
+      const light = new PointLight(0xffffff, 0, 11, 1.6);
+      scene.add(light);
+      this.flares.push({ light, life: 0, power: 0 });
+    }
+  }
+
+  private flare(p: Vector3, color: Color, power: number, life = 0.16): void {
+    const f = this.flares.reduce((a, b) => (a.life < b.life ? a : b));
+    f.light.color.copy(color);
+    f.light.position.copy(p);
+    f.power = power * this.flashScale;
+    f.life = life;
+    f.light.userData['max'] = life;
+  }
+
+  onEvent(e: SimEvent): void {
+    const { particles: fx, feel, p } = this;
+    const star = (size: number, color: Color, max: number, rot: number): void =>
+      fx.add('star', p, { color, size, grow: size * 0.5, max, rot, alpha: 0.35 + 0.65 * this.flashScale });
+
+    switch (e.type) {
+      case 'hit': {
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        const big = e.power !== 'ligero';
+        const blocked = e.reaction === 'guardia';
+        star(big ? 3.4 : 2.1, blocked ? COLD : HOT, big ? 0.17 : 0.12, 0.3 + Math.random() * 1.2);
+        fx.sparks(p, e.yaw, big ? 20 : 11, big ? 17 : 12, big ? 2.1 : 1.3, blocked ? COLD : big ? HOT : CORAL);
+        if (big) fx.puffs(p, 4, 0.2, 2, DUST, 0.5, 0.2);
+        if (e.bell) {
+          fx.add('ring', p, { color: CORAL, size: 5, max: 0.5, alpha: 0.7 });
+        }
+        this.flare(p, blocked ? COLD : CORAL, big ? 90 : 38);
+        feel.shake(e.power === 'devastador' ? 0.62 : big ? 0.3 : 0.12);
+        if (big) feel.kick(e.power === 'devastador' ? -7 : -2.4);
+        break;
+      }
+      case 'shock': {
+        p.set(e.pos.x, e.pos.y + 0.08, e.pos.z);
+        fx.add('ring', p, { color: CORAL, size: e.radius * 1.15, max: 0.34, alpha: 1.1 });
+        fx.add('ring', p, { color: HOT, size: e.radius * 0.75, max: 0.22, alpha: 0.7 });
+        fx.puffs(p, Math.round(6 + e.radius * 2), e.radius * 0.45, e.radius * 1.7, DUST, 0.75, 0.34);
+        for (let i = 0; i < e.radius * 4; i++) {
+          const a = Math.random() * 6.28;
+          fx.add('spark', p, {
+            v: new Vector3(Math.sin(a) * 6 * Math.random(), 4 + Math.random() * 7, Math.cos(a) * 6 * Math.random()),
+            color: EMBER, size: 0.05, max: 0.3 + Math.random() * 0.4, gravity: 22, drag: 1.5, floor: e.pos.y,
+          });
+        }
+        this.flare(p, CORAL, 70, 0.22);
+        feel.shake(0.1 + e.radius * 0.055);
+        break;
+      }
+      case 'guardBreak':
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        star(5, COLD, 0.26, 0.4);
+        fx.sparks(p, 0, 34, 15, 6.28, HOT, 0.07, 0.6);
+        feel.shake(0.42);
+        break;
+      case 'parry':
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        star(6.5, COLD, 0.3, 0.2);
+        star(3.6, HOT, 0.2, 0.98);
+        fx.add('ring', p, { color: COLD, size: 4.2, max: 0.4, alpha: 0.9 });
+        fx.sparks(p, 0, 36, 19, 6.28, COLD, 0.05, 0.4);
+        this.flare(p, COLD, 190, 0.32);
+        feel.shake(0.34);
+        feel.kick(-6);
+        feel.screenFlash('parada', 1);
+        break;
+      case 'perfect':
+        p.set(e.pos.x, e.pos.y - 0.9, e.pos.z);
+        fx.add('ring', p, { color: COLD, size: 9, max: 0.6, alpha: 0.8 });
+        feel.kick(5);
+        feel.screenFlash('perfecta', 1);
+        break;
+      case 'dodge':
+        p.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
+        if (!e.air) fx.puffs(p, 5, 0.2, 1.6, DUST, 0.5, 0.26);
+        feel.kick(2);
+        break;
+      case 'charge':
+        if (e.full) feel.kick(3);
+        break;
+      case 'playerHit':
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        star(2.4, CORAL, 0.16, 0.7);
+        fx.sparks(p, e.yaw, 10, 9, 2, CORAL);
+        feel.shake(0.36);
+        feel.screenFlash('daño', 1);
+        break;
+      case 'playerDeath':
+        p.set(e.pos.x, e.pos.y + 1, e.pos.z);
+        fx.sparks(p, 0, 40, 8, 6.28, CORAL, 0.06, 0.8);
+        feel.screenFlash('daño', 1.4);
+        break;
+      case 'respawn':
+        p.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
+        fx.add('ring', p, { color: CORAL, size: 4, max: 0.7, alpha: 0.9 });
+        break;
+      case 'jump':
+        p.set(e.pos.x, e.pos.y + 0.05, e.pos.z);
+        if (e.kind === 'suelo') fx.puffs(p, 5, 0.2, 1.8, DUST, 0.42, 0.26);
+        else fx.add('ring', p, { color: e.kind === 'pisotón' ? HOT : CORAL, size: 1.5, max: 0.3, alpha: 0.7 });
+        break;
+      case 'land':
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        if (e.speed > 7) fx.puffs(p, 7, 0.3, 2.4, DUST, 0.45, 0.28);
+        break;
+      case 'crash':
+        p.set(e.pos.x, e.pos.y + 0.05, e.pos.z);
+        fx.add('ring', p, { color: EMBER, size: 1.8, max: 0.26, alpha: 0.7 });
+        fx.puffs(p, 8, 0.4, 3, DUST, 0.6, 0.32);
+        feel.shake(0.1);
+        break;
+      case 'glint':
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        star(2.8, e.parryable ? COLD : CORAL, 0.26, 0);
+        break;
+      case 'death':
+        p.set(e.pos.x, e.pos.y + 0.9, e.pos.z);
+        fx.sparks(p, e.yaw, 26, 11, 4, EMBER, 0.06, 0.6);
+        fx.puffs(p, 7, 0.3, 2.2, PAL.clothLight, 0.9, 0.34);
+        fx.add('ring', p, { color: CORAL, size: 2.6, max: 0.34, alpha: 0.6 });
+        if (e.last) feel.kick(-5);
+        break;
+      case 'spawn':
+        p.set(e.pos.x, e.pos.y + 0.06, e.pos.z);
+        fx.add('ring', p, { color: CORAL, size: 1.7, max: 0.8, alpha: 0.8 });
+        fx.puffs(p, 5, 0.4, 0.8, PAL.clothLight, 0.8, 0.3);
+        break;
+      case 'bell':
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        fx.add('ring', p, { color: CORAL, size: 12, max: 0.9, alpha: 0.7 });
+        break;
+      case 'swing':
+      case 'parryStart':
+      case 'wallrun':
+      case 'telegraph':
+      case 'enemySwing':
+        break;
+    }
+  }
+
+  /** Chispas continuas: martillo arrastrado, carga y brasas de ambiente. */
+  drag(p: Vector3, yaw: number): void {
+    if (Math.random() < 0.4) this.particles.sparks(p, yaw + Math.PI, 1, 5, 0.8, EMBER, 0.03, 0.4);
+  }
+  chargeUp(p: Vector3, k: number): void {
+    const a = Math.random() * 6.28;
+    const r = 0.9 + Math.random() * 0.5;
+    this.p.set(p.x + Math.sin(a) * r, p.y + (Math.random() - 0.5) * 1.4, p.z + Math.cos(a) * r);
+    this.particles.add('spark', this.p, { v: this.p.clone().sub(p).multiplyScalar(-5), color: k >= 1 ? HOT : CORAL, size: 0.04, max: 0.2 });
+  }
+
+  update(dt: number, camera: Camera, focus: Vector3): void {
+    this.ambientClock -= dt;
+    if (this.ambientClock <= 0) {
+      this.ambientClock = 0.09;
+      // Ceniza en suspensión, casi quieta: el tiempo aquí está detenido.
+      this.p.set(focus.x + (Math.random() - 0.5) * 30, focus.y + Math.random() * 7, focus.z + (Math.random() - 0.5) * 30);
+      this.particles.add('spark', this.p, {
+        v: new Vector3((Math.random() - 0.5) * 0.3, 0.12, (Math.random() - 0.5) * 0.3), color: EMBER, size: 0.035, max: 3.5, alpha: 0.7,
+      });
+    }
+    this.particles.update(dt, camera);
+    for (const f of this.flares) {
+      f.life = Math.max(0, f.life - dt);
+      f.light.intensity = f.life > 0 ? f.power * (f.life / (f.light.userData['max'] as number)) : 0;
+    }
+  }
+}

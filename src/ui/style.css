@@ -1,0 +1,61 @@
+:root {
+  --tinta: #f1ecf6;
+  --bruma: #a9abd6;
+  --indigo: #14153a;
+  --bronce: #c2904f;
+  --coral: #ff6b55;
+  --frio: #bfe9ff;
+  --titulo: 'Marcellus', 'Palatino Linotype', serif;
+  --texto: 'Alegreya Sans', 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); font: 400 17px/1.4 var(--texto); overflow: hidden; }
+#juego { position: fixed; inset: 0; }
+#juego canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#lienzo { outline: none; }
+#capa { pointer-events: none; }
+.velo { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
+#velo-dano { background: radial-gradient(ellipse at center, transparent 45%, rgba(194, 40, 52, .72)); }
+#velo-frio { background: radial-gradient(ellipse at center, transparent 40%, rgba(130, 200, 255, .5)); }
+#velo-muerte { background: #0a0b1f; transition: opacity .5s; display: grid; place-items: center; font: 400 34px var(--titulo); color: var(--bruma); }
+
+#vida { position: fixed; left: 34px; bottom: 34px; width: 330px; pointer-events: none; }
+#vida .pista { position: relative; height: 15px; background: rgba(10, 11, 31, .72); clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 100%, 0 100%); }
+#vida .pista i { position: absolute; inset: 0; transform-origin: left; display: block; }
+#vida .resto { background: #8d3344; }
+#vida .llena { background: linear-gradient(90deg, var(--coral), #ff9b7d); }
+/* Doce muescas, como las horas de la esfera rota. */
+#vida .horas { background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 12 - 2px), rgba(10, 11, 31, .8) calc(100% / 12 - 2px) calc(100% / 12)); }
+#vida b { display: block; font: 400 15px var(--titulo); color: var(--bruma); margin-bottom: 5px; }
+
+#ayuda { position: fixed; right: 28px; bottom: 28px; pointer-events: none; display: grid; grid-template-columns: auto auto; gap: 3px 14px; font-size: 15px; padding: 12px 16px; background: rgba(10, 11, 31, .55); }
+#ayuda dt { color: var(--bronce); text-align: right; margin: 0; font-weight: 700; }
+#ayuda dd { margin: 0; color: var(--tinta); }
+#aviso { position: fixed; left: 50%; top: 13%; transform: translateX(-50%); font: 400 24px var(--titulo); color: var(--tinta); text-shadow: 0 1px 14px #0a0b1f, 0 0 3px #0a0b1f; opacity: 0; transition: opacity .35s; pointer-events: none; text-align: center; }
+
+.panel { position: fixed; inset: 0; display: grid; align-content: center; justify-content: start; padding: 4vh 8vw; background: linear-gradient(90deg, rgba(10, 11, 31, .94) 0 34%, rgba(10, 11, 31, .55) 70%, rgba(10, 11, 31, .25)); }
+.panel[hidden] { display: none; }
+.panel h1 { font: 400 clamp(44px, 8vw, 104px)/1 var(--titulo); margin: 0 0 6px; }
+.panel h2 { font: 400 34px/1.1 var(--titulo); margin: 0 0 18px; }
+.panel p { max-width: 46ch; margin: 0 0 22px; color: var(--bruma); font-size: 19px; }
+.lista { width: min(600px, 84vw); max-height: 72vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--bronce) transparent; }
+.fila { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; min-height: 42px; padding: 6px 14px; border: 0; background: none; color: var(--tinta); font: inherit; font-size: 18px; text-align: left; cursor: pointer; }
+.fila.activa { background: rgba(194, 144, 79, .26); box-shadow: inset 4px 0 0 var(--coral); }
+.fila .valor { color: var(--bronce); font-weight: 700; white-space: nowrap; }
+.fila .valor.esperando { color: var(--coral); }
+.fila .nota { display: block; color: var(--bruma); font-size: 15px; }
+.fila .barra { display: inline-block; width: 130px; height: 8px; background: rgba(169, 171, 214, .25); vertical-align: middle; margin-right: 10px; }
+.fila .barra i { display: block; height: 100%; background: var(--coral); }
+.golpe { display: grid; grid-template-columns: 190px 1fr; gap: 4px 16px; padding: 7px 14px; }
+.golpe b { color: var(--tinta); font-weight: 700; }
+.golpe span { color: var(--bronce); font-weight: 700; }
+.golpe em { grid-column: 1 / -1; color: var(--bruma); font-style: normal; font-size: 16px; margin-top: -4px; }
+.pie { color: var(--bruma); margin-top: 16px; font-size: 15px; }
+
+#debug { position: fixed; left: 14px; top: 14px; width: 282px; padding: 10px; background: rgba(10, 11, 31, .82); font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+#debug[hidden], #ayuda[hidden] { display: none; }
+#debug pre { margin: 0 0 8px; white-space: pre-wrap; font: inherit; }
+#debug button { display: flex; justify-content: space-between; width: 100%; padding: 3px 7px; margin-top: 2px; border: 0; background: rgba(169, 171, 214, .13); color: inherit; font: inherit; cursor: pointer; }
+#debug button.on { background: rgba(255, 107, 85, .5); }
+#debug kbd { color: var(--bronce); font: inherit; }
+@media (max-width: 720px) { #ayuda { display: none; } #vida { width: 56vw; left: 16px; bottom: 16px; } }

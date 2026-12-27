@@ -1,0 +1,154 @@
+/** Síntesis pura: cada sonido es una función que rellena muestras. Sin archivos externos. */
+export type Voice = (t: number, noise: () => number) => number;
+
+const TAU = Math.PI * 2;
+const env = (t: number, attack: number, decay: number): number => (t < attack ? t / attack : Math.exp(-(t - attack) / decay));
+const sweep = (t: number, f0: number, f1: number, k: number): number => Math.sin(TAU * (f1 * t + ((f0 - f1) * (1 - Math.exp(-k * t))) / k));
+
+/** Ruido filtrado paso bajo de un polo con corte variable. */
+function lowNoise(): (cut: number, n: number) => number {
+  let y = 0;
+  return (cut, n) => (y += (n - y) * cut);
+}
+
+/** Parciales inarmónicos de una campana de bronce, con la tercera menor característica. */
+const BELL: readonly [number, number, number][] = [
+  [0.5, 0.5, 1.6], [1, 1, 1], [1.19, 0.7, 0.85], [1.5, 0.45, 0.6], [2, 0.6, 0.5], [2.66, 0.35, 0.32], [3.01, 0.3, 0.24], [4.1, 0.2, 0.15],
+];
+const bell = (f: number, len: number) => (t: number): number => {
+  let s = 0;
+  for (const [r, a, d] of BELL) s += Math.sin(TAU * f * r * t + r) * a * Math.exp(-t / (len * d));
+  return s * 0.3 * Math.min(1, t * 900);
+};
+
+export interface SoundDef {
+  length: number;
+  gain: number;
+  /** Variación aleatoria de tono al reproducir. */
+  vary: number;
+  /** Envío a la reverberación. */
+  wet: number;
+  make: () => Voice;
+}
+
+const def = (length: number, gain: number, vary: number, wet: number, make: () => Voice): SoundDef => ({ length, gain, vary, wet, make });
+
+export const SOUNDS = {
+  // Capas de impacto: cuerpo, crujido y metal. Se combinan según la potencia del golpe.
+  thump: def(0.28, 0.9, 0.12, 0.05, () => (t) => sweep(t, 190, 48, 28) * env(t, 0.001, 0.075)),
+  boom: def(0.8, 1, 0.08, 0.3, () => {
+    const lp = lowNoise();
+    return (t, n) => sweep(t, 130, 30, 12) * env(t, 0.002, 0.2) * 1.1 + lp(0.06, n()) * env(t, 0.002, 0.16) * 2.4;
+  }),
+  crack: def(0.16, 0.5, 0.18, 0.12, () => {
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      return hp * env(t, 0.0005, 0.022) + x * env(t, 0.001, 0.035) * 0.35;
+    };
+  }),
+  crush: def(0.34, 0.6, 0.14, 0.15, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.3, n()) * env(t, 0.001, 0.07) * (0.7 + 0.6 * Math.sin(TAU * 57 * t));
+  }),
+  clang: def(0.7, 0.34, 0.09, 0.35, () => bell(410, 0.16)),
+  toll: def(2.6, 0.5, 0.03, 0.6, () => bell(174, 0.75)),
+  bigToll: def(5, 0.75, 0.01, 0.8, () => bell(82, 1.6)),
+  guard: def(0.4, 0.55, 0.08, 0.2, () => {
+    const b = bell(720, 0.07);
+    return (t, n) => b(t) + n() * env(t, 0.001, 0.012) * 0.5;
+  }),
+  shatter: def(1, 0.75, 0.05, 0.45, () => {
+    const a = bell(530, 0.22);
+    const b = bell(797, 0.16);
+    return (t, n) => a(t) + b(t) * 0.8 + n() * env(t, 0.001, 0.08) * 0.5;
+  }),
+  whooshL: def(0.24, 0.3, 0.14, 0.03, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.1 + 0.22 * Math.sin(Math.PI * Math.min(1, t / 0.2)), n()) * Math.sin(Math.PI * Math.min(1, t / 0.22)) ** 2 * 1.5;
+  }),
+  whooshH: def(0.42, 0.46, 0.1, 0.08, () => {
+    const lp = lowNoise();
+    return (t, n) => {
+      const k = Math.min(1, t / 0.38);
+      return lp(0.03 + 0.13 * k * k, n()) * Math.sin(Math.PI * k) ** 1.4 * 2.6 + Math.sin(TAU * 62 * t) * Math.sin(Math.PI * k) * 0.14;
+    };
+  }),
+  dodge: def(0.26, 0.32, 0.08, 0.05, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.42 * Math.exp(-t * 9) + 0.02, n()) * env(t, 0.012, 0.07) * 1.6;
+  }),
+  perfect: def(1.5, 0.5, 0, 0.6, () => {
+    const b = bell(622, 0.5);
+    return (t) => b(t) * 0.5 + sweep(t, 900, 160, 3) * env(t, 0.01, 0.35) * 0.35;
+  }),
+  parryUp: def(0.14, 0.2, 0.06, 0.05, () => (t, n) => Math.sin(TAU * 1250 * t) * env(t, 0.002, 0.03) * 0.5 + n() * env(t, 0.001, 0.01) * 0.3),
+  parry: def(2.2, 0.8, 0.02, 0.6, () => {
+    const a = bell(523, 0.6);
+    const b = bell(1046, 0.35);
+    return (t, n) => a(t) + b(t) * 0.7 + n() * env(t, 0.0005, 0.014) + sweep(t, 220, 55, 20) * env(t, 0.001, 0.12) * 0.7;
+  }),
+  // Aviso: dos notas ascendentes. El destello: un tintineo seco y agudo, siempre el mismo.
+  telegraph: def(0.4, 0.2, 0.05, 0.15, () => (t) => {
+    const f = t < 0.12 ? 330 : 440;
+    return (Math.sin(TAU * f * t) + 0.4 * Math.sin(TAU * f * 2.01 * t)) * env(t < 0.12 ? t : t - 0.12, 0.006, 0.08) * 0.7;
+  }),
+  glint: def(0.35, 0.36, 0, 0.2, () => (t) => (Math.sin(TAU * 1864 * t) + 0.6 * Math.sin(TAU * 2794 * t)) * env(t, 0.001, 0.055) * 0.6),
+  enemySwing: def(0.22, 0.26, 0.15, 0.03, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.3, n()) * Math.sin(Math.PI * Math.min(1, t / 0.2)) ** 2;
+  }),
+  hurt: def(0.4, 0.7, 0.06, 0.1, () => {
+    const lp = lowNoise();
+    return (t, n) => sweep(t, 150, 52, 16) * env(t, 0.001, 0.11) + lp(0.2, n()) * env(t, 0.001, 0.05) * 0.9;
+  }),
+  death: def(2.4, 0.7, 0, 0.7, () => {
+    const b = bell(98, 0.9);
+    return (t) => b(t) + sweep(t, 180, 32, 2.5) * env(t, 0.02, 0.5) * 0.6;
+  }),
+  enemyDeath: def(0.6, 0.42, 0.14, 0.3, () => {
+    const b = bell(300, 0.14);
+    const lp = lowNoise();
+    return (t, n) => b(t) * 0.6 + lp(0.24, n()) * env(t, 0.004, 0.13) * 1.1;
+  }),
+  jump: def(0.16, 0.16, 0.08, 0.02, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.16, n()) * env(t, 0.008, 0.045) * 1.6;
+  }),
+  airJump: def(0.3, 0.2, 0.05, 0.25, () => bell(880, 0.07)),
+  land: def(0.2, 0.34, 0.14, 0.04, () => {
+    const lp = lowNoise();
+    return (t, n) => sweep(t, 110, 45, 26) * env(t, 0.001, 0.045) + lp(0.1, n()) * env(t, 0.001, 0.05);
+  }),
+  step: def(0.09, 0.11, 0.2, 0.03, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.22, n()) * env(t, 0.001, 0.02) * 1.6;
+  }),
+  charge: def(0.5, 0.22, 0, 0.2, () => (t) => (Math.sin(TAU * (120 + 240 * t) * t) + Math.sin(TAU * (181 + 360 * t) * t) * 0.5) * Math.min(1, t * 6) * Math.min(1, (0.5 - t) * 14) * 0.5),
+  charged: def(0.6, 0.4, 0, 0.35, () => bell(698, 0.18)),
+  ui: def(0.07, 0.14, 0, 0.05, () => (t) => Math.sin(TAU * 620 * t) * env(t, 0.002, 0.018)),
+} satisfies Record<string, SoundDef>;
+export type SoundName = keyof typeof SOUNDS;
+
+export function render(d: SoundDef, rate: number, seed: number): Float32Array<ArrayBuffer> {
+  const n = Math.floor(d.length * rate);
+  const out = new Float32Array(n);
+  let s = seed * 7919 + 1;
+  const noise = (): number => {
+    s = (Math.imul(s, 1664525) + 1013904223) | 0;
+    return s / 2147483648;
+  };
+  const v = d.make();
+  const fade = rate * 0.008;
+  let peak = 1e-6;
+  for (let i = 0; i < n; i++) {
+    const x = v(i / rate, noise) * Math.min(1, (n - i) / fade);
+    out[i] = x;
+    peak = Math.max(peak, Math.abs(x));
+  }
+  // Normaliza: la mezcla se decide solo con `gain`.
+  for (let i = 0; i < n; i++) out[i]! /= peak;
+  return out;
+}

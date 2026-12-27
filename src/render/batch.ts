@@ -1,0 +1,73 @@
+import {
+  DynamicDrawUsage,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  type BufferGeometry,
+  type Material,
+  type Matrix4,
+  type Scene,
+} from 'three';
+
+/** Destello aditivo rgb + multiplicador extra del brillo propio. */
+export interface Flash {
+  r: number;
+  g: number;
+  b: number;
+  boost: number;
+}
+export const NO_FLASH: Flash = { r: 0, g: 0, b: 0, boost: 0 };
+
+/** Una pieza de personaje dibujada por lotes: 20 enemigos cuestan lo mismo en llamadas que uno. */
+class Part {
+  private readonly mesh: InstancedMesh;
+  private readonly flash: InstancedBufferAttribute;
+  private n = 0;
+
+  constructor(scene: Scene, geo: BufferGeometry, mat: Material, private readonly cap: number, shadow: boolean) {
+    this.mesh = new InstancedMesh(geo, mat, cap);
+    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.flash = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
+    this.flash.setUsage(DynamicDrawUsage);
+    geo.setAttribute('iFlash', this.flash);
+    this.mesh.castShadow = shadow;
+    this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+  }
+
+  push(m: Matrix4, f: Flash): void {
+    if (this.n >= this.cap) return;
+    this.mesh.setMatrixAt(this.n, m);
+    this.flash.setXYZW(this.n, f.r, f.g, f.b, f.boost);
+    this.n++;
+  }
+
+  flush(): void {
+    this.mesh.count = this.n;
+    this.mesh.visible = this.n > 0;
+    if (this.n > 0) {
+      this.mesh.instanceMatrix.clearUpdateRanges();
+      this.mesh.instanceMatrix.addUpdateRange(0, this.n * 16);
+      this.mesh.instanceMatrix.needsUpdate = true;
+      this.flash.clearUpdateRanges();
+      this.flash.addUpdateRange(0, this.n * 4);
+      this.flash.needsUpdate = true;
+    }
+    this.n = 0;
+  }
+}
+
+/** Modo inmediato: cada frame se empujan matrices y al final se vuelcan. */
+export class Batches<K extends string> {
+  private readonly parts = {} as Record<K, Part>;
+  constructor(scene: Scene, geos: Record<K, BufferGeometry>, mat: Material, cap: number, shadow = true) {
+    for (const k in geos) this.parts[k] = new Part(scene, geos[k], mat, cap, shadow);
+  }
+  push(k: K, m: Matrix4, f: Flash = NO_FLASH): void {
+    this.parts[k].push(m, f);
+  }
+  flush(): void {
+    for (const k in this.parts) this.parts[k].flush();
+  }
+}
