@@ -7,6 +7,7 @@ import {
   type Matrix4,
   type Object3D,
 } from 'three';
+import type { Sway } from './anim/slack';
 
 /** Destello aditivo rgb + multiplicador extra del brillo propio. */
 export interface Flash {
@@ -21,6 +22,8 @@ export const NO_FLASH: Flash = { r: 0, g: 0, b: 0, boost: 0 };
 class Part {
   private readonly mesh: InstancedMesh;
   private readonly flash: InstancedBufferAttribute;
+  /** Solo las piezas con tela suelta (`soft`). */
+  private readonly sway: InstancedBufferAttribute | null;
   private n = 0;
 
   constructor(scene: Object3D, geo: BufferGeometry, mat: Material, private readonly cap: number, shadow: boolean) {
@@ -29,6 +32,8 @@ class Part {
     this.flash = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     this.flash.setUsage(DynamicDrawUsage);
     geo.setAttribute('iFlash', this.flash);
+    this.sway = geo.hasAttribute('soft') ? new InstancedBufferAttribute(new Float32Array(cap * 4), 4) : null;
+    if (this.sway) geo.setAttribute('iSway', this.sway.setUsage(DynamicDrawUsage));
     this.mesh.castShadow = shadow;
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
@@ -36,10 +41,11 @@ class Part {
     scene.add(this.mesh);
   }
 
-  push(m: Matrix4, f: Flash): void {
+  push(m: Matrix4, f: Flash, s?: Sway): void {
     if (this.n >= this.cap) return;
     this.mesh.setMatrixAt(this.n, m);
     this.flash.setXYZW(this.n, f.r, f.g, f.b, f.boost);
+    this.sway?.setXYZW(this.n, s?.x ?? 0, s?.y ?? 0, s?.z ?? 0, s?.puff ?? 0);
     this.n++;
   }
 
@@ -53,6 +59,7 @@ class Part {
       this.flash.clearUpdateRanges();
       this.flash.addUpdateRange(0, this.n * 4);
       this.flash.needsUpdate = true;
+      if (this.sway) this.sway.needsUpdate = true;
     }
     this.n = 0;
   }
@@ -64,8 +71,8 @@ export class Batches<K extends string> {
   constructor(scene: Object3D, geos: Record<K, BufferGeometry>, mat: Material, cap: number, shadow = true) {
     for (const k in geos) this.parts[k] = new Part(scene, geos[k], mat, cap, shadow);
   }
-  push(k: K, m: Matrix4, f: Flash = NO_FLASH): void {
-    this.parts[k].push(m, f);
+  push(k: K, m: Matrix4, f: Flash = NO_FLASH, s?: Sway): void {
+    this.parts[k].push(m, f, s);
   }
   flush(): void {
     for (const k in this.parts) this.parts[k].flush();

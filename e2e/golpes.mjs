@@ -13,7 +13,7 @@ const YUGEN = {
   meridiana: ['m1', 'm2', 'm3', 'm4', 'mh1', 'mh2', 'mh3', 'mlh', 'mllh', 'mlaunch', 'mdodge', 'mcontra', 'mrel', 'ma1', 'ma2', 'ma3', 'mrelift', 'marel', 'mplunge'],
   vigilia: ['v1', 'v2', 'v3', 'v4', 'vsoplo', 'vh1', 'vh2', 'vlarga', 'vlh', 'vllh', 'vlaunch', 'vdodge', 'vcontra', 'vrel', 'va1', 'va2', 'va3', 'vrelift', 'vpica', 'varel'],
 };
-const YUGEN_SCENES = ['y-rostro', 'y-boca', 'y-reposo', 'y-espalda', 'y-carrera', 'y-carrera-saxo', 'y-relevo', 'y-carga', 'y-cancela', 'y-cancela-saxo', 'y-gancho', 'y-gancho-saxo', 'y-sellos', 'y-repique', 'y-repique-saxo', 'y-paso', 'y-paso-saxo', 'y-tambaleo', 'y-caida', 'y-esquiva', 'y-esquiva-saxo'];
+const YUGEN_SCENES = ['y-rostro', 'y-boca', 'y-reposo', 'y-espalda', 'y-carrera', 'y-carrera-saxo', 'y-relevo', 'y-carga', 'y-cancela', 'y-cancela-saxo', 'y-gancho', 'y-gancho-saxo', 'y-sellos', 'y-repique', 'y-repique-saxo', 'y-paso', 'y-paso-saxo', 'y-tambaleo', 'y-caida', 'y-esquiva', 'y-esquiva-saxo', 'y-pared', 'y-pared-saxo'];
 const SCENES = ['reposo', 'carrera', 'saque', 'combo', 'combo-aereo', 'atraccion', 'gancho-trae', 'gancho-va', 'relevo', 'cancelaciones'];
 const all = [...SCENES, ...WHIPS, ...YUGEN_SCENES, ...YUGEN.meridiana, ...YUGEN.vigilia];
 const wanted = only.length ? all.filter((n) => only.some((o) => n === o || YUGEN[o]?.includes(n) || (o === 'cuerdas' && (SCENES.includes(n) || WHIPS.includes(n))) || (o.endsWith('*') && n.startsWith(o.slice(0, -1))))) : all;
@@ -161,6 +161,8 @@ for (const s of ['', '-saxo']) {
   const w = yw(s);
   // Andando despacio, corriendo, frenada y media vuelta.
   run['y-paso' + s] = `L.reset({w:'${w}',dist:-30}); L.dist=4.2; L.high=0.95; L.move=[0,-0.35]; L.press(); L.step(40); for(let i=0;i<5;i++){L.step(8);L.snap('anda '+g.sim.player.speed.toFixed(1));} L.move=[0,-1]; L.step(30); for(let i=0;i<5;i++){L.step(5);L.snap('corre '+g.sim.player.speed.toFixed(1));} L.move=[0,1]; for(let i=0;i<3;i++){L.step(5);L.snap('media vuelta '+g.sim.player.speed.toFixed(1));} L.move=[0,0]; for(let i=0;i<2;i++){L.step(5);L.snap('frena '+g.sim.player.speed.toFixed(1));}`;
+  // Carrera por el muro del patio, y salto desde él.
+  run['y-pared' + s] = `L.reset({w:'${w}',foe:null}); L.views=[['frente',-0.5],['lado',-1.5],['espalda',-2.5]]; const p=g.sim.player; p.respawnAt(-19.5,0.05,7,Math.PI); L.dist=4; L.high=1; L.move=[-0.7,-0.7]; L.press(); L.step(6); L.held='jump'; L.press('jump'); L.until(()=>p.state==='pared',60); for(let i=0;i<4;i++){L.step(7);L.snap(p.state+' '+(i+1)*7);} L.press('jump'); L.step(5); L.snap('salta '+p.state);`;
   run['y-esquiva' + s] = `L.reset({w:'${w}',foe:null}); L.dist=4.6; L.high=0.95; L.move=[0,-1]; L.press('dodge'); for(let i=0;i<8;i++){L.step(3);L.snap('esquiva '+(i+1)*3);} L.reset({w:'${w}'}); L.dist=4.6; L.high=0.95; L.press('dodge'); for(let i=0;i<7;i++){L.step(3);L.snap('atrás '+(i+1)*3);}`;
 }
 run['y-tambaleo'] = `for (const foe of ['sacristan','celador']) { L.reset({w:'meridiana',dist:2.4,foe}); L.dist=7.5; const p=g.sim.player; if(foe==='celador') L.foe.guard=0; p.startAttack('mh1'); L.until(()=>p.freeze>0,60); L.snap(foe+' golpe'); L.until(()=>p.freeze<=0,30); for(let i=0;i<4;i++){L.step(7);L.snap(L.foe.state+' +'+(i+1)*7);} }`;

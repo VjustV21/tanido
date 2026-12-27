@@ -12,7 +12,7 @@ const HOT = new Color(0.5, 0.95, 0.75);
 const GOLD = new Color(1.2, 0.8, 0.32);
 /** Los cabos de la cinta que le recoge el pelo. */
 const tail = (side: number, phase: number, length: number): Cloth => ({
-  from: TONE.jadeDeep, to: TONE.jadeDeep, side, phase, width: 0.011, flare: 0.006, length, glow: 0, up: 0.27, back: -0.01, drag: 0.87,
+  from: TONE.jadeDeep, to: TONE.jadeDeep, side, phase, width: 0.011, flare: 0.006, length, glow: 0, knot: true, drag: 0.87,
 });
 
 export const YUGEN: Character = {

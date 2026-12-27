@@ -8,6 +8,7 @@ import type { Player } from '../sim/player/player';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { STANCE, attackPhase, blendFrom, sampleClip, type Clip, type Pose, type PoseKey } from './anim/pose';
 import { Footing, type Gait } from './anim/footing';
+import { Slack, type Give } from './anim/slack';
 import { Batches, type Flash } from './batch';
 import type { Effects } from './fx/effects';
 import { stylized } from './materials';
@@ -53,6 +54,8 @@ export interface BodyDef {
   sole?: number;
   /** Flexión al caer: lo que baja la cadera, lo que tarda en volver y cuánto se dobla el tronco. */
   landing?: { drop: number; time: number; bow: number };
+  /** Prendas anchas, por pieza: se quedan atrás y se hinchan. La pieza debe traer puntos `soft`. */
+  loose?: Readonly<Record<string, Give>>;
   /**
    * Caída de los faldones: rigidez y freno del péndulo, viento que recogen, ángulo en reposo y cuánto
    * buscan la vertical cuando la cadera se inclina (negativo: se abren con ella).
@@ -102,6 +105,7 @@ export class Carried {
 }
 
 const RAD = Math.PI / 180;
+const leg = () => ({ hip: new Vector3(), knee: new Vector3(), foot: new Vector3() });
 /** Postura de reposo con cada arma. */
 export type Rest = Partial<Record<WeaponId, Partial<Pose>>>;
 
@@ -152,11 +156,22 @@ export abstract class BodyRig {
   private readonly handFrom = [new Vector3(), new Vector3()] as const;
   private readonly handNow = [new Vector3(), new Vector3()] as const;
   protected armBlend = 1;
+  /** Codos hacia fuera, de 0 a 1 (derecho, izquierdo): para brazos que cruzan un pecho ancho. */
+  protected readonly flare: [number, number] = [0, 0];
   private armed: WeaponId;
   /** Extremo del arma de asta y punto medio de su filo: de ahí nace la estela. */
   readonly tip = new Vector3();
   readonly neck = new Vector3();
   readonly nape = new Vector3();
+  /** Donde se ata el pelo, arriba y detrás. */
+  readonly crown = new Vector3();
+  /** Pierna derecha e izquierda ya resueltas, en espacio raíz. */
+  protected readonly legs = [leg(), leg()] as const;
+  /** Separación de las manos en el asta. */
+  protected grip = 0.3;
+  private readonly slack = new Map<string, Slack[]>();
+  private readonly worn = new Map<string, number>();
+  private dt = 0;
   /** Centro de los hombros en el mundo: eje de los arcos del arma. */
   readonly shoulders = new Vector3();
   readonly root = new Vector3();
@@ -168,7 +183,7 @@ export abstract class BodyRig {
     this.weapon = this.armed = weapons[0]!;
     this.footing = body.gait ? new Footing(body.gait) : null;
     this.swing = body.panels.map(() => ({ a: 0.12, v: 0 }));
-    this.solid = new Batches(scene, body.parts(), stylized({ instanced: true, rim: 0.75 }), 8);
+    this.solid = new Batches(scene, body.parts(), stylized({ instanced: true, rim: 0.75, soft: body.loose !== undefined }), 8);
     this.ghost = new Batches(scene, body.parts(), ghostMaterial(), 40, false);
   }
 
@@ -478,9 +493,19 @@ export abstract class BodyRig {
     slot.part = part;
     slot.m.copy(m);
     this.frameN++;
-    this.solid.push(part, m, flash);
+    this.solid.push(part, m, flash, this.hang(part, m));
   }
   private frameN = 0;
+  /** Holgura de esta pieza; si hay dos iguales, cada una lleva la suya. */
+  private hang(part: string, m: Matrix4): Slack | undefined {
+    const give = this.body.loose?.[part];
+    if (!give) return undefined;
+    const n = this.worn.get(part) ?? 0;
+    this.worn.set(part, n + 1);
+    let set = this.slack.get(part);
+    if (!set) this.slack.set(part, (set = []));
+    return (set[n] ??= new Slack(give)).update(m, this.dt);
+  }
 
   protected rot(rx: number, ry: number, rz: number): Quaternion {
     return this.q.setFromEuler(this.e.set(rx * RAD, ry * RAD, rz * RAD, 'YXZ'));
@@ -488,7 +513,7 @@ export abstract class BodyRig {
 
   /** Del mundo a la raíz. */
   protected readonly inv = new Matrix4();
-  private readonly armFrame = {} as ArmFrame;
+  protected readonly armFrame = {} as ArmFrame;
 
   private emitParts(p: Player, t: number, dt: number, enemies: readonly Enemy[], drawn: ReadonlyMap<number, Vector3>): void {
     const o = this.pose;
@@ -498,6 +523,8 @@ export abstract class BodyRig {
     ];
     one.set(1, 1, 1);
     this.frameN = 0;
+    this.worn.clear();
+    this.dt = p.freeze > 0 ? 0 : dt;
     const chargeGlow = p.charge * 1.6 + (p.counter > 0 ? 1.4 : 0) + this.heat + this.swapFlash * 2;
     const cold = p.state === 'parada' && p.fsm.t < 9 ? 0.55 : 0;
     const sw = this.swapFlash * this.swapFlash;
@@ -522,6 +549,39 @@ export abstract class BodyRig {
     this.mHead.compose(tmp.set(0, SHOULDER_Y + 0.12, 0.01), this.rot(o.kp - (o.hp + o.cp) * 0.55, o.kw, 0), one).premultiply(this.mChest);
     this.emit('head', this.mHead);
 
+    this.crown.set(0, 0.2, -0.13).applyMatrix4(this.mHead).applyMatrix4(this.mRoot);
+
+    // Las piernas primero: lo que cuelga del cuerpo necesita saber dónde están.
+    this.inv.copy(this.mRoot).invert();
+    this.tread(p, dt);
+    for (const side of [-1, 1] as const) {
+      hipJ.set(side * (this.body.skeleton.hips ?? 0.095), -0.02, 0).applyMatrix4(this.mHip);
+      foot.copy(this.soles[side < 0 ? 0 : 1]);
+      pole.set(side * 0.18, 0.1, 1);
+      solveTwoBone(hipJ, foot, THIGH, SHIN, pole, knee);
+      this.ankles[side < 0 ? 0 : 1].copy(foot).applyMatrix4(this.mRoot);
+      const leg = this.legs[side < 0 ? 0 : 1];
+      leg.hip.copy(hipJ);
+      leg.knee.copy(knee);
+      leg.foot.copy(foot);
+      this.emitBone('thigh', hipJ, knee, pole);
+      this.emitBone('shin', knee, foot, pole);
+      // `boneMatrix` ha dejado la espinilla en mTmp: la bota comparte su giro.
+      this.mTmp.setPosition(tmp.set(0, -SHIN, 0).applyMatrix4(this.mTmp));
+      // Si la pierna no llega, el talón se levanta en vez de separarse la bota.
+      const reached = clamp(1 - (foot.y - 0.075) / 0.05, 0, 1);
+      const flatK = Math.max(this.restK, (this.footing?.feet[side < 0 ? 0 : 1].flat ?? 0) * reached);
+      if (flatK > 0) {
+        // La caña crece hasta cubrir el tobillo: plana, dejaría un hueco con la espinilla.
+        const { sole } = this.body;
+        const tall = sole ? 1 : 1 + flatK * 0.95;
+        const flat = this.mBoot.makeRotationY(side * 0.32).scale(this.tmpV.set(1, tall, 1)).setPosition(tmp.x, sole ?? 0.0175 * tall, tmp.z);
+        this.mixMatrix(this.mTmp, flat, flatK);
+        this.mTmp.copy(flat);
+      }
+      this.emit('boot', this.mTmp);
+    }
+
     shR.set(-shoulderR, SHOULDER_Y, 0).applyMatrix4(this.mChest);
     shL.set(shoulderL, SHOULDER_Y, 0).applyMatrix4(this.mChest);
     chestC.addVectors(shR, shL).multiplyScalar(0.5);
@@ -542,13 +602,10 @@ export abstract class BodyRig {
     else if (this.restK > 0) handR.lerp(tmp.set(-shoulderR + o.rhx, SHOULDER_Y + o.rhy, o.rhz).applyMatrix4(this.mChest), this.restK);
     const f = Object.assign(this.armFrame, { p, t, dt, enemies, drawn, hand: handR, dir });
     this.beforeArms(f);
-    this.inv.copy(this.mRoot).invert();
     this.guide(handR, 0);
     this.shift(handR, 0);
 
-    // Con la mano por encima del hombro el codo mira afuera y adelante; si no, abajo y atrás.
-    const upR = free ? clamp(o.rhy / 0.35, 0, 1) : 0;
-    pole.set(-0.7 - upR * 0.3, -0.75 + upR * 0.6, -0.5 + upR * 0.6);
+    this.elbowPole(0, this.flare[0], pole);
     solveTwoBone(shR, handR, UPPER, FORE, pole, elbow);
     this.emitBone('uarmR', shR, elbow, pole);
     this.emitBone('farmR', elbow, handR, pole);
@@ -571,11 +628,10 @@ export abstract class BodyRig {
     handL.set(o.lx, o.ly, o.lz).add(tmp);
     if (free) handL.set(shoulderL + o.lhx, SHOULDER_Y + o.lhy, o.lhz).applyMatrix4(this.mChest);
     else if (this.restK > 0) handL.lerp(tmp.set(shoulderL + o.lhx, SHOULDER_Y + o.lhy, o.lhz).applyMatrix4(this.mChest), this.restK);
-    if (o.two > 0) handL.lerp(tmp.copy(handR).addScaledVector(dir, -0.3), o.two);
+    if (o.two > 0) handL.lerp(tmp.copy(handR).addScaledVector(dir, -this.grip), o.two);
     this.guide(handL, 1);
     this.shift(handL, 1);
-    const upL = free ? clamp(o.lhy / 0.35, 0, 1) : 0;
-    pole.set(0.8 + upL * 0.2, -0.7 + upL * 0.55, -0.4 + upL * 0.5);
+    this.elbowPole(1, this.flare[1], pole);
     solveTwoBone(shL, handL, UPPER, FORE, pole, elbow);
     this.emitBone('uarmL', shL, elbow, pole);
     this.emitBone('farmL', elbow, handL, pole);
@@ -589,33 +645,16 @@ export abstract class BodyRig {
 
     this.shoulders.copy(chestC).applyMatrix4(this.mRoot);
 
-    this.tread(p, dt);
-    for (const side of [-1, 1] as const) {
-      hipJ.set(side * (this.body.skeleton.hips ?? 0.095), -0.02, 0).applyMatrix4(this.mHip);
-      foot.copy(this.soles[side < 0 ? 0 : 1]);
-      pole.set(side * 0.18, 0.1, 1);
-      solveTwoBone(hipJ, foot, THIGH, SHIN, pole, knee);
-      this.ankles[side < 0 ? 0 : 1].copy(foot).applyMatrix4(this.mRoot);
-      this.emitBone('thigh', hipJ, knee, pole);
-      this.emitBone('shin', knee, foot, pole);
-      // `boneMatrix` ha dejado la espinilla en mTmp: la bota comparte su giro.
-      this.mTmp.setPosition(tmp.set(0, -SHIN, 0).applyMatrix4(this.mTmp));
-      // Si la pierna no llega, el talón se levanta en vez de separarse la bota.
-      const reached = clamp(1 - (foot.y - 0.075) / 0.05, 0, 1);
-      const flatK = Math.max(this.restK, (this.footing?.feet[side < 0 ? 0 : 1].flat ?? 0) * reached);
-      if (flatK > 0) {
-        // La caña crece hasta cubrir el tobillo: plana, dejaría un hueco con la espinilla.
-        const { sole } = this.body;
-        const tall = sole ? 1 : 1 + flatK * 0.95;
-        const flat = this.mBoot.makeRotationY(side * 0.32).scale(this.tmpV.set(1, tall, 1)).setPosition(tmp.x, sole ?? 0.0175 * tall, tmp.z);
-        this.mixMatrix(this.mTmp, flat, flatK);
-        this.mTmp.copy(flat);
-      }
-      this.emit('boot', this.mTmp);
-    }
-
     this.nape.set(0, SHOULDER_Y + 0.06, -0.12).applyMatrix4(this.mChest).applyMatrix4(this.mRoot);
     this.emitCoat(p, dt);
+  }
+
+  /** Hacia dónde apunta un codo. Con la mano por encima del hombro, afuera y adelante; si no, abajo y atrás. */
+  protected elbowPole(side: 0 | 1, flare: number, out: Vector3): void {
+    const up = this.free ? clamp((side ? this.pose.lhy : this.pose.rhy) / 0.35, 0, 1) : 0;
+    if (side) out.set(0.8 + up * 0.2, -0.7 + up * 0.55, -0.4 + up * 0.5);
+    else out.set(-0.7 - up * 0.3, -0.75 + up * 0.6, -0.5 + up * 0.6);
+    if (flare > 0) out.lerp(this.tmpV.set(side ? 1 : -1, 0.05, 0.3).transformDirection(this.mChest), flare);
   }
 
   private readonly soles = [new Vector3(), new Vector3()] as const;

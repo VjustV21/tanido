@@ -23,7 +23,11 @@ export interface Place {
   glow?: number;
   /** Variación de tono por cara, 0..1: rompe el plástico del low-poly. */
   vary?: number;
+  /** Tela suelta: cuánto se deja llevar cada punto y hacia dónde se hincha. */
+  soft?: Soft;
 }
+/** De un punto de la pieza a [holgura 0..1, dirección x, dirección z]. */
+export type Soft = (x: number, y: number, z: number) => readonly [k: number, x: number, z: number];
 
 /** Une primitivas coloreadas en una sola geometría sin índices. Todo el arte sale de aquí. */
 export class Geo {
@@ -31,6 +35,8 @@ export class Geo {
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
   private readonly glo: number[] = [];
+  private readonly sof: number[] = [];
+  private loose = false;
   private seed = 11;
 
   private rand(): number {
@@ -59,6 +65,9 @@ export class Geo {
       this.nor.push(n.getX(i), n.getY(i), n.getZ(i));
       this.col.push(color.r * k, color.g * k, color.b * k);
       this.glo.push(p.glow ?? 0);
+      const [w, ox, oz] = p.soft?.(a.getX(i), a.getY(i), a.getZ(i)) ?? [0, 0, 0];
+      this.sof.push(w, ox * w, oz * w);
+      this.loose ||= w > 0;
     }
     return this;
   }
@@ -89,6 +98,7 @@ export class Geo {
     g.setAttribute('normal', new BufferAttribute(new Float32Array(this.nor), 3));
     g.setAttribute('color', new BufferAttribute(new Float32Array(this.col), 3));
     g.setAttribute('glow', new BufferAttribute(new Float32Array(this.glo), 1));
+    if (this.loose) g.setAttribute('soft', new BufferAttribute(new Float32Array(this.sof), 3));
     return g;
   }
 }

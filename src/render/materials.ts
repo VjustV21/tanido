@@ -34,7 +34,7 @@ export const focus = { value: new Vector3() };
  * Material único del juego: colores por vértice, brillo propio por vértice (`glow`), destello por
  * instancia (`iFlash`), luz de contorno para que las siluetas se lean y niebla con altura.
  */
-export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number; veil?: boolean; braid?: boolean; near?: readonly [number, number] }): MeshStandardMaterial {
+export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number; veil?: boolean; braid?: boolean; near?: readonly [number, number]; soft?: boolean }): MeshStandardMaterial {
   const fades = opts.instanced || opts.near !== undefined;
   const near = opts.near ?? (opts.veil ? [1.6, 4.4] : [1.1, 3.4]);
   const m = new MeshStandardMaterial({
@@ -56,8 +56,11 @@ export function stylized(opts: { instanced: boolean; roughness?: number; metalne
         `#include <common>
 attribute float glow; varying float vGlow; varying vec3 vWorld;
 ${opts.instanced ? 'attribute vec4 iFlash; varying vec4 vFlash;' : ''}
-${opts.braid ? 'attribute vec2 weave; varying vec2 vWeave;' : ''}`,
+${opts.braid ? 'attribute vec2 weave; varying vec2 vWeave;' : ''}
+${opts.soft ? 'attribute vec3 soft; attribute vec4 iSway;' : ''}`,
       )
+      // Ropa ancha: cada punto se deja llevar según su holgura.
+      .replace('#include <begin_vertex>', opts.soft ? '#include <begin_vertex>\ntransformed += iSway.xyz * soft.x + vec3(soft.y, 0.0, soft.z) * iSway.w;' : '#include <begin_vertex>')
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
@@ -130,7 +133,7 @@ ${opts.instanced ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,
 }`,
       );
   };
-  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}-${opts.veil ?? false}-${opts.braid ?? false}-${near.join()}`;
+  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}-${opts.veil ?? false}-${opts.braid ?? false}-${near.join()}${opts.soft ? '-soft' : ''}`;
   return m;
 }
 

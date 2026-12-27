@@ -36,7 +36,9 @@ export interface Cloth {
   glow: number;
   /** Lo que conserva de su impulso en cada paso: la tela corta necesita menos para no enredarse. */
   drag?: number;
-  /** Desde la nuca: arriba y atrás. */
+  /** Cuelga del nudo del pelo en vez de la nuca, y lo sigue cuando mueve la cabeza. */
+  knot?: boolean;
+  /** Desde ahí: arriba y atrás. */
   up?: number;
   back?: number;
 }
