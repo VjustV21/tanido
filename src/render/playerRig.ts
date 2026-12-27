@@ -634,7 +634,9 @@ export class PlayerRig {
       // `boneMatrix` ha dejado la espinilla en mTmp: la bota comparte su giro.
       this.mTmp.setPosition(tmp.set(0, -SHIN, 0).applyMatrix4(this.mTmp));
       if (this.restK > 0) {
-        const flat = this.mBoot.makeRotationY(side * 0.32).setPosition(tmp.x, 0.018, tmp.z);
+        // La caña crece hasta cubrir el tobillo: plana, dejaría un hueco con la espinilla.
+        const tall = 1 + this.restK * 0.95;
+        const flat = this.mBoot.makeRotationY(side * 0.32).scale(this.tmpV.set(1, tall, 1)).setPosition(tmp.x, 0.0175 * tall, tmp.z);
         this.mixMatrix(this.mTmp, flat, this.restK);
         this.mTmp.copy(flat);
       }
