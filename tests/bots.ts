@@ -81,6 +81,9 @@ export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', se
   let minHp = 100;
   let last = 0;
   let deaths = 0;
+  let swings = 0;
+  let landed = 0;
+  let damage = 0;
   let n = 0;
   for (; n < limit * 60 && d.sim.waves.active; n++) {
     inRank[d.sim.style.rank]!++;
@@ -119,11 +122,16 @@ export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', se
     for (const e of d.sim.events) {
       if (e.type === 'playerDeath') deaths++;
       if (e.type === 'wave') last = n;
+      if (e.type === 'swing') swings++;
+      if (e.type === 'hit' && !e.bell) {
+        landed++;
+        damage += e.damage;
+      }
     }
   }
   const total = inRank.reduce((a, b) => a + b, 0);
   return {
-    done: !d.sim.waves.active, wave: d.sim.waves.index, time: n / 60, finale: (n - last) / 60, minHp, deaths, hits: d.count('playerHit'), peak: d.sim.style.peak,
+    done: !d.sim.waves.active, wave: d.sim.waves.index, time: n / 60, finale: (n - last) / 60, minHp, deaths, swings, landed, damage, hits: d.count('playerHit'), peak: d.sim.style.peak,
     repiques: d.log.filter((e) => e.type === 'repique' && e.on).length, ranks: inRank.map((r) => Math.round((r / total) * 100)),
   };
 }
