@@ -2,6 +2,7 @@ import { distXZ, v3, yawTo, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
 import { ticks } from '../core/time';
 import type { InputFrame } from '../input/actions';
+import { CHARACTERS, MAIN, type CharacterDef, type CharacterId } from './characters';
 import { DIFFICULTY, type Difficulty, type DifficultyDef, type HitModifiers } from './combat/damage';
 import { Repique, Resonance } from './combat/resonance';
 import { SLOW_SCALE } from './combat/defense';
@@ -20,8 +21,6 @@ import { WaveRunner } from './waves';
 export const MAX_ENEMIES = 24;
 
 /** Durante el Repique cada golpe suena dos veces: este es el segundo. */
-const ECHO_DELAY = 7;
-const ECHO_SHARE = 0.4;
 const echoHit = (damage: number): HitWindow => ({
   shape: { kind: 'sphere', radius: 0, offset: [0, 0, 0] }, damage, guardDamage: damage * 0.6, hitstop: 0, power: 'ligero', push: 2.5, lift: 3,
 });
@@ -56,14 +55,15 @@ export class Simulation {
   viewYaw = 0;
   private nextId = 1;
 
-  static async create(level: LevelDef, seed = 7): Promise<Simulation> {
-    return new Simulation(level, await Physics.create(level), seed);
+  static async create(level: LevelDef, seed = 7, character: CharacterId = MAIN): Promise<Simulation> {
+    return new Simulation(level, await Physics.create(level), seed, CHARACTERS[character]);
   }
 
   private constructor(
     readonly level: LevelDef,
     readonly physics: Physics,
     seed: number,
+    readonly character: CharacterDef,
   ) {
     this.rng = new Rng(seed);
     this.director = new AttackDirector(this.difficulty);
@@ -164,7 +164,8 @@ export class Simulation {
       const p = this.player;
       this.style.hit(p.attack!.id, p.attackSerial, hit.power);
       this.repique.gain((hit.power === 'ligero' ? 0.005 : hit.power === 'pesado' ? 0.01 : 0.04) * (1 + this.style.rank * 0.12));
-      if (this.repique.active) this.echoes.push({ at: this.tick + ECHO_DELAY + Math.ceil((hit.hitstop * 60) / 1000), target: e, damage: res.damage * ECHO_SHARE, yaw });
+      const { echo } = this.character;
+      if (this.repique.active) this.echoes.push({ at: this.tick + echo.delay + Math.ceil((hit.hitstop * 60) / 1000), target: e, damage: res.damage * echo.share, yaw });
     }
     if (res.reaction === 'rotura') this.style.bonus(26);
     const lethal = e.hp <= 0;

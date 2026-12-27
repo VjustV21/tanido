@@ -2,6 +2,7 @@ import type { WeaponId } from '../sim/combat/types';
 import type { SimEvent } from '../sim/events';
 import { Music } from './music';
 import { SOUNDS, render, type SoundName } from './synth';
+import { VOICES, type PlayOptions } from './voices';
 
 /** Motor de sonido: capas pregeneradas, reverberación de nave de piedra y compresor final. */
 export class AudioEngine {
@@ -163,7 +164,7 @@ export class AudioEngine {
     src.start(ctx.currentTime + delay);
   }
 
-  play(name: SoundName, opts: { at?: { x: number; z: number }; gain?: number; rate?: number; delay?: number } = {}): void {
+  play(name: SoundName, opts: PlayOptions = {}): void {
     const ctx = this.ctx;
     if (!ctx) return;
     // Varios impactos del mismo tipo en el mismo instante: uno basta y no satura.
@@ -185,16 +186,22 @@ export class AudioEngine {
     this.playRaw(name, d.gain * (opts.gain ?? 1) * near, rate, pan, this.fxBus, opts.delay);
   }
 
+  private readonly say = (name: SoundName, o?: PlayOptions): void => this.play(name, o);
   private weapon: WeaponId = 'badajo';
   /** Arma cuyo timbre llevan los próximos impactos. */
   setWeapon(w: WeaponId): void {
     this.weapon = w;
   }
 
+  /** Sonidos que nacen del dibujo: algo vuelve a su funda. */
+  cue(name: string, gain = 1): void {
+    if (name === 'recoger') this.play('whip', { gain: 0.4 * gain, rate: 1.5 });
+  }
+
   onEvent(e: SimEvent): void {
     switch (e.type) {
       case 'swap':
-        this.play(e.weapon === 'badajo' ? 'drawHammer' : 'drawWhip', { gain: e.combo ? 1.3 : 1 });
+        this.play(VOICES[e.weapon].draw, { gain: e.combo ? 1.3 : 1 });
         break;
       case 'hookCast':
         this.play('whip', { rate: 1.3 });
@@ -236,8 +243,7 @@ export class AudioEngine {
         break;
       case 'swing':
         this.weapon = e.weapon;
-        if (e.weapon === 'cuerdas') this.play('whip', { gain: e.power === 'ligero' ? 0.85 : 1.2, rate: e.power === 'ligero' ? 1.1 : 0.8 });
-        else this.play(e.power === 'ligero' ? 'whooshL' : 'whooshH');
+        VOICES[e.weapon].swing(this.say, e);
         break;
       case 'hit': {
         const at = e.pos;
@@ -250,22 +256,7 @@ export class AudioEngine {
         // Con Resonancia, los golpes entran en la armonía: la racha toca.
         const semi = this.state.rank > 0 ? (this.music?.tune() ?? null) : null;
         if (semi !== null) this.play('tone', { at, gain: 0.5 + this.state.rank * 0.12, rate: 2 ** (semi / 12) });
-        if (this.weapon === 'cuerdas') {
-          this.play('snap', { at, gain: e.power === 'ligero' ? 0.8 : 1.2, rate: e.power === 'ligero' ? 1.1 : 0.85 });
-          this.play('thump', { at, gain: e.power === 'ligero' ? 0.4 : 0.8, rate: 1.3 });
-          if (e.power === 'ligero') break;
-          this.play('boom', { at, gain: 0.4, rate: 1.3 });
-          if (e.power === 'devastador') this.play('bigToll', { at, rate: 1.7 });
-          break;
-        }
-        this.play('thump', { at, gain: e.power === 'ligero' ? 0.75 : 1 });
-        this.play('crack', { at, gain: e.power === 'ligero' ? 0.8 : 1.1 });
-        if (e.power !== 'ligero') {
-          this.play('boom', { at, gain: 0.75 });
-          this.play('crush', { at });
-          this.play('clang', { at });
-        }
-        if (e.power === 'devastador') this.play('bigToll', { at, rate: 1.5 });
+        VOICES[this.weapon].hit(this.say, e);
         break;
       }
       case 'shock':

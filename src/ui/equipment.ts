@@ -1,15 +1,16 @@
 import type { Settings } from '../core/settings';
 import type { InputManager, MenuInput } from '../input/input';
 import type { Showroom, Stage } from '../render/showroom/showroom';
-import { WEAPONS, otherWeapon } from '../sim/combat/arsenal';
+import type { Character } from '../characters';
+import { otherWeapon } from '../sim/characters';
+import { WEAPONS } from '../sim/combat/arsenal';
 import { weaponProfile, type WeaponProfile } from '../sim/combat/profile';
 import type { WeaponId } from '../sim/combat/types';
 import { el } from './dom';
 import { WEAPON_ICON, controlGlyph, hintGlyphs, type Hint } from './glyphs';
 import { movesOf, type Move } from './moves';
 
-const IDS = Object.keys(WEAPONS) as WeaponId[];
-const PROFILE = Object.fromEntries(IDS.map((w) => [w, weaponProfile(WEAPONS[w])])) as Record<WeaponId, WeaponProfile>;
+const PROFILE = Object.fromEntries((Object.keys(WEAPONS) as WeaponId[]).map((w) => [w, weaponProfile(WEAPONS[w])])) as Record<WeaponId, WeaponProfile>;
 const num = (v: number, digits: number): string => v.toLocaleString('es', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const STATS: readonly { key: keyof WeaponProfile; label: string; text: (v: number) => string }[] = [
   { key: 'damage', label: 'Daño', text: (v) => num(v, 0) },
@@ -27,7 +28,7 @@ type Column = 'armas' | 'movimientos';
 
 /** Pantalla de Equipo: lista de armas, ficha y controles. La escena la pone `Showroom`. */
 export class Equipment {
-  private readonly root = el('section');
+  private readonly root = el('section', 'pantalla');
   private readonly stock = el('div', 'arsenal');
   private readonly card = el('div', 'ficha');
   private readonly foot = el('div', 'mandos');
@@ -39,8 +40,10 @@ export class Equipment {
   private column: Column = 'armas';
   private move = 0;
   private playing = -1;
-  private selected: WeaponId = 'badajo';
-  private active: WeaponId = 'badajo';
+  /** Armas del personaje de la partida. */
+  private ids: readonly WeaponId[] = [];
+  private selected!: WeaponId;
+  private active!: WeaponId;
   open = false;
   onEquip: (w: WeaponId) => void = () => {};
   onClose: () => void = () => {};
@@ -78,8 +81,10 @@ export class Equipment {
     }, { passive: true });
   }
 
-  show(active: WeaponId): void {
+  show(who: Character, active: WeaponId): void {
     this.open = true;
+    this.ids = who.def.weapons;
+    this.root.style.setProperty('--acento', who.accent.base);
     this.active = this.selected = active;
     this.column = 'armas';
     this.move = 0;
@@ -121,7 +126,7 @@ export class Equipment {
   // --- Construcción -------------------------------------------------------
 
   private build(): void {
-    this.weaponNodes = IDS.map((w) => {
+    this.weaponNodes = this.ids.map((w) => {
       const b = el('button', 'arma');
       b.type = 'button';
       const name = el('span', 'nombre', WEAPONS[w].name);
@@ -168,7 +173,7 @@ export class Equipment {
     // Un cuadro después: así la barra se mueve desde el valor anterior.
     void stats.offsetWidth;
     STATS.forEach(({ key, text }, i) => {
-      const top = Math.max(...IDS.map((id) => PROFILE[id][key]));
+      const top = Math.max(...this.ids.map((id) => PROFILE[id][key]));
       const { fill, mark, text: cell } = this.bars[i]!;
       fill.style.width = `${(PROFILE[this.selected][key] / top) * 100}%`;
       mark.style.left = `${(PROFILE[otherWeapon(this.selected)][key] / top) * 100}%`;
@@ -202,9 +207,9 @@ export class Equipment {
     const { column } = this;
     this.root.dataset['columna'] = column;
     this.weaponNodes.forEach((n, i) => {
-      n.classList.toggle('elegida', IDS[i] === this.selected);
-      n.classList.toggle('activa', column === 'armas' && IDS[i] === this.selected);
-      n.classList.toggle('en-uso', IDS[i] === this.active);
+      n.classList.toggle('elegida', this.ids[i] === this.selected);
+      n.classList.toggle('activa', column === 'armas' && this.ids[i] === this.selected);
+      n.classList.toggle('en-uso', this.ids[i] === this.active);
     });
     this.moveNodes.forEach((n, i) => {
       n.classList.toggle('activa', column === 'movimientos' && i === this.move);
@@ -245,7 +250,7 @@ export class Equipment {
   }
   private step(d: 1 | -1): void {
     if (this.column === 'armas') {
-      this.pick(IDS[(IDS.indexOf(this.selected) + d + IDS.length) % IDS.length]!);
+      this.pick(this.ids[(this.ids.indexOf(this.selected) + d + this.ids.length) % this.ids.length]!);
       return;
     }
     const n = this.moveNodes.length;

@@ -1,4 +1,5 @@
 import { ticks } from '../../core/time';
+import { CHARACTERS, MAIN } from '../characters';
 import { WEAPONS } from './arsenal';
 import type { AttackDef, CancelKind, WeaponId } from './types';
 
@@ -30,7 +31,7 @@ export interface ChainContext {
  * Si el arma ha cambiado a mitad de combo, la nueva continúa desde el mismo paso de la cadena.
  */
 export function nextAttackId(button: AttackButton, c: ChainContext): string | null {
-  const w = WEAPONS[c.weapon ?? 'badajo'];
+  const w = WEAPONS[c.weapon ?? CHARACTERS[MAIN].weapons[0]];
   const r = w.roots;
   const cur = c.current;
   const same = cur?.weapon === w.id;

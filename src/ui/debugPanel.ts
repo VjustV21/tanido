@@ -77,7 +77,7 @@ export class DebugPanel {
       `${perf.fps.toFixed(0)} fps · cuadro ${perf.frameMs.toFixed(1)} ms · sim ${perf.simMs.toFixed(2)} ms`,
       `${perf.draws} llamadas · ${(perf.tris / 1000).toFixed(0)}k tri · res ×${perf.ratio.toFixed(2)}`,
       `tick ${sim.tick} · ×${this.state.timeScale}`,
-      `Tañedora: ${p.state}${p.attack ? ` ${p.attack.id}` : ''} t${p.fsm.t}${p.freeze ? ` [parón ${p.freeze}]` : ''}`,
+      `${sim.character.name}: ${p.state}${p.attack ? ` ${p.attack.id}` : ''} t${p.fsm.t}${p.freeze ? ` [parón ${p.freeze}]` : ''}`,
       `vel ${p.speed.toFixed(1)} / ${p.vel.y.toFixed(1)} · vida ${p.hp.toFixed(0)}${p.counter ? ` · contra ${p.counter}` : ''}`,
       `resonancia ${sim.style.value.toFixed(0)} · repique ${(sim.repique.charge * 100).toFixed(0)} %`,
       `enemigos ${sim.hostiles} · turnos ${sim.director.active}/${sim.director.rules.maxAttackers}`,

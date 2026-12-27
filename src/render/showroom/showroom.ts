@@ -3,6 +3,7 @@ import type { AudioEngine } from '../../audio/audio';
 import { clamp, damp, dampAngle, wrapAngle } from '../../core/math';
 import type { Settings } from '../../core/settings';
 import { DT } from '../../core/time';
+import type { Character } from '../../characters';
 import { Act, NO_INPUT, type InputFrame } from '../../input/actions';
 import { reachOf, type WeaponId } from '../../sim/combat/types';
 import type { SimEvent } from '../../sim/events';
@@ -12,7 +13,6 @@ import { disposeScene } from '../dispose';
 import { Performer } from '../performer';
 import { BELL_FLOOR, BellRoom } from './bellRoom';
 import { Demo } from './demo';
-import { REST } from './poses';
 
 /** Segundos que tarda en guardar un arma y sacar la otra. */
 const DRAW = 0.28;
@@ -30,7 +30,7 @@ export interface Stage {
 }
 
 /**
- * La Tañedora sola en su propia escena. Lleva una simulación aparte, sin enemigos: nada de lo que
+ * El personaje de la partida, solo en su propia escena. Lleva una simulación aparte, sin enemigos: nada de lo que
  * pase aquí —demostraciones incluidas— toca la partida.
  */
 export class Showroom {
@@ -51,27 +51,29 @@ export class Showroom {
   private tilt = PITCH;
   private inspectK = 0;
   private reachK = 0;
+  /** Distancia al inspeccionar: la marca el tamaño del arma. */
+  private close = 2.7;
   private trauma = 0;
   private size = { w: 16, h: 9 };
   inspecting = false;
 
-  static async create(settings: Settings, weapon: WeaponId, audio: AudioEngine): Promise<Showroom> {
-    return new Showroom(settings, weapon, audio, await Simulation.create(BELL_FLOOR));
+  static async create(settings: Settings, who: Character, weapon: WeaponId, audio: AudioEngine): Promise<Showroom> {
+    return new Showroom(settings, who, weapon, audio, await Simulation.create(BELL_FLOOR, 7, who.def.id));
   }
 
-  private constructor(private readonly settings: Settings, weapon: WeaponId, private readonly audio: AudioEngine, private readonly sim: Simulation) {
+  private constructor(private readonly settings: Settings, who: Character, weapon: WeaponId, private readonly audio: AudioEngine, private readonly sim: Simulation) {
     this.weapon = sim.player.weapon = weapon;
     sim.player.yaw = sim.player.prevYaw = FACE;
     this.room = new BellRoom(this.scene);
-    this.performer = new Performer(this.scene, {
+    this.performer = new Performer(this.scene, who.look, {
       shake: (n) => (this.trauma = Math.min(0.5, Math.max(this.trauma, n * 0.7))),
       kick: () => {},
       screenFlash: () => {},
     });
     this.performer.fx.flashScale = settings.flash * 0.3;
     this.performer.glare = 0.55;
-    this.performer.rig.present(REST, DRAW);
-    this.performer.rig.whip.onStow = () => audio.play('whip', { gain: 0.3, rate: 1.5 });
+    this.performer.rig.present(who.look.rest, DRAW);
+    this.performer.onCue = (cue) => audio.cue(cue, 0.75);
     this.performer.onStep = () => audio.play('step', { gain: 0.7 });
     audio.setListener(0, 0, Math.PI);
     // Un segundo de adelanto: telas y cuerdas ya cuelgan quietas en el primer cuadro.
@@ -129,7 +131,7 @@ export class Showroom {
   }
 
   private dispatch(e: SimEvent): void {
-    this.performer.onEvent(e);
+    this.performer.onEvent(e, this.sim.player);
     this.audio.onEvent(e);
   }
 
@@ -172,7 +174,7 @@ export class Showroom {
     // En los movimientos se abre el plano según lo que alcanza el golpe.
     const reach = this.sim.player.attack ? reachOf(this.sim.player.attack) : 0;
     this.reachK = go(this.reachK, acting ? Math.max(2, reach * 0.5) : 0, acting ? 7 : 3);
-    this.zoomed = go(this.zoomed, this.inspecting ? Math.min(this.dist, this.weapon === 'badajo' ? 2.7 : 3.1) : Math.max(this.dist, acting ? 5 : 0), 11);
+    this.zoomed = go(this.zoomed, this.inspecting ? Math.min(this.dist, this.close) : Math.max(this.dist, acting ? 5 : 0), 11);
     this.tilt = go(this.tilt, this.pitch, 14);
     const dist = this.zoomed + this.reachK;
 
@@ -182,14 +184,8 @@ export class Showroom {
     // Deja sitio delante, que es adonde van los golpes.
     want.x += Math.sin(rig.yaw) * this.reachK * 0.26;
     if (this.inspectK > 0.001) {
-      const at = this.tmp;
-      if (this.weapon === 'badajo') at.copy(rig.hammerHead).lerp(rig.hands[0], 0.32);
-      else {
-        const [r, l] = rig.whip.sides;
-        at.copy(rig.hands[0]).add(rig.hands[1]).add(r.hook).add(l.hook).multiplyScalar(0.25);
-        at.y -= 0.1;
-      }
-      want.lerp(at, this.inspectK);
+      this.close = rig.closeUp(this.tmp);
+      want.lerp(this.tmp, this.inspectK);
     }
     if (first) look.copy(want);
     // En pleno golpe la sigue de cerca; el resto del tiempo, con calma.

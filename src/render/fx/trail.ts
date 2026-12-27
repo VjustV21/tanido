@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, ShaderMaterial, Vector3, type Scene } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, ShaderMaterial, Vector3, type Object3D } from 'three';
 
 const SAMPLES = 26;
 const SUB = 5;
@@ -38,7 +38,7 @@ export class Trail {
   private readonly uv = new Float32Array(ROWS * 6);
   readonly color = new Color(1, 0.42, 0.33);
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     const idx: number[] = [];
     for (let i = 0; i < ROWS - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     this.geo.setIndex(idx);

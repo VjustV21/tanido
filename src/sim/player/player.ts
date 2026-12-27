@@ -14,7 +14,8 @@ import {
 import { DT, ticks } from '../../core/time';
 import { Act, NO_INPUT, type ActionName, type InputFrame } from '../../input/actions';
 import { InputBuffer } from '../../input/buffer';
-import { attackById, otherWeapon } from '../combat/arsenal';
+import { otherWeapon } from '../characters';
+import { attackById } from '../combat/arsenal';
 import { canCancel, nextAttackId, type AttackButton } from '../combat/cancel';
 import { healFor } from '../combat/damage';
 import {
@@ -102,7 +103,7 @@ export class Player implements Hurtbox {
   readonly buffer = new InputBuffer();
   readonly fsm: StateMachine<Player, PlayerState>;
 
-  weapon: WeaponId = 'badajo';
+  weapon: WeaponId;
   /** Ha cambiado de arma durante el ataque en curso: la recuperación se puede cortar. */
   private swapped = false;
   hook: Hook | null = null;
@@ -142,6 +143,7 @@ export class Player implements Hurtbox {
     readonly body: CharacterBody,
   ) {
     const s = sim.level.spawn;
+    this.weapon = sim.character.weapons[0];
     this.pos = v3(s.x, s.y, s.z);
     this.prevPos = v3(s.x, s.y, s.z);
     this.yaw = this.prevYaw = s.yaw;

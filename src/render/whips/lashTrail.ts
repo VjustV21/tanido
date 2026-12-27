@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, ShaderMaterial, Vector3, type Scene } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Mesh, ShaderMaterial, Vector3, type Object3D } from 'three';
 import { PAL } from '../palette';
 import type { Lash } from './lash';
 
@@ -24,7 +24,7 @@ export class LashTrail {
   private readonly v = new Vector3();
   readonly edge = PAL.coral.clone();
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     const idx: number[] = [];
     for (let i = 0; i < ROWS - 1; i++) {
       for (let k = 0; k < ACROSS - 1; k++) {

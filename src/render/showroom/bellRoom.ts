@@ -38,12 +38,13 @@ function quad(g: Geo, a: number[], b: number[], c: number[], d: number[], col: C
   g.add(q, col, { vary, glow });
 }
 
-/** Interior de una campana partida: donde la Tañedora repasa sus armas. */
+/** Interior de una campana partida: donde se eligen personaje y armas. */
 export class BellRoom {
   private readonly mist: ShaderMaterial;
   private readonly ember: PointLight;
 
-  constructor(scene: Scene) {
+  /** `dim`: 1 = luz de Equipo; menos, penumbra. */
+  constructor(scene: Scene, private readonly dim = 1) {
     scene.add(new Mesh(this.shell(), stylized({ instanced: false, rim: 0.1, roughness: 0.42, metalness: 0.5 })));
     const floor = new Mesh(this.floor(), stylized({ instanced: false, rim: 0.08, roughness: 0.82, metalness: 0.06 }));
     floor.receiveShadow = true;
@@ -73,8 +74,8 @@ void main(){
     scene.add(this.shaft());
 
     // Mismo juego de luces que la partida: así comparten programas y abrir la pantalla no da un tirón.
-    scene.add(new HemisphereLight(0xaeb4ff, 0x43305a, 1.5));
-    const key = new DirectionalLight(0xfff0e2, 2.9);
+    scene.add(new HemisphereLight(0xaeb4ff, 0x43305a, 1.5 * dim));
+    const key = new DirectionalLight(0xfff0e2, 2.9 * dim);
     key.position.set(-4.5, 5.5, 10);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -91,7 +92,7 @@ void main(){
     // Atmósfera y contorno son comunes a todos los materiales: se prestan mientras dibuja.
     const u = fogUniforms;
     const bell = new Vector3(...spot(SPLIT, 1, 0.12)).normalize();
-    const dim = u.uFogGlow.value.clone().multiplyScalar(0.3);
+    const haze = u.uFogGlow.value.clone().multiplyScalar(0.3);
     const rim = new Color(1.25, 0.42, 0.3);
     const was = { bell: new Vector3(), glow: new Color(), rim: new Color(), density: 0, near: 1 };
     scene.onBeforeRender = () => {
@@ -103,7 +104,7 @@ void main(){
       u.uDensity.value = 0.03;
       u.uNear.value = 0.2;
       BELL_DIR.copy(bell);
-      u.uFogGlow.value.copy(dim);
+      u.uFogGlow.value.copy(haze);
       u.uRim.value.copy(rim);
     };
     scene.onAfterRender = () => {
@@ -232,6 +233,6 @@ void main(){
 
   update(clock: number): void {
     this.mist.uniforms['uT']!.value = clock;
-    this.ember.intensity = 34 + Math.sin(clock * 1.1) * 4;
+    this.ember.intensity = (34 + Math.sin(clock * 1.1) * 4) * this.dim;
   }
 }

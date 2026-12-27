@@ -1,4 +1,5 @@
 import { Vector3, type PerspectiveCamera } from 'three';
+import type { Character } from '../characters';
 import type { Settings } from '../core/settings';
 import { damp, distXZ } from '../core/math';
 import { ticks } from '../core/time';
@@ -63,7 +64,7 @@ export class Hud {
     this.canvas.id = 'capa';
     this.g = this.canvas.getContext('2d')!;
     this.life.innerHTML =
-      `<div class="armas"><b>${WEAPONS.badajo.name}</b><b>${WEAPONS.cuerdas.name}</b></div>` +
+      '<div class="armas"><b></b><b></b></div>' +
       '<div class="pista"><i class="resto"></i><i class="llena"></i><i class="horas"></i></div>' +
       '<div class="repique"><i></i></div><span class="llamada"></span>';
     this.arms = [...this.life.querySelectorAll<HTMLElement>('.armas b')];
@@ -79,6 +80,12 @@ export class Hud {
     parent.append(this.canvas, this.hurt, this.cold, this.gold, this.life, this.style, this.wave, this.hints, this.notice, this.dead);
   }
 
+  /** Nombres y color de quien juega. */
+  setCharacter({ def, accent }: Character): void {
+    def.weapons.forEach((w, i) => (this.arms[i]!.textContent = WEAPONS[w].name));
+    this.life.style.setProperty('--acento', accent.base);
+    this.life.style.setProperty('--acento-claro', accent.light);
+  }
   resize(w: number, h: number): void {
     this.w = this.canvas.width = w;
     this.h = this.canvas.height = h;
@@ -125,7 +132,7 @@ export class Hud {
   private meters(sim: Simulation, dt: number): void {
     const { style, repique, waves } = sim;
     const p = sim.player;
-    this.arms.forEach((a, i) => a.classList.toggle('activa', (p.weapon === 'badajo' ? 0 : 1) === i));
+    this.arms.forEach((a, i) => a.classList.toggle('activa', sim.character.weapons[i] === p.weapon));
     this.charge.style.transform = `scaleX(${repique.charge.toFixed(4)})`;
     this.life.classList.toggle('suena', repique.active);
     const b = this.s.bindings.burst;

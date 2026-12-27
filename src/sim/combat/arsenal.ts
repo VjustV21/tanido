@@ -35,9 +35,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ground: ['c1', 'c2', 'c3', 'c4'], air: ['ca1', 'ca2', 'ca3', 'ca4'], finish: ['ch1', 'clh', 'cllh', 'ch3'],
   },
 };
-export const otherWeapon = (w: WeaponId): WeaponId => (w === 'badajo' ? 'cuerdas' : 'badajo');
 
-export const ATTACKS: Readonly<Record<string, AttackDef>> = { ...BADAJO, ...CUERDAS };
+export const ATTACKS: Readonly<Record<string, AttackDef>> = Object.assign({}, ...Object.values(WEAPONS).map((w) => w.attacks));
 export const attackById = (id: string): AttackDef => {
   const a = ATTACKS[id];
   if (!a) throw new Error(`Ataque desconocido: ${id}`);

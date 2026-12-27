@@ -3,7 +3,8 @@ import { CONTROL_NAMES, keyName, padName, rebind, type Control } from '../input/
 import type { InputManager, MenuInput } from '../input/input';
 import { DIFFICULTY, type Difficulty } from '../sim/combat/damage';
 import { el } from './dom';
-import { MOVES } from './moves';
+import type { Character } from '../characters';
+import { moveList } from './moves';
 
 interface Row {
   label: string;
@@ -35,6 +36,15 @@ export class Menu {
   onChange: () => void = () => {};
   onSound: () => void = () => {};
   onEquipment: () => void = () => {};
+  onCharacters: () => void = () => {};
+  onLeave: () => void = () => {};
+  private who: Character;
+  /** Quién juega: cambian el texto de la portada y la lista de golpes. */
+  set character(c: Character) {
+    this.who = c;
+    this.root.style.setProperty('--acento', c.accent.base);
+    if (this.open && this.page === 'inicio') this.render();
+  }
   /** Hay partida guardada: el Equipo se puede abrir desde el principio. */
   get saved(): boolean {
     return this.hasSave;
@@ -46,7 +56,8 @@ export class Menu {
   }
   private hasSave = false;
 
-  constructor(parent: HTMLElement, private readonly s: Settings, private readonly input: InputManager) {
+  constructor(parent: HTMLElement, private readonly s: Settings, private readonly input: InputManager, who: Character) {
+    this.who = who;
     parent.append(this.root);
     this.show('inicio');
   }
@@ -100,13 +111,14 @@ export class Menu {
     const nav = 'Muévete con las flechas o la cruceta. Intro o A acepta, Esc o B vuelve.';
     const go = (label: string, p: Page): Row => ({ label, ok: () => this.show(p) });
     // Tiene pantalla propia: el menú se aparta, pero la partida sigue en pausa.
-    const equipment: Row = { label: 'Equipo', ok: () => { this.root.hidden = true; this.onEquipment(); } };
+    const away = (label: string, f: () => void, value?: () => string): Row => ({ label, value, ok: () => { this.root.hidden = true; f(); } });
+    const equipment = away('Equipo', () => this.onEquipment());
     switch (this.page) {
       case 'inicio':
         return {
           title: 'TAÑIDO',
-          text: 'La campana que medía el tiempo se partió. Llevas un pedazo fundido en el brazo: golpea, y lo detenido vuelve a moverse.',
-          rows: [{ label: 'Entrar en la sala de pruebas', ok: () => this.play() }, ...(this.saved ? [equipment] : []), go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones')],
+          text: this.who.text.intro,
+          rows: [{ label: this.saved ? 'Continuar' : 'Entrar en la sala de pruebas', ok: () => this.play() }, away('Personajes', () => this.onCharacters(), () => this.who.def.name), ...(this.saved ? [equipment] : []), go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones')],
           foot: nav,
         };
       case 'pausa':
@@ -117,6 +129,7 @@ export class Menu {
             equipment,
             go('Lista de golpes', 'golpes'), go('Controles', 'controles'), go('Opciones', 'opciones'),
             { label: 'Reiniciar la sala', ok: () => { this.onRestart(); this.play(); } },
+            { label: 'Salir al inicio', note: 'Para cambiar de personaje. La sala empezará de nuevo.', ok: () => { this.started = false; this.onLeave(); this.show('inicio'); } },
           ],
           foot: nav,
         };
@@ -186,11 +199,12 @@ export class Menu {
     this.index = Math.min(this.index, Math.max(0, rows.length - 1));
     const scroll = this.root.querySelector('.lista')?.scrollTop ?? 0;
     this.root.replaceChildren(el(this.page === 'inicio' ? 'h1' : 'h2', '', title));
+    this.root.classList.toggle('portada', !this.started);
     if (text) this.root.append(el('p', '', text));
     const list = el('div', 'lista');
     if (this.page === 'golpes') {
       const name = (c: Control): string => (this.input.device === 'mando' ? padName(this.s.bindings[c].pad) : keyName(this.s.bindings[c].key));
-      for (const group of MOVES) {
+      for (const group of moveList(this.who)) {
         list.append(el('h3', '', group.title));
         for (const m of group.moves) {
           const d = el('div', 'golpe');

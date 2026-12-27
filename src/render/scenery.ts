@@ -12,7 +12,7 @@ import {
   ShaderMaterial,
   SphereGeometry,
   Vector3,
-  type Scene,
+  type Object3D,
 } from 'three';
 import { Rng } from '../core/rng';
 import type { LevelDef, Surface } from '../sim/level/types';
@@ -30,7 +30,7 @@ export class Scenery {
   private readonly rocks: Batches<'a' | 'b' | 'c'>;
   private readonly glowLight: PointLight;
 
-  constructor(scene: Scene, level: LevelDef) {
+  constructor(scene: Object3D, level: LevelDef) {
     const rng = new Rng(42);
     const mat = stylized({ instanced: false, rim: 0.12, roughness: 0.88 });
     const g = new Geo();

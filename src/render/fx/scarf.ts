@@ -1,10 +1,9 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, Vector3, type Material, type Scene } from 'three';
-import { PAL } from '../palette';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Mesh, Vector3, type Material, type Object3D } from 'three';
+import type { Cloth } from '../look';
 
 const N = 11;
-const SEG = 0.135;
 
-/** Bufanda coral: cadena de Verlet. Es la firma del movimiento de la Tañedora. */
+/** Tela que cuelga de la nuca: cadena de Verlet. Es la firma del movimiento de cada personaje. */
 export class Scarf {
   private readonly p = Array.from({ length: N }, () => new Vector3());
   private readonly q = Array.from({ length: N }, () => new Vector3());
@@ -15,12 +14,12 @@ export class Scarf {
   private ready = false;
   private acc = 0;
 
-  constructor(scene: Scene, mat: Material, private readonly phase: number) {
+  constructor(scene: Object3D, mat: Material, private readonly cloth: Cloth) {
     const col = new Float32Array(N * 6);
-    const glow = new Float32Array(N * 2).fill(0.32);
+    const glow = new Float32Array(N * 2).fill(cloth.glow);
     const idx: number[] = [];
     for (let i = 0; i < N; i++) {
-      const c = PAL.coral.clone().lerp(PAL.coralDeep, i / N);
+      const c = cloth.from.clone().lerp(cloth.to, i / N);
       col.set([c.r, c.g, c.b, c.r, c.g, c.b], i * 6);
       if (i < N - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
@@ -36,6 +35,7 @@ export class Scarf {
   }
 
   update(anchor: Vector3, yaw: number, ground: number, dt: number, now: number): void {
+    const { length: SEG, phase, width, flare } = this.cloth;
     if (!this.ready || this.p[0]!.distanceTo(anchor) > 4) {
       this.ready = true;
       for (let i = 0; i < N; i++) {
@@ -54,7 +54,7 @@ export class Scarf {
         const q = this.q[i]!;
         this.tmp.subVectors(p, q).multiplyScalar(0.965);
         q.copy(p);
-        const gust = Math.sin(now * 3.1 + i * 0.7 + this.phase) * 1.6;
+        const gust = Math.sin(now * 3.1 + i * 0.7 + phase) * 1.6;
         p.add(this.tmp);
         p.x += (gust * Math.cos(yaw) - Math.sin(yaw) * 2.2) * h * h * 2;
         p.z += (-gust * Math.sin(yaw) - Math.cos(yaw) * 2.2) * h * h * 2;
@@ -78,7 +78,7 @@ export class Scarf {
       this.tmp.subVectors(b, a);
       this.side.set(this.tmp.z, 0.25, -this.tmp.x);
       if (this.side.lengthSq() < 0.07) this.side.set(Math.cos(yaw), 0, -Math.sin(yaw));
-      this.side.normalize().multiplyScalar(0.045 + 0.05 * (i / N));
+      this.side.normalize().multiplyScalar(width + flare * (i / N));
       this.pos.set([p.x + this.side.x, p.y + this.side.y, p.z + this.side.z, p.x - this.side.x, p.y - this.side.y, p.z - this.side.z], i * 6);
     }
     this.geo.getAttribute('position').needsUpdate = true;

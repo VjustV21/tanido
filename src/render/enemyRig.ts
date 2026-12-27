@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, Vector3, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/math';
 import { ticks } from '../core/time';
 import type { SimEvent } from '../sim/events';
@@ -299,7 +299,7 @@ export class EnemyRigs {
   /** Posición dibujada (interpolada) de cada enemigo, para interfaz y cámara. */
   readonly drawn = new Map<number, Vector3>();
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     this.parts = new Batches(scene, buildParts(), stylized({ instanced: true, rim: 0.8, veil: true }), 72);
   }
 

@@ -15,7 +15,7 @@ import {
   Vector3,
   type BufferGeometry,
   type Camera,
-  type Scene,
+  type Object3D,
 } from 'three';
 
 /** `k` = vida restante 1→0; `c.a` = intensidad. */
@@ -41,7 +41,7 @@ class Pool {
   readonly mesh: InstancedMesh;
   private readonly col: InstancedBufferAttribute;
   n = 0;
-  constructor(scene: Scene, geo: BufferGeometry, frag: string, private readonly cap: number, additive: boolean) {
+  constructor(scene: Object3D, geo: BufferGeometry, frag: string, private readonly cap: number, additive: boolean) {
     const mat = new ShaderMaterial({
       vertexShader: VERT,
       fragmentShader: frag,
@@ -106,7 +106,7 @@ export class Particles {
   private readonly fwd = new Vector3(0, 0, 1);
   private readonly flat = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     this.pools = {
       spark: new Pool(scene, new BoxGeometry(1, 1, 1), FRAG.spark, 420, true),
       puff: new Pool(scene, new PlaneGeometry(1, 1), FRAG.puff, 160, false),

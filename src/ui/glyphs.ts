@@ -1,6 +1,7 @@
 import type { Settings } from '../core/settings';
 import { keyName, padName, type Control } from '../input/bindings';
 import type { InputManager } from '../input/input';
+import type { WeaponId } from '../sim/combat/types';
 
 /** Entrada de la interfaz que no es una acción del juego. */
 export type Hint = { key: readonly string[]; pad: readonly PadHint[] };
@@ -69,7 +70,7 @@ export function controlGlyph(c: Control, s: Settings, input: InputManager): HTML
 }
 
 /** Siluetas de las armas, para la lista. */
-export const WEAPON_ICON = {
+export const WEAPON_ICON: Record<WeaponId, () => SVGSVGElement> = {
   badajo: (): SVGSVGElement => svg('0 0 48 48', '<path d="M8 43 28 17"/><path class="lleno" d="M27 20.5C24.5 14 28 7.5 34.5 4.5l3-2 1.6 3 3 2.4-1.2 3.3C39.5 17.5 34.5 22.5 27 20.5z"/><path class="grieta" d="m31 17 3-3.6-.6-2.4 4-4.5"/>'),
   cuerdas: (): SVGSVGElement => svg('0 0 48 48', '<ellipse cx="17" cy="19" rx="11" ry="13"/><ellipse cx="17" cy="19" rx="6.5" ry="8.5"/><path d="M27.5 23c6 2 9.5 6 6.5 10-2 3-6 2-5 6"/><path class="lleno" d="m26.5 38.5 5 .5-1.5 6.5h-2.5z"/><path class="grieta" d="M17 6V2.5M13.5 3h7"/>'),
-} as const;
+};

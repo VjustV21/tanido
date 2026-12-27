@@ -5,7 +5,7 @@ import {
   type BufferGeometry,
   type Material,
   type Matrix4,
-  type Scene,
+  type Object3D,
 } from 'three';
 
 /** Destello aditivo rgb + multiplicador extra del brillo propio. */
@@ -23,7 +23,7 @@ class Part {
   private readonly flash: InstancedBufferAttribute;
   private n = 0;
 
-  constructor(scene: Scene, geo: BufferGeometry, mat: Material, private readonly cap: number, shadow: boolean) {
+  constructor(scene: Object3D, geo: BufferGeometry, mat: Material, private readonly cap: number, shadow: boolean) {
     this.mesh = new InstancedMesh(geo, mat, cap);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.flash = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
@@ -61,7 +61,7 @@ class Part {
 /** Modo inmediato: cada frame se empujan matrices y al final se vuelcan. */
 export class Batches<K extends string> {
   private readonly parts = {} as Record<K, Part>;
-  constructor(scene: Scene, geos: Record<K, BufferGeometry>, mat: Material, cap: number, shadow = true) {
+  constructor(scene: Object3D, geos: Record<K, BufferGeometry>, mat: Material, cap: number, shadow = true) {
     for (const k in geos) this.parts[k] = new Part(scene, geos[k], mat, cap, shadow);
   }
   push(k: K, m: Matrix4, f: Flash = NO_FLASH): void {

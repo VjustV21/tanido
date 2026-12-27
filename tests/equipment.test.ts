@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadGame, saveGame } from '../src/core/save';
+import { loadSave, writeSave } from '../src/core/save';
 import { NO_INPUT, type ActionName } from '../src/input/actions';
 import { Demo } from '../src/render/showroom/demo';
 import { BELL_FLOOR } from '../src/render/showroom/bellRoom';
@@ -65,14 +65,28 @@ describe('Partida guardada', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
   it('guarda y recupera el arma', () => {
-    expect(loadGame()).toBeNull();
-    saveGame({ weapon: 'cuerdas' });
-    expect(loadGame()).toEqual({ weapon: 'cuerdas' });
+    expect(loadSave()).toEqual({ chosen: 'tanedora', games: {} });
+    writeSave({ chosen: 'tanedora', games: { tanedora: { weapon: 'cuerdas' } } });
+    expect(loadSave().games.tanedora).toEqual({ weapon: 'cuerdas' });
+  });
+  it('una partida de antes de los personajes pasa entera a la Tañedora', () => {
+    store['tanido.partida.v1'] = '{"weapon":"cuerdas","apunte":[1,2]}';
+    const moved = { chosen: 'tanedora', games: { tanedora: { weapon: 'cuerdas', apunte: [1, 2] } } };
+    expect(loadSave()).toEqual(moved);
+    expect(store['tanido.partida.v1'], 'la original no se borra').toBeDefined();
+    // Queda escrita en el formato nuevo: lo viejo ya no manda.
+    store['tanido.partida.v1'] = '{"weapon":"badajo"}';
+    expect(loadSave()).toEqual(moved);
   });
   it('aguanta datos rotos o de otra versión', () => {
     store['tanido.partida.v1'] = '{roto';
-    expect(loadGame()).toBeNull();
+    expect(loadSave().games).toEqual({});
     store['tanido.partida.v1'] = '{"weapon":"arpa"}';
-    expect(loadGame()).toEqual({ weapon: 'badajo' });
+    expect(loadSave().games.tanedora).toEqual({ weapon: 'badajo' });
+    store['tanido.partidas.v2'] = '{"chosen":"nadie","games":{"tanedora":{"weapon":7},"otro":{"weapon":"x"}}}';
+    const s = loadSave();
+    expect(s.chosen).toBe('tanedora');
+    expect(s.games.tanedora).toEqual({ weapon: 'badajo' });
+    expect(s.games, 'no pierde partidas que no conoce').toHaveProperty('otro');
   });
 });

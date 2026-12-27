@@ -1,19 +1,18 @@
-import { Color, PointLight, Vector3, type Camera, type Scene } from 'three';
+import { Color, PointLight, Vector3, type Camera, type Object3D } from 'three';
 import type { SimEvent } from '../../sim/events';
+import type { Tones } from '../look';
 import { PAL } from '../palette';
 import { Particles } from './particles';
 
 const HOT = new Color(1.6, 0.95, 0.6);
+/** Coral de los Mudos y del peligro. El de cada personaje viene en `Tones`. */
 const CORAL = new Color(1.5, 0.45, 0.32);
 const COLD = new Color(0.7, 1.15, 1.6);
 const EMBER = new Color(1.3, 0.55, 0.3);
 const BRONZE = new Color(1.5, 0.78, 0.34);
 /** Chasquido: el brillo justo para no tapar a la víctima. */
 const SNAP = new Color(0.8, 0.4, 0.2);
-const GOLD = new Color(1.7, 1.1, 0.42);
 const WHITE = new Color(1.7, 1.5, 1.2);
-/** Color de las chispas propias según el rango: del coral al blanco. */
-const RANK_COLOR = [CORAL, CORAL, HOT, GOLD, GOLD, WHITE] as const;
 const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.4);
 
 interface Flare {
@@ -45,7 +44,7 @@ export class Effects {
   /** 0..1, de las opciones de accesibilidad. */
   flashScale = 1;
 
-  constructor(scene: Scene, private readonly feel: FeelSink) {
+  constructor(scene: Object3D, private readonly feel: FeelSink, private readonly tones: Tones) {
     this.particles = new Particles(scene);
     for (let i = 0; i < 2; i++) {
       const light = new PointLight(0xffffff, 0, 11, 1.6);
@@ -65,6 +64,7 @@ export class Effects {
 
   onEvent(e: SimEvent): void {
     const { particles: fx, feel, p } = this;
+    const { main, hot, gold } = this.tones;
     const star = (size: number, color: Color, max: number, rot: number): void =>
       fx.add('star', p, { color, size, grow: size * 0.5, max, rot, alpha: 0.35 + 0.65 * this.flashScale });
 
@@ -79,28 +79,28 @@ export class Effects {
           this.lashHit(e.yaw + this.lash, big, blocked, k);
           feel.shake(e.power === 'devastador' ? 0.62 : big ? 0.3 : 0.12);
           if (big) feel.kick(e.power === 'devastador' ? -7 : -2.4);
-          if (e.bell) fx.add('ring', p, { color: CORAL, size: 5, max: 0.5, alpha: 0.7 });
+          if (e.bell) fx.add('ring', p, { color: main, size: 5, max: 0.5, alpha: 0.7 });
           break;
         }
-        star((big ? 2.7 : 1.8) * k, blocked ? COLD : HOT, big ? 0.17 : 0.12, 0.3 + Math.random() * 1.2);
-        fx.sparks(p, e.yaw, Math.ceil((big ? 20 : 11) * k), big ? 17 : 12, big ? 2.1 : 1.3, blocked ? COLD : big ? HOT : CORAL);
+        star((big ? 2.7 : 1.8) * k, blocked ? COLD : hot, big ? 0.17 : 0.12, 0.3 + Math.random() * 1.2);
+        fx.sparks(p, e.yaw, Math.ceil((big ? 20 : 11) * k), big ? 17 : 12, big ? 2.1 : 1.3, blocked ? COLD : big ? hot : main);
         if (big) fx.puffs(p, 4, 0.2, 2, DUST, 0.5, 0.2);
         // Cada rango viste el golpe: más chispa, luego anillo, luego destello largo.
-        if (!blocked && this.rank >= 2) fx.sparks(p, e.yaw, this.rank * 2, 10 + this.rank, 2.4, RANK_COLOR[this.rank]!, 0.05, 0.6);
-        if (!blocked && this.rank >= 3) fx.add('ring', p, { color: RANK_COLOR[this.rank]!, size: big ? 2.8 : 1.7, max: 0.22, alpha: 0.3 + this.rank * 0.05 });
+        if (!blocked && this.rank >= 2) fx.sparks(p, e.yaw, this.rank * 2, 10 + this.rank, 2.4, this.tones.rank[this.rank]!, 0.05, 0.6);
+        if (!blocked && this.rank >= 3) fx.add('ring', p, { color: this.tones.rank[this.rank]!, size: big ? 2.8 : 1.7, max: 0.22, alpha: 0.3 + this.rank * 0.05 });
         if (this.rank >= 5) star(big ? 4 : 2.6, WHITE, 0.14, 0);
         if (e.bell) {
-          fx.add('ring', p, { color: CORAL, size: 5, max: 0.5, alpha: 0.7 });
+          fx.add('ring', p, { color: main, size: 5, max: 0.5, alpha: 0.7 });
         }
-        this.flare(p, blocked ? COLD : CORAL, big ? 26 : 13);
+        this.flare(p, blocked ? COLD : main, big ? 26 : 13);
         feel.shake(e.power === 'devastador' ? 0.62 : big ? 0.3 : 0.12);
         if (big) feel.kick(e.power === 'devastador' ? -7 : -2.4);
         break;
       }
       case 'shock': {
         p.set(e.pos.x, e.pos.y + 0.08, e.pos.z);
-        fx.add('ring', p, { color: CORAL, size: e.radius * 1.15, max: 0.34, alpha: 0.75 });
-        fx.add('ring', p, { color: HOT, size: e.radius * 0.7, max: 0.2, alpha: 0.4 });
+        fx.add('ring', p, { color: main, size: e.radius * 1.15, max: 0.34, alpha: 0.75 });
+        fx.add('ring', p, { color: hot, size: e.radius * 0.7, max: 0.2, alpha: 0.4 });
         fx.puffs(p, Math.round(6 + e.radius * 2), e.radius * 0.45, e.radius * 1.7, DUST, 0.75, 0.34);
         for (let i = 0; i < e.radius * 4; i++) {
           const a = Math.random() * 6.28;
@@ -109,7 +109,7 @@ export class Effects {
             color: EMBER, size: 0.05, max: 0.3 + Math.random() * 0.4, gravity: 22, drag: 1.5, floor: e.pos.y,
           });
         }
-        this.flare(p, CORAL, 22, 0.2);
+        this.flare(p, main, 22, 0.2);
         feel.shake(0.1 + e.radius * 0.055);
         break;
       }
@@ -158,12 +158,12 @@ export class Effects {
         break;
       case 'respawn':
         p.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
-        fx.add('ring', p, { color: CORAL, size: 4, max: 0.7, alpha: 0.9 });
+        fx.add('ring', p, { color: main, size: 4, max: 0.7, alpha: 0.9 });
         break;
       case 'jump':
         p.set(e.pos.x, e.pos.y + 0.05, e.pos.z);
         if (e.kind === 'suelo') fx.puffs(p, 5, 0.2, 1.8, DUST, 0.42, 0.26);
-        else fx.add('ring', p, { color: e.kind === 'pisotón' ? HOT : CORAL, size: 1.5, max: 0.3, alpha: 0.7 });
+        else fx.add('ring', p, { color: e.kind === 'pisotón' ? hot : main, size: 1.5, max: 0.3, alpha: 0.7 });
         break;
       case 'land':
         p.set(e.pos.x, e.pos.y, e.pos.z);
@@ -207,8 +207,8 @@ export class Effects {
         break;
       case 'hookGrab':
         p.set(e.pos.x, e.pos.y, e.pos.z);
-        star(2.2, HOT, 0.14, 0.6);
-        fx.sparks(p, 0, 12, 9, 6.28, HOT);
+        star(2.2, hot, 0.14, 0.6);
+        fx.sparks(p, 0, 12, 9, 6.28, hot);
         if (e.mode === 'ir') feel.kick(7);
         else feel.shake(0.12);
         break;
@@ -218,21 +218,21 @@ export class Effects {
       case 'repique':
         p.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
         if (!e.on) {
-          fx.add('ring', p, { color: GOLD, size: 3, max: 0.5, alpha: 0.4 });
+          fx.add('ring', p, { color: gold, size: 3, max: 0.5, alpha: 0.4 });
           break;
         }
-        for (const [size, max, alpha] of [[14, 0.7, 0.4], [9, 0.5, 0.3]] as const) fx.add('ring', p, { color: GOLD, size, max, alpha });
+        for (const [size, max, alpha] of [[14, 0.7, 0.4], [9, 0.5, 0.3]] as const) fx.add('ring', p, { color: gold, size, max, alpha });
         p.y += 1;
-        fx.sparks(p, 0, 40, 20, 6.28, GOLD, 0.05, 0.7);
-        this.flare(p, GOLD, 26, 0.4);
+        fx.sparks(p, 0, 40, 20, 6.28, gold, 0.05, 0.7);
+        this.flare(p, gold, 26, 0.4);
         feel.shake(0.6);
         feel.kick(-9);
         feel.screenFlash('repique', 1);
         break;
       case 'echo':
         p.set(e.pos.x, e.pos.y, e.pos.z);
-        fx.add('ring', p, { color: GOLD, size: 1.9, max: 0.26, alpha: 0.75 });
-        star(1.5, GOLD, 0.12, 0.785);
+        fx.add('ring', p, { color: gold, size: 1.9, max: 0.26, alpha: 0.75 });
+        star(1.5, gold, 0.12, 0.785);
         break;
       case 'shot':
         p.set(e.pos.x, e.pos.y, e.pos.z);
@@ -267,12 +267,12 @@ export class Effects {
    */
   private lashHit(yaw: number, big: boolean, blocked: boolean, k: number): void {
     const { particles: fx, p, rank } = this;
-    const tone = blocked ? COLD : RANK_COLOR[rank]!;
+    const tone = blocked ? COLD : this.tones.rank[rank]!;
     fx.add('star', p, { color: blocked ? COLD : SNAP, size: (big ? 1.15 : 0.8) * k, grow: 0.25, max: big ? 0.12 : 0.085, rot: 0.5 + Math.random() * 0.6, alpha: (big ? 0.6 : 0.8) * (0.4 + 0.6 * this.flashScale) });
     fx.sparks(p, yaw, Math.ceil((big ? 13 : 8) * k) + (blocked ? 0 : rank), big ? 15 : 12, big ? 1.5 : 0.9, blocked ? COLD : BRONZE, 0.036, 0.25, 0.026);
     fx.add('ring', p, { color: tone, size: (big ? 1.5 : 0.85) * (1 + rank * 0.06), max: big ? 0.2 : 0.14, alpha: (0.3 + rank * 0.06) * k, face: yaw });
     if (rank >= 3 && !blocked) fx.sparks(p, yaw, rank, 18, 0.6, tone, 0.05, 0.3, 0.026);
-    this.flare(p, blocked ? COLD : CORAL, big ? 3.2 : 2.4, 0.1);
+    this.flare(p, blocked ? COLD : this.tones.main, big ? 3.2 : 2.4, 0.1);
   }
 
   /** Las cuerdas contra las losas: una hilera de polvo y chispas bajas. */
@@ -290,7 +290,7 @@ export class Effects {
     const a = Math.random() * 6.28;
     const r = 0.9 + Math.random() * 0.5;
     this.p.set(p.x + Math.sin(a) * r, p.y + (Math.random() - 0.5) * 1.4, p.z + Math.cos(a) * r);
-    this.particles.add('spark', this.p, { v: this.p.clone().sub(p).multiplyScalar(-5), color: k >= 1 ? HOT : CORAL, size: 0.04, max: 0.2 });
+    this.particles.add('spark', this.p, { v: this.p.clone().sub(p).multiplyScalar(-5), color: k >= 1 ? this.tones.hot : this.tones.main, size: 0.04, max: 0.2 });
   }
 
   /** Estela de una gota en vuelo. */
@@ -298,7 +298,7 @@ export class Effects {
     this.particles.add('spark', p, { v: new Vector3((Math.random() - 0.5) * 2, Math.random() * 1.5, (Math.random() - 0.5) * 2), color: friendly ? COLD : CORAL, size: 0.09, max: 0.3, gravity: 5 });
   }
 
-  /** El aire alrededor de la Tañedora arde más cuanto mejor suena. */
+  /** El aire alrededor arde más cuanto mejor suena. */
   private aura(dt: number, at: Vector3): void {
     const rate = this.repique ? 70 : this.rank >= 3 ? (this.rank - 2) * 9 : 0;
     if (!rate) return;
@@ -309,7 +309,7 @@ export class Effects {
       const r = 0.35 + Math.random() * (this.repique ? 0.9 : 0.4);
       this.p.set(at.x + Math.sin(a) * r, at.y + Math.random() * 1.6, at.z + Math.cos(a) * r);
       this.particles.add('spark', this.p, {
-        v: new Vector3(Math.cos(a) * 1.4, 1.5 + Math.random() * 3, -Math.sin(a) * 1.4), color: this.repique ? GOLD : RANK_COLOR[this.rank]!, size: 0.045, max: 0.5, drag: 1,
+        v: new Vector3(Math.cos(a) * 1.4, 1.5 + Math.random() * 3, -Math.sin(a) * 1.4), color: this.repique ? this.tones.gold : this.tones.rank[this.rank]!, size: 0.045, max: 0.5, drag: 1,
       });
     }
   }

@@ -1,7 +1,7 @@
 import { Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ticks } from '../src/core/time';
-import { PlayerRig } from '../src/render/playerRig';
+import { TanedoraRig } from '../src/render/characters/tanedoraRig';
 import { AIM, WHIP_CLIPS, WHIP_FEEL } from '../src/render/whips/clips';
 import { Lash } from '../src/render/whips/lash';
 import { CUERDAS } from '../src/sim/combat/cuerdas';
@@ -14,7 +14,7 @@ const airborne = (id: string): boolean => CUERDAS[id]!.aerial === true;
 /** Simulación más dibujo, sin navegador: lo mismo que hace `game.ts` en cada cuadro. */
 async function stage(height = 0) {
   const d = await Driver.create();
-  const rig = new PlayerRig(new Scene());
+  const rig = new TanedoraRig(new Scene());
   const { player } = d.sim;
   player.weapon = 'cuerdas';
   const drawn = new Map<number, Vector3>();
@@ -37,7 +37,7 @@ async function stage(height = 0) {
 type Body = { pos: { x: number; y: number; z: number }; radius: number; height: number };
 
 /** Puntos de las cuerdas que intervienen en el golpe, cada pocos centímetros. */
-function points(rig: PlayerRig, id: string): Vector3[] {
+function points(rig: TanedoraRig, id: string): Vector3[] {
   const out: Vector3[] = [];
   rig.whip.sides.forEach((s, i) => {
     if (!AIM[id]![i]!.used) return;

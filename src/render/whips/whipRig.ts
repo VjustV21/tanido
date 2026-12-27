@@ -1,4 +1,4 @@
-import { Euler, Matrix4, Quaternion, Vector3, type Scene } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, lerp, wrapAngle } from '../../core/math';
 import { ticks } from '../../core/time';
 import { reachOf, type WeaponId } from '../../sim/combat/types';
@@ -123,7 +123,7 @@ export class WhipRig {
   /** Las cuerdas dan contra el suelo: puntos donde levantar polvo. */
   onSlam: ((at: Vector3, yaw: number) => void) | null = null;
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     this.mesh = new RopeMesh(scene);
     this.trails = [new LashTrail(scene), new LashTrail(scene)];
     this.parts = new Batches(

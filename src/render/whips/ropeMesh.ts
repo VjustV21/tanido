@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Mesh, Vector3, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Mesh, Vector3, type Object3D } from 'three';
 import { clamp } from '../../core/math';
 import { stylized } from '../materials';
 import { PAL } from '../palette';
@@ -38,7 +38,7 @@ export class RopeMesh {
   private readonly w = new Vector3();
   private readonly c = new Vector3();
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     const dyn = (a: Float32Array, n: number): BufferAttribute => new BufferAttribute(a, n).setUsage(DynamicDrawUsage);
     this.geo.setAttribute('position', dyn(this.pos, 3));
     this.geo.setAttribute('normal', dyn(this.nor, 3));

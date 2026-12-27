@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, type Scene } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, LineBasicMaterial, LineSegments, type Object3D } from 'three';
 import { DEG } from '../core/math';
 import { ticks } from '../core/time';
 import type { HitShape } from '../sim/combat/types';
@@ -20,7 +20,7 @@ export class DebugDraw {
   private n = 0;
   visible = false;
 
-  constructor(scene: Scene) {
+  constructor(scene: Object3D) {
     this.geo.setAttribute('position', new BufferAttribute(this.pos, 3).setUsage(DynamicDrawUsage));
     this.geo.setAttribute('color', new BufferAttribute(this.col, 3).setUsage(DynamicDrawUsage));
     this.mesh = new LineSegments(this.geo, new LineBasicMaterial({ vertexColors: true, depthTest: false, transparent: true, opacity: 0.85 }));

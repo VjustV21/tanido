@@ -522,6 +522,42 @@ const cases = {
     assert.equal(await page.locator('.fila.activa').textContent(), 'Equipo');
   },
 
+  async personajes({ page, shot, errors }) {
+    // Selector con teclado, ratón y mando; partida antigua conservada; salir y volver.
+    await page.evaluate(() => {
+      localStorage.clear();
+      localStorage.setItem('tanido.partida.v1', '{"weapon":"cuerdas"}');
+    });
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await manual(page);
+    await advance(page, 30);
+    assert.match(await page.locator('.fila').first().textContent(), /Continuar/);
+    assert.equal(await st(page, 'g.foyer !== null && g.who.def.id'), 'tanedora');
+    await shot('personajes-portada');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.ok(await st(page, 'g.selector.open'));
+    assert.equal(await page.locator('#personajes .actor.activa').count(), 1, 'foco siempre visible');
+    await advance(page, 90);
+    await shot('personajes-tanedora');
+    await page.keyboard.press('Escape');
+    assert.ok(await st(page, '!g.selector.open && g.menu.open'));
+    await page.getByText('Personajes', { exact: true }).click();
+    assert.ok(await st(page, 'g.selector.open'), 'con ratón');
+    await page.locator('#personajes .actor.activa').click();
+    assert.ok(await st(page, '!g.selector.open'));
+    await page.getByText('Continuar').click();
+    await advance(page, 5);
+    assert.equal(await st(page, 'g.sim.player.weapon'), 'cuerdas', 'la partida de antes sigue ahí');
+    assert.ok(await st(page, 'g.foyer === null'), 'el inicio se desmonta al jugar');
+    await pause(page);
+    await page.getByText('Salir al inicio').click();
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 5);
+    assert.ok(await st(page, 'g.foyer !== null && g.menu.home === "inicio"'));
+    assert.deepEqual(errors, []);
+  },
   async equipoMando({ page, shot }) {
     // Lo mismo, sin tocar teclado ni ratón.
     const tap = await fakePad(page);
@@ -573,7 +609,7 @@ const cases = {
     await tap(5);
     assert.deepEqual(await playAll(page), CUERDAS);
     await shot('31-equipo-mando');
-    assert.equal(await page.locator('.mandos').evaluate((n) => /Intro|Esc/.test(n.textContent)), false, 'ayudas del mando');
+    assert.equal(await page.locator('#equipo .mandos').evaluate((n) => /Intro|Esc/.test(n.textContent)), false, 'ayudas del mando');
     await tap(4);
     await tap(0);
     assert.equal(await page.locator('.en-uso .nombre').textContent(), 'CuerdasEn uso');
@@ -582,7 +618,7 @@ const cases = {
     assert.equal(await world(page), before);
     assert.equal(await st(page, 'g.sim.player.weapon'), 'cuerdas');
     assert.equal(await st(page, 'g.menu.open && !g.equipment.open'), true);
-    assert.equal(await st(page, 'JSON.parse(localStorage.getItem("tanido.partida.v1")).weapon'), 'cuerdas');
+    assert.equal(await st(page, 'JSON.parse(localStorage.getItem("tanido.partidas.v2")).games.tanedora.weapon'), 'cuerdas');
   },
 
   async equipoMemoria({ page }) {
@@ -656,6 +692,7 @@ const cases = {
   },
 
   async menus({ page, shot }) {
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await shot('13-controles');

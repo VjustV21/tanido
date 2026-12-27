@@ -1,0 +1,30 @@
+import type { AudioEngine } from '../audio/audio';
+import type { Look } from '../render/look';
+import type { CharacterDef } from '../sim/characters';
+
+/** Lo que se lee de un personaje en el selector y en los menús. */
+export interface CharacterText {
+  /** Frase de presentación, en su voz. */
+  phrase: string;
+  style: string;
+  /** De 1 a 3, y qué significa. */
+  difficulty: { level: 1 | 2 | 3; word: string };
+  /** Bajo el título, en la portada. */
+  intro: string;
+  /** Qué hace su Repique, para la lista de golpes. */
+  repique: string;
+}
+
+/**
+ * Un personaje entero. Para añadir otro: sus reglas en `sim/characters.ts`, sus armas en
+ * `sim/combat/`, un archivo como este y una línea en `index.ts`. Nada más los nombra.
+ */
+export interface Character {
+  def: CharacterDef;
+  text: CharacterText;
+  /** Color de acento en la interfaz, y su tono claro. */
+  accent: { base: string; light: string };
+  look: Look;
+  /** Se presenta al elegirlo: suena algo suyo y dice cuántos segundos dura el gesto. */
+  greet(audio: AudioEngine): number;
+}
