@@ -246,10 +246,10 @@ describe('la Barra peleando', () => {
 
   it('pega menos fuerte que Yugen pero más veces, y aguanta las mismas oleadas', async () => {
     const run = async (who: 'yugen' | 'mario') => {
-      const all = await Promise.all([101, 202, 303].map((s) => campaign('badajo', 'normal', s, 400, who)));
+      const all = await Promise.all(Array.from({ length: 12 }, (_, i) => 101 * (i + 1)).map((s) => campaign('badajo', 'normal', s, 400, who)));
       expect(all.every((r) => r.done && r.deaths === 0), who).toBe(true);
       const sum = (f: (r: (typeof all)[number]) => number): number => all.reduce((x, r) => x + f(r), 0);
-      return { time: sum((r) => r.time) / 3, each: sum((r) => r.damage) / sum((r) => r.landed), rate: sum((r) => r.landed) / sum((r) => r.time) };
+      return { time: sum((r) => r.time) / all.length, each: sum((r) => r.damage) / sum((r) => r.landed), rate: sum((r) => r.landed) / sum((r) => r.time) };
     };
     const [y, m] = [await run('yugen'), await run('mario')];
     if (VER) console.log(y, m);

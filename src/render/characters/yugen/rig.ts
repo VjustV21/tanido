@@ -103,7 +103,7 @@ export class YugenRig extends BodyRig {
       scene,
       {
         skeleton: SKELETON, parts: () => cached('yugen', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...SWORD_CLIPS, ...HORN_CLIPS },
-        panels: PANELS, sole: SOLE, loose: LOOSE,
+        panels: PANELS, sole: SOLE, foot: [-0.09, 0.214], loose: LOOSE,
         // Peso: pisa de verdad, cae doblando las rodillas y la tela tarda en moverse y en pararse.
         gait: { cycle: [1.12, 0.66], full: 7.5, reach: 0.98, bob: 0.045 },
         landing: { drop: 0.36, time: 0.46, bow: 17 },

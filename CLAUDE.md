@@ -140,3 +140,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - El veneno frena paso y embestida (`pace`), nunca los tiempos del ataque ni la espera entre ataques.
 - La nube se dibuja con lo que mide la simulación (`reach` y `floor` del evento `burp`): el borde de las ondas es el radio de verdad, cortado en los muros. Lo que se cruza entre cámara y Mario se deshace en el propio sombreador.
 - El bot de Mario guarda el eructo para tres enemigos o un élite; soltarlo con uno solo le costaba cinco segundos por partida. `tests/eructo.test.ts`.
+- Con el eructo, Mario tarda en las oleadas un 22-26 % más que Yugen (108 partidas): aceptado así. Tres semillas no bastan para comparar tiempos: el azar mueve ±18 s cada partida.
+- El barrido de Rapier pierde a veces un suelo cilíndrico y deja pasar la gravedad de ese tick; sobre su eje (x = 0) se repite y hundía a Yugen en el selector. `CharacterBody.held` no deja a nadie por debajo del suelo que pisa.
+- `SKIN` son los 3 cm de aire que deja el controlador: la simulación los conserva y el dibujo de personajes y Mudos los descuenta. `tests/pies.test.ts` mide las botas dibujadas en portada, selector y Equipo.
+- La bota gira en el tobillo lo justo para no clavar puntera ni talón (`BodyRig.level`). Un pie de otro tamaño lo dice en `BodyDef.foot`.

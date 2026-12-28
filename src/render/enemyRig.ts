@@ -6,6 +6,7 @@ import { DEBRIS_LIFE, type DebrisField, type DebrisKind } from '../sim/debris';
 import { glintAt, type EnemyId } from '../sim/enemies/defs';
 import type { Projectile } from '../sim/projectiles';
 import { WAVES } from '../sim/waves';
+import { SKIN } from '../sim/physics';
 import type { Enemy } from '../sim/enemies/enemy';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { Batches, type Flash } from './batch';
@@ -215,7 +216,7 @@ export class EnemyRigs {
   update(enemies: readonly Enemy[], debris: DebrisField, shots: readonly Projectile[], alpha: number, dt: number, slowed: boolean, now: number): void {
     for (const e of enemies) {
       const l = this.look(e);
-      const p = this.v[0]!.set(lerp(e.prevPos.x, e.pos.x, alpha), lerp(e.prevPos.y, e.pos.y, alpha), lerp(e.prevPos.z, e.pos.z, alpha));
+      const p = this.v[0]!.set(lerp(e.prevPos.x, e.pos.x, alpha), lerp(e.prevPos.y, e.pos.y, alpha) - SKIN, lerp(e.prevPos.z, e.pos.z, alpha));
       let d = this.drawn.get(e.id);
       if (!d) this.drawn.set(e.id, (d = new Vector3()));
       d.copy(p);

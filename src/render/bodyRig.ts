@@ -4,6 +4,7 @@ import { ticks } from '../core/time';
 import type { WeaponId } from '../sim/combat/types';
 import type { Enemy } from '../sim/enemies/enemy';
 import type { SimEvent } from '../sim/events';
+import { SKIN } from '../sim/physics';
 import type { Player } from '../sim/player/player';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { STANCE, attackPhase, blendFrom, sampleClip, type Clip, type Pose, type PoseKey } from './anim/pose';
@@ -11,7 +12,6 @@ import { Footing, type Gait } from './anim/footing';
 import { Slack, type Give } from './anim/slack';
 import { Batches, type Flash } from './batch';
 import type { Effects } from './fx/effects';
-import {  } from './materials';
 import { wornMaterial } from './world/material';
 import { cached } from './geo';
 import type { Skin } from './clay';
@@ -57,6 +57,8 @@ export interface BodyDef {
   gait?: Gait;
   /** Del tobillo a la suela, si la bota ya trae su caña. Sin él, plana se estira hasta cubrir el tobillo. */
   sole?: number;
+  /** Del tobillo al talón y a la puntera, a lo largo del pie. */
+  foot?: readonly [heel: number, toe: number];
   /** Flexión al caer: lo que baja la cadera, lo que tarda en volver y cuánto se dobla el tronco. */
   landing?: { drop: number; time: number; bow: number };
   /** Prendas anchas, por pieza: se quedan atrás y se hinchan. La pieza debe traer puntos `soft`. */
@@ -67,6 +69,7 @@ export interface BodyDef {
    */
   drape?: { spring: number; damp: number; wind: number; rest: number; hang: number; waist: readonly [x: number, z: number] };
 }
+const FOOT = [-0.075, 0.18] as const;
 const LANDING = { drop: 0.22, time: 0.24, bow: 14 };
 const DRAPE = { spring: 130, damp: 13, wind: 0.075, rest: 0.14, hang: -0.6, waist: [0.15, 0.12] } as const;
 
@@ -289,7 +292,7 @@ export abstract class BodyRig {
   }
 
   update(p: Player, alpha: number, dt: number, enemies: readonly Enemy[], drawn: ReadonlyMap<number, Vector3>): void {
-    this.root.set(lerp(p.prevPos.x, p.pos.x, alpha), lerp(p.prevPos.y, p.pos.y, alpha), lerp(p.prevPos.z, p.pos.z, alpha));
+    this.root.set(lerp(p.prevPos.x, p.pos.x, alpha), lerp(p.prevPos.y, p.pos.y, alpha) - SKIN, lerp(p.prevPos.z, p.pos.z, alpha));
     this.yaw = p.prevYaw + wrapAngle(p.yaw - p.prevYaw) * alpha;
     const t = p.freeze > 0 ? p.fsm.t : p.fsm.t - 1 + alpha;
     this.flipT = Math.min(1, this.flipT + dt / 0.36);
@@ -623,6 +626,7 @@ export abstract class BodyRig {
         this.mixMatrix(this.mTmp, flat, flatK);
         this.mTmp.copy(flat);
       }
+      if (p.grounded && p.state !== 'pared' && Math.abs(o.flip) < 1) this.level(this.mTmp, side);
       this.emit('boot', this.mTmp);
     }
 
@@ -717,6 +721,30 @@ export abstract class BodyRig {
 
   private readonly tmpV = new Vector3();
   private readonly mBoot = new Matrix4();
+  private readonly mFlat = new Matrix4();
+  private readonly mTry = new Matrix4();
+
+  /** Lo que la suela se mete en el suelo, en espacio raíz. */
+  private dip(m: Matrix4): number {
+    const { sole = 0.0175, foot = FOOT } = this.body;
+    let low = Infinity;
+    for (const z of foot) for (const x of [-0.045, 0.045]) low = Math.min(low, this.tmpV.set(x, -sole, z).applyMatrix4(m).y);
+    return -low;
+  }
+  /** El tobillo cede lo justo para que ni la puntera ni el talón entren en el suelo. */
+  private level(m: Matrix4, side: 1 | -1): void {
+    if (this.dip(m) < 0.003) return;
+    const flat = this.mFlat.makeRotationY(side * 0.32).setPosition(m.elements[12]!, m.elements[13]!, m.elements[14]!);
+    let [lo, hi] = [0, 1];
+    for (let i = 0; i < 7; i++) {
+      const k = (lo + hi) / 2;
+      this.mixMatrix(m, this.mTry.copy(flat), k);
+      if (this.dip(this.mTry) > 0.002) lo = k;
+      else hi = k;
+    }
+    this.mixMatrix(m, flat, hi);
+    m.copy(flat);
+  }
 
   /** Las manos van a su nuevo sitio sin saltar: para quien saca o guarda algo sin cambiar de arma. */
   protected regrip(): void {

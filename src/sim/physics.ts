@@ -9,6 +9,10 @@ const CHARACTER = 0x0002;
 const DEBRIS = 0x0004;
 const groups = (member: number, filter: number): number => (member << 16) | filter;
 const QUERY_STATIC = groups(CHARACTER, STATIC);
+/** Aire que el controlador deja siempre entre la cápsula y lo que toca. El dibujo lo descuenta: los pies, en el suelo. */
+export const SKIN = 0.03;
+/** Lo que ese margen puede ceder sin que sea un fallo del barrido. */
+const GIVE = 0.004;
 
 export interface MoveResult {
   dx: number;
@@ -39,7 +43,23 @@ export class CharacterBody {
 
   move(p: Vec3, dx: number, dy: number, dz: number, snap: boolean): MoveResult {
     this.teleport(p);
-    return this.phys.sweep(this.collider, dx, dy, dz, snap);
+    const m = this.phys.sweep(this.collider, dx, dy, dz, snap);
+    return dy <= 0 ? this.held(p, m) : m;
+  }
+
+  /**
+   * El barrido de Rapier pierde a veces el contacto con un suelo cilíndrico y deja pasar la gravedad
+   * de ese tick; sobre su eje, un tick tras otro. Nadie baja del suelo que tiene bajo los pies.
+   */
+  private held(p: Vec3, m: MoveResult): MoveResult {
+    const tall = this.halfTotal;
+    const hit = this.phys.raycast(p.x + m.dx, p.y + tall, p.z + m.dz, 0, -1, 0, tall + SKIN - m.dy + 0.05);
+    if (!hit || hit.dist < tall * 0.5) return m;
+    const least = Math.min(0, tall + SKIN - GIVE - hit.dist);
+    if (m.dy >= least) return m;
+    m.dy = least;
+    m.grounded = true;
+    return m;
   }
 
   dispose(): void {
@@ -65,7 +85,7 @@ export class Physics {
     this.world = new RAPIER.World({ x: 0, y: -22, z: 0 });
     this.world.timestep = DT;
     for (const s of level.solids) this.addSolid(s);
-    this.kcc = this.world.createCharacterController(0.03);
+    this.kcc = this.world.createCharacterController(SKIN);
     this.kcc.setSlideEnabled(true);
     this.kcc.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
     this.kcc.enableAutostep(0.4, 0.2, false);
