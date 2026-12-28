@@ -214,11 +214,12 @@ export class Selector {
     this.paint();
   }
 
-  /** Coloca las caras en diagonal. Si no caben todas, la columna corre para tener siempre a la vista la señalada y sus vecinas. */
+  /** Coloca las caras en diagonal, algo menores si pasan de cuatro. Si ni así caben, la columna corre para tener siempre a la vista la señalada y sus vecinas. */
   private arrange(): void {
     const n = this.nodes.length;
     const now = this.cast.indexOf(this.who);
-    const FIT = 4;
+    const FIT = 5;
+    this.faces.style.setProperty('scale', n > 4 ? '.85' : '1');
     const mid = n <= FIT ? (n - 1) / 2 : Math.min(n - 1 - (FIT - 1) / 2, Math.max((FIT - 1) / 2, now));
     this.nodes.forEach((node, i) => {
       const on = i === now;

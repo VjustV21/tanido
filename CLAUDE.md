@@ -12,11 +12,11 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run build` — comprueba tipos y genera `dist/`
 - `npm run build:single` — un único HTML autocontenido en `dist-single/`
 - `npm run e2e [-- caso...]` — Playwright contra `dist/` (compila antes). Capturas en `e2e/out/`: hay que mirarlas
-- `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas por fases (frente, lado y espaldas) en `e2e/out/<carpeta>/`: las Cuerdas (`cuerdas`), Yugen (`meridiana`, `vigilia`, `y-*`; `y-pared` es la carrera por la pared). Mario: `m-*`, láminas resumen. Cada personaje va en una llamada distinta. Con `TANIDO_DIST=<dist>` se compara con otra compilación
+- `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas por fases (frente, lado y espaldas) en `e2e/out/<carpeta>/`: las Cuerdas (`cuerdas`), Yugen (`meridiana`, `vigilia`, `y-*`; `y-pared` es la carrera por la pared). Mario: `m-*`, láminas resumen. Ina: `i-*` (`i-oni`, la definitiva). Cada personaje va en una llamada distinta. Con `TANIDO_DIST=<dist>` se compara con otra compilación
 - `npm run retrato -- <carpeta> [vista...]` — Yugen (o la Tañedora o Mario, con `TANIDO_QUIEN=tanedora` o `mario`) quieto con luz de estudio: frente, perfil, espalda, silueta, rostro, brazo y junto a la Tañedora. Dice su alto y sus triángulos
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
-`npm run e2e -- regionTanedora regionYugen regionMario regionPano` juega La Caída entera en el navegador con el piloto de los tests (`e2e/pilot.ts`), unos cinco minutos. Con `colmenaTanedora`, `colmenaYugen`, `colmenaMario` y `colmenaPano`, La Colmena.
+`npm run e2e -- regionTanedora regionYugen regionMario regionPano regionIna` juega La Caída entera en el navegador con el piloto de los tests (`e2e/pilot.ts`), unos cinco minutos. Con `colmenaTanedora`, `colmenaYugen`, `colmenaMario`, `colmenaPano` y `colmenaIna`, La Colmena.
 
 Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.
 
@@ -24,12 +24,13 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 
 - `src/sim/` — el juego. 60 Hz fijos, determinista, sin Three.js, DOM ni `Math.random` (usa `Rng`).
   - `characters.ts` — personajes jugables: nombre, dos armas, cómo se mueve con cada una (`Handling`) y su esquiva. El orden es el del selector; el primero, el de por defecto.
-  - `combat/badajo.ts`, `cuerdas.ts`, `meridiana.ts`, `vigilia.ts`, `barra.ts`, `trigo.ts`, `pala.ts`, `manos.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
+  - `combat/badajo.ts`, `cuerdas.ts`, `meridiana.ts`, `vigilia.ts`, `barra.ts`, `trigo.ts`, `pala.ts`, `manos.ts`, `penultima.ts`, `ultima.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
   - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
   - `notes.ts` — ondas de Vigilia en vuelo. `sim.ts` lleva los sellos y su detonación.
   - `cats.ts` — los gatos del Trigo (`HitWindow.cats`).
   - `burp.ts` — el Repique de Mario: nube, muros y contagio. Todas sus cifras, y las del veneno, en `combat/eructo.ts`; el veneno en sí lo lleva cada `Enemy` (`poison`).
   - `bear.ts` — la definitiva de Pano: rugido y oso.
+  - `oni.ts` — la de Ina: cortes repetidos, tiros y final; cifras en `combat/frenetismo.ts`. Tambor, ecos y vaina, en `combat/tambor.ts`.
   - `wax.ts` — charcos (frenan, no hieren) y goterones que caen: `sim.wax`.
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
   - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo. `index.ts` los reúne: `caida`, `colmena` y `sala` (la de pruebas), y dice cuándo se abre cada región (`isOpen`). `build.ts`, las piezas con que se escriben. Una región añade en `region` sus puntos de reunión, encuentros, campanas, piezas móviles, ecos, consejos y destinos, todo por identificador.
@@ -46,7 +47,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe. `fx/waxPools.ts` — charcos y goterones. `fx/drafts.ts` — tiros de aire.
   - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en las de su región; una región, una entrada en `REGION_LOOKS`: zonas, niebla, luz y si hay lago), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común por capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
   - `geo.ts` — une primitivas. `Finish` les da cantos, desgaste y suavizado (`WROUGHT`, armas y enemigos); `cached` guarda las mallas por sesión. `enemyParts.ts` — piezas de los Mudos, tres hornadas por semilla.
-  - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Mario: `mario/body.ts`; su Barra se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. Gatos: `mario/catBody.ts` (una malla, cuatro pelajes), `catTroupe.ts` (posturas y dibujo por lotes), `flair.ts` (marcas y cadena del gancho), `fumes.ts` (nube, ondas y burbujas del eructo). `lounge.ts`, lo que hace en los menús (`Look.lounge`: gato dormido y eructos). `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
+  - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Ina: `ina/`; su Oni, `ina/oni.ts`. Mario: `mario/body.ts`; su Barra se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. Gatos: `mario/catBody.ts` (una malla, cuatro pelajes), `catTroupe.ts` (posturas y dibujo por lotes), `flair.ts` (marcas y cadena del gancho), `fumes.ts` (nube, ondas y burbujas del eructo). `lounge.ts`, lo que hace en los menús (`Look.lounge`: gato dormido y eructos). `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla, contorno y disolución.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
@@ -184,4 +185,12 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Hay partida empezada si hay alguna región con progreso; tener solo arma no cuenta. «Nueva partida» borra el progreso de ese personaje y conserva su arma y los campos desconocidos.
 - Los retratos (`tanido.caras`) se rehacen solos al cambiar la compilación (`__TIRADA__`): si cambia un modelo, cambia su cara. El gesto de cada uno es `portrait` en su ficha y se deshace al terminar.
 - `accent.wall` es luz lineal con el ACES ya descontado: lo que se ve es el color del encargo. Si cambia la exposición, hay que recalcularlo.
-- Todo personaje nuevo aparece solo en el selector con su ficha completa (`call`, `portrait`, `accent.wall`); con más de cuatro, la columna de caras corre.
+- Todo personaje nuevo aparece solo en el selector con su ficha completa (`call`, `portrait`, `accent.wall`); con más de cuatro, las caras encogen, y con más de cinco la columna corre.
+- Ina nunca lleva dos armas en las manos: al cambiar, guarda una y saca la otra. El revólver guardado va oculto bajo la chaqueta y el disparo sale en el tick de la pulsación: la animación lo alcanza, no lo retrasa. `tests/inaDibujo.test.ts`.
+- Los ecos de Última usan los mismos `seals` que Yugen, pero hasta seis. Estallan al cerrarse la vaina, no al golpear, y salpican a quien esté pegado y no lleve ninguno (`ECO.splash`): sin eso no valían contra grupos.
+- El tambor se recarga solo en 0,7 s y una esquiva lo corta. La sexta bala pega el doble; el HUD pinta las seis.
+- La esquiva y el gancho de Ina son desplazamientos instantáneos (`blink`) con los tiempos de la Tañedora: la regla de los 36 m/s no va con ellos porque quieren parecer un teletransporte. Llega a los mismos sitios que un gancho.
+- `Combo.pause` detiene una demostración del selector a mitad: la Ráfaga sale de una pausa tras el segundo corte.
+- Frenetismo tampoco enciende `repique.active`: el medidor es su reloj, como en el oso. Pulsar otra vez adelanta el final y pierde lo que quede.
+- El Oni se aclara solo en ventanas, delante de Ina y de los avisos que tape (`WINDOW`, en `ina/oni.ts`). Aclararlo entero lo borraba: la cámara va a la espalda y él también. Se modela al entrar en la partida, como el oso.
+- Equilibrio de Ina: con precisión (seis balas, cambio y corte cargado al brillar la vaina) hace al menos un 15 % más de daño que nadie; a botonazos, menos que la Tañedora, y encaja más (`frail`). Se ajustan solo sus números. `tests/inaPelea.test.ts`.

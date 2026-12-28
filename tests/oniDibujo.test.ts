@@ -1,4 +1,4 @@
-import { Matrix4, PerspectiveCamera, Scene, Vector3, type SkinnedMesh } from 'three';
+import { Matrix4, PerspectiveCamera, Scene, Vector3, type SkinnedMesh, type Vector4 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ticks } from '../src/core/time';
 import { Effects } from '../src/render/fx/effects';
@@ -11,7 +11,7 @@ import { FRENETISMO } from '../src/sim/combat/frenetismo';
 import type { EnemyId } from '../src/sim/enemies/defs';
 import { Driver, FLAT } from './helpers';
 
-type Inner = Pick<SpiritOni, 'k'> & { veil: number; body: { mesh: SkinnedMesh }; depth: SkinnedMesh; pos: Vector3; yaw: number };
+type Inner = Pick<SpiritOni, 'k'> & { veil: number; uniforms: { uWin: { value: Vector4[] } }; body: { mesh: SkinnedMesh }; depth: SkinnedMesh; pos: Vector3; yaw: number };
 const feel = { shake() {}, kick() {}, screenFlash() {}, jolt() {}, flashScale: 1 } as unknown as ConstructorParameters<typeof Effects>[1];
 
 async function stage(foes: [EnemyId, number, number][] = [['pabilo', 0, 3]]) {
@@ -103,21 +103,29 @@ describe('El Oni', () => {
     expect(at(bone('handUR'), PENULTIMA.tip * 1.7).z).toBeGreaterThan(p.pos.z + 0.6);
   });
 
-  it('se aparta si tapa a Ina, a un rival y sobre todo un aviso; de lado, no', async () => {
-    const { all, oni, cam, run, open } = await stage([['pabilo', 0, 4]]);
+  it('deja ver a Ina y los avisos que tape, sin borrarse entero', async () => {
+    const { p, all, oni, cam, run, open } = await stage([['pabilo', 0, 4]]);
+    const wins = () => oni().uniforms.uWin.value;
     cam.position.set(6, 2.5, 0);
     open();
     run(60);
-    const clear = oni().veil;
-    expect(clear).toBeGreaterThan(0.8);
+    expect(oni().veil).toBeGreaterThan(0.85);
     cam.position.set(0, 3.1, -6.4);
     run(60);
-    const behind = oni().veil;
-    expect(behind).toBeLessThan(0.5);
-    // Sin mente no ataca de verdad: basta con que lo parezca.
-    Object.defineProperty(all[0]!, 'state', { get: () => 'ataque' });
-    run(20);
-    expect(oni().veil).toBeLessThan(0.2);
+    // A la espalda sigue viéndose, con la ventana delante de Ina.
+    expect(oni().veil).toBeGreaterThan(0.6);
+    expect(wins()[0]!.w).toBeLessThan(0.2);
+    expect(Math.hypot(wins()[0]!.x - p.pos.x, wins()[0]!.z - p.pos.z)).toBeLessThan(0.1);
+    expect(wins().slice(1).every((w) => w.w > 0.95)).toBe(true);
+    // Sin mente no ataca de verdad: basta con que lo parezca. El destello dura 360 ms: a la mitad ya se ve.
+    let state = 'ataque';
+    Object.defineProperty(all[0]!, 'state', { get: () => state });
+    run(ticks(180));
+    const w = wins().slice(1).find((v) => v.w < 0.2)!;
+    expect(Math.hypot(w.x - all[0]!.pos.x, w.z - all[0]!.pos.z)).toBeLessThan(0.3);
+    state = 'acoso';
+    run(40);
+    expect(wins().slice(1).every((v) => v.w > 0.95)).toBe(true);
   });
 
   it('sigue a Ina con suavidad: ni se clava ni se queda atrás', async () => {

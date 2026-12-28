@@ -1,4 +1,4 @@
-import { BufferAttribute, Color, Matrix4, Mesh, MeshBasicMaterial, SkinnedMesh, Vector3, type BufferGeometry, type Camera, type Object3D } from 'three';
+import { BufferAttribute, Color, Matrix4, Mesh, MeshBasicMaterial, SkinnedMesh, Vector2, Vector3, Vector4, type BufferGeometry, type Camera, type Object3D } from 'three';
 import { clamp, damp, dampAngle, distXZ, lerp } from '../../../core/math';
 import { FRENETISMO } from '../../../sim/combat/frenetismo';
 import type { Player } from '../../../sim/player/player';
@@ -30,8 +30,13 @@ const ARMS = { up: [0.64, 0.52, -0.02], low: [0.53, 0.06, 0.02], upper: 0.62, fo
 const [BLADE, GUN] = [1.7, 2];
 /** Metros por detrás de Ina, lo deprisa que la sigue y que se gira. Al cortar se echa adelante, para llegar a donde llega ella. */
 const FOLLOW = { back: 0.62, near: 0.3, move: 8, rush: 20, rise: 11, turn: 6 } as const;
-/** Cuánto se ve: sin estorbar, tapando a un rival, a Ina o un aviso de ataque. */
-const VEIL = { clear: 0.9, foe: 0.42, ina: 0.3, warning: 0.13, wide: 1.15 } as const;
+/** Cuánto se ve: sin estorbar, con Ina detrás y pegado a la cámara. */
+const VEIL = { clear: 0.9, behind: 0.68, close: 0.3, wide: 1.15 } as const;
+/**
+ * Ventanas: solo se aclara el trozo que tapa a Ina o un aviso de ataque; con la cámara a la
+ * espalda, aclararlo entero lo borraba casi siempre. `to` es lo que queda en el centro.
+ */
+const WINDOW = { max: 6, ina: { to: 0.14, r: 0.8, tall: 1.2, y: 0.95 }, warning: { to: 0.08, r: 0.85, tall: 1.15 }, speed: 16 } as const;
 
 /** Orden de los brazos: arriba derecha e izquierda, abajo derecha e izquierda. */
 const LIMBS = [['UR', -1, ARMS.up], ['UL', 1, ARMS.up], ['LR', -1, ARMS.low], ['LL', 1, ARMS.low]] as const;
@@ -151,7 +156,7 @@ const DRUM_AT = [0.088, ULTIMA.axis - 0.008] as const;
 let skin: Skin | null = null;
 
 /** Violeta casi negro con manchas de tigre de plata encendida. Se deshace por abajo. */
-function spectre(uniforms: Record<'uK' | 'uT' | 'uVeil', { value: number }>): MeshBasicMaterial {
+function spectre(uniforms: Record<string, { value: unknown }>): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ transparent: true, depthWrite: false, vertexColors: true, fog: false });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
@@ -160,7 +165,21 @@ function spectre(uniforms: Record<'uK' | 'uT' | 'uVeil', { value: number }>): Me
       .replace('#include <project_vertex>', '#include <project_vertex>\nvN = normalize(transformedNormal); vP = -mvPosition.xyz; vF = position;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uK; uniform float uT; uniform float uVeil; varying vec3 vN; varying vec3 vP; varying vec3 vF;
+uniform float uK; uniform float uT; uniform float uVeil; uniform vec4 uWin[${WINDOW.max}]; uniform vec2 uForm[${WINDOW.max}]; varying vec3 vN; varying vec3 vP; varying vec3 vF;
+// Lo que deja ver de lo que tiene detrás: uWin es el sitio y lo que queda en el centro; uForm, su ancho y su alto.
+float windows() {
+  float far = length(vP);
+  vec3 ray = -vP / far;
+  float k = 1.0;
+  for (int i = 0; i < ${WINDOW.max}; i++) {
+    if (uWin[i].w > 0.99) continue;
+    vec3 c = (viewMatrix * vec4(uWin[i].xyz, 1.0)).xyz;
+    if (length(c) < far - 0.1) continue;
+    vec3 off = transpose(mat3(viewMatrix)) * (c - ray * dot(c, ray));
+    k = min(k, mix(uWin[i].w, 1.0, smoothstep(0.55, 1.15, length(off / vec3(uForm[i].x, uForm[i].y, uForm[i].x)))));
+  }
+  return k;
+}
 // Manchas alargadas que rodean torso y brazos, partidas a trechos.
 float tiger(vec3 p) {
   vec3 w = p + 0.06 * vec3(sin(p.y * 9.0 + p.z * 7.0), sin(p.x * 8.0 + p.z * 6.0), sin(p.y * 11.0 + p.x * 5.0));
@@ -186,7 +205,7 @@ float tiger(vec3 p) {
         float lick = 0.09 * sin(vF.x * 21.0 + uT * 3.0) + 0.06 * sin(vF.z * 27.0 - uT * 4.3) + 0.05 * sin(vF.y * 30.0 + uT * 6.0);
         float whole = smoothstep(1.2, 1.72, vF.y + lick * (1.0 - steel));
         float near = smoothstep(0.9, 2.6, length(vP));
-        diffuseColor.a = uK * uVeil * mix(0.25, 1.0, near) * whole * mix(0.86 + 0.14 * edge, 1.0, max(spot, steel));
+        diffuseColor.a = uK * uVeil * windows() * mix(0.25, 1.0, near) * whole * mix(0.86 + 0.14 * edge, 1.0, max(spot, steel));
         #include <opaque_fragment>`);
   };
   return m;
@@ -223,7 +242,13 @@ const [TRAIL, FINE] = [9, 5];
 export class SpiritOni {
   private readonly body: SkinnedBody;
   private readonly depth: Mesh;
-  private readonly uniforms = { uK: { value: 0 }, uT: { value: 0 }, uVeil: { value: 1 } };
+  private readonly uniforms = {
+    uK: { value: 0 }, uT: { value: 0 }, uVeil: { value: 1 },
+    uWin: { value: Array.from({ length: WINDOW.max }, () => new Vector4(0, 0, 0, 1)) },
+    uForm: { value: Array.from({ length: WINDOW.max }, () => new Vector2(1, 1)) },
+  };
+  /** Quién ocupa cada ventana y si hace falta ahora. La primera es de Ina. */
+  private readonly holes = Array.from({ length: WINDOW.max }, () => ({ of: null as object | null, k: 0, wanted: false }));
   /** El primer cuadro se dibuja a oscuras: compila lo suyo al entrar, no en plena aparición. */
   private warm = true;
   private readonly pos = new Vector3();
@@ -314,7 +339,8 @@ export class SpiritOni {
     this.pos.y = damp(this.pos.y, this.a.y, FOLLOW.rise, dt);
     this.yaw = dampAngle(this.yaw, rig.yaw, FOLLOW.turn, dt);
     this.uniforms.uK.value = k;
-    this.veil = damp(this.veil, this.cover(p, rig, f), 9, dt);
+    this.veil = damp(this.veil, this.cover(rig), 9, dt);
+    this.windows(p, rig, f, dt);
     this.uniforms.uVeil.value = this.veil;
 
     const T = this.uniforms.uT.value;
@@ -329,23 +355,40 @@ export class SpiritOni {
     this.body.flush({ r: 0, g: 0, b: 0, boost: 0 });
   }
 
-  /** Cuánto hay que verlo para que no tape a Ina, a un rival ni, sobre todo, un aviso. */
-  private cover(p: Player, rig: InaRig, { enemies = p.sim.enemies, drawn }: PerformerFrame): number {
+  private cover({ root }: InaRig): number {
     if (!this.seen) return VEIL.clear;
-    let v: number = VEIL.clear;
-    const hides = (x: number, y: number, z: number, to: number): void => {
-      if (v > to && this.between(x, y, z)) v = to;
+    if (this.eye.distanceTo(this.a.copy(this.pos).setY(this.pos.y + 2.3)) < 2.4) return VEIL.close;
+    return this.between(root.x, root.y + 1.1, root.z) ? VEIL.behind : VEIL.clear;
+  }
+  /** Abre una ventana delante de Ina y de cada aviso que tape. */
+  private windows(p: Player, { root }: InaRig, { enemies = p.sim.enemies, drawn }: PerformerFrame, dt: number): void {
+    const { holes } = this;
+    for (const h of holes) h.wanted = false;
+    this.open(0, p, root.x, root.y + WINDOW.ina.y, root.z, WINDOW.ina.r, WINDOW.ina.tall);
+    const warn = (of: object, x: number, y: number, z: number, tall: number): void => {
+      if (!this.seen || !this.between(x, y, z)) return;
+      let at = holes.findIndex((h) => h.of === of);
+      if (at < 0) at = holes.findIndex((h, i) => i > 0 && !h.wanted && h.k < 0.02);
+      if (at > 0) this.open(at, of, x, y, z, WINDOW.warning.r, tall);
     };
-    const { root } = rig;
-    hides(root.x, root.y + 1.1, root.z, VEIL.ina);
     for (const e of enemies) {
-      if (!e.alive || distXZ(e.pos, p.pos) > 14) continue;
+      if (!e.alive || e.state !== 'ataque' || distXZ(e.pos, p.pos) > 14) continue;
       const at = drawn?.get(e.id) ?? e.pos;
-      hides(at.x, at.y + e.height * 0.7, at.z, e.state === 'ataque' ? VEIL.warning : VEIL.foe);
+      warn(e, at.x, at.y + e.height * 0.62, at.z, Math.max(WINDOW.warning.tall, e.height * 0.65));
     }
-    for (const w of p.sim.projectiles.items) hides(w.pos.x, w.pos.y, w.pos.z, VEIL.warning);
-    // Muy cerca de la cámara, también.
-    return this.eye.distanceTo(this.a.copy(this.pos).setY(this.pos.y + 2.3)) < 2.4 ? Math.min(v, VEIL.ina) : v;
+    for (const w of p.sim.projectiles.items) warn(w, w.pos.x, w.pos.y, w.pos.z, WINDOW.warning.r);
+    holes.forEach((h, i) => {
+      h.k = damp(h.k, h.wanted ? 1 : 0, WINDOW.speed, dt);
+      this.uniforms.uWin.value[i]!.w = 1 - (1 - (i ? WINDOW.warning.to : WINDOW.ina.to)) * h.k;
+      if (!h.wanted && h.k < 0.02) h.of = null;
+    });
+  }
+  private open(i: number, of: object, x: number, y: number, z: number, r: number, tall: number): void {
+    const h = this.holes[i]!;
+    h.of = of;
+    h.wanted = true;
+    this.uniforms.uWin.value[i]!.set(x, y, z, this.uniforms.uWin.value[i]!.w);
+    this.uniforms.uForm.value[i]!.set(r, tall);
   }
   /** ¿Pasa por el torso la línea que va de la cámara a ese punto? */
   private between(x: number, y: number, z: number): boolean {

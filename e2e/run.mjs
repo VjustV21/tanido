@@ -170,10 +170,10 @@ const hands = async (page, usePad) => {
 };
 /** Una partida entera: elegir, combatir, cambiar de arma, Equipo, morir, guardar, recargar y continuar. */
 const fullGame = (id, usePad) => async ({ page, shot, errors }) => {
-  const [first, second] = { tanedora: ['badajo', 'cuerdas'], yugen: ['meridiana', 'vigilia'], mario: ['barra', 'trigo'], pano: ['pala', 'manos'] }[id];
+  const [first, second] = { tanedora: ['badajo', 'cuerdas'], yugen: ['meridiana', 'vigilia'], mario: ['barra', 'trigo'], pano: ['pala', 'manos'], ina: ['penultima', 'ultima'] }[id];
   // Está justo a la izquierda en el selector, que da la vuelta.
-  const other = { tanedora: 'pano', yugen: 'tanedora', mario: 'yugen', pano: 'mario' }[id];
-  const saved = { chosen: other, games: { [other]: { weapon: { tanedora: 'cuerdas', yugen: 'vigilia', mario: 'trigo', pano: 'manos' }[other] } } };
+  const other = { tanedora: 'ina', yugen: 'tanedora', mario: 'yugen', pano: 'mario', ina: 'pano' }[id];
+  const saved = { chosen: other, games: { [other]: { weapon: { tanedora: 'cuerdas', yugen: 'vigilia', mario: 'trigo', pano: 'manos', ina: 'ultima' }[other] } } };
   await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), saved);
   await page.reload();
   await page.waitForFunction(() => window.tanido);
@@ -321,7 +321,7 @@ const HIVE_TOURS = [
 ];
 const fullHive = (id, tour) => async ({ page, shot, errors }) => {
   const caida = { checkpoint: 'cima', cleared: ['patio', 'plaza', 'cera', 'telas', 'atrio'], rung: ['gradas', 'oeste', 'este'], echoes: [], learned: [], boss: 3, done: true, time: 700, deaths: 0 };
-  await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), { chosen: id, games: { [id]: { weapon: { tanedora: 'badajo', yugen: 'meridiana', mario: 'barra', pano: 'pala' }[id], regions: { caida } } } });
+  await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), { chosen: id, games: { [id]: { weapon: { tanedora: 'badajo', yugen: 'meridiana', mario: 'barra', pano: 'pala', ina: 'penultima' }[id], regions: { caida } } } });
   const load = async () => {
     await page.reload();
     await page.waitForFunction(() => window.tanido);
@@ -376,11 +376,13 @@ const cases = {
   regionYugen: fullRegion('yugen'),
   regionMario: fullRegion('mario'),
   regionPano: fullRegion('pano'),
+  regionIna: fullRegion('ina'),
 
   colmenaTanedora: fullHive('tanedora', 0),
   colmenaYugen: fullHive('yugen', 1),
   colmenaMario: fullHive('mario', 0),
   colmenaPano: fullHive('pano', 1),
+  colmenaIna: fullHive('ina', 0),
 
   async viaje({ page, shot, errors }) {
     // Terminar La Caída ofrece la siguiente; se va y se vuelve, y borrar una no toca la otra.
@@ -537,6 +539,73 @@ const cases = {
   partidaMarioMando: fullGame('mario', true),
   partidaPano: fullGame('pano', false),
   partidaPanoMando: fullGame('pano', true),
+  partidaIna: fullGame('ina', false),
+  partidaInaMando: fullGame('ina', true),
+
+  async frenetismo({ page, shot, errors }) {
+    // La definitiva de Ina con teclado: despertar, tambor en pantalla, pausa, final y reaparecer sin Oni.
+    await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'ina', games: {} })));
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await enter(page, 'g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 4, Math.PI); g.sim.summon({ pabilo: 12, celador: 3, goteron: 3, polilla: 2 }); g.sim.repique.charge = 1;');
+    await advance(page, 50);
+    const spent = () => page.locator('#vida .tambor i.gastada').count();
+    assert.deepEqual([await page.locator('#vida .tambor').isVisible(), await spent()], [true, 0]);
+    await page.keyboard.press('KeyV');
+    await advance(page, 1);
+    assert.equal(await st(page, 'g.sim.player.state'), 'frenetismo');
+    await until(page, 'g.sim.oni.on', 70);
+    await advance(page, 20);
+    assert.equal(await st(page, 'g.performer.flair.oni.k'), 1);
+    await page.keyboard.press('KeyR');
+    await advance(page, 12);
+    if ((await st(page, 'g.sim.player.weapon')) !== 'ultima') throw new Error('no ha cambiado a Última');
+    await page.mouse.click(640, 360);
+    await advance(page, 3);
+    assert.ok((await spent()) >= 1, 'la bala se apaga en el tambor');
+    await advance(page, 25);
+    await shot('34-oni');
+    // Con la cámara a la espalda y veinte enemigos se le ve entero salvo delante de Ina: cuánto cambia la imagen al quitarlo.
+    const seen = await page.evaluate(() => {
+      const g = window.tanido, { mesh } = g.performer.flair.oni.body, { root } = g.performer.rig, src = document.querySelector('canvas');
+      const c = Object.assign(document.createElement('canvas'), { width: 960, height: 540 }).getContext('2d', { willReadFrequently: true });
+      const grab = () => (g.draw(), c.drawImage(src, 0, 0, 960, 540), c.getImageData(0, 0, 960, 540).data);
+      const on = grab();
+      mesh.visible = false;
+      const off = grab();
+      mesh.visible = true;
+      const at = root.clone().setY(root.y + 0.95).project(g.camera.cam);
+      const [x0, y0] = [(at.x + 1) * 480, (1 - at.y) * 270];
+      const r = { px: 0, sum: 0, ina: 0, n: 0 };
+      for (let i = 0; i < on.length; i += 4) {
+        const d = Math.abs(on[i] - off[i]) + Math.abs(on[i + 1] - off[i + 1]) + Math.abs(on[i + 2] - off[i + 2]);
+        if (d > 30) r.px++, (r.sum += d);
+        if (Math.hypot((i / 4) % 960 - x0, Math.floor(i / 3840) - y0) < 14) (r.ina += d), r.n++;
+      }
+      return { px: r.px, mean: r.sum / r.px, ina: r.ina / r.n };
+    });
+    console.log(`    el Oni pinta ${seen.px} píxeles (${seen.mean.toFixed(0)} de contraste); encima de Ina, ${seen.ina.toFixed(0)}`);
+    assert.ok(seen.px > 3000 && seen.mean > 2 * seen.ina, JSON.stringify(seen));
+    const left = () => st(page, 'JSON.stringify([g.sim.oni.left, g.sim.repique.charge])');
+    await pause(page);
+    await advance(page, 5);
+    const before = await left();
+    await advance(page, 90);
+    assert.equal(await left(), before, 'la pausa lo para');
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    await until(page, `g.sim.player.state === 'final'`, 700);
+    await until(page, `g.sim.player.state === 'suelo'`, 120);
+    await advance(page, 60);
+    assert.deepEqual(await st(page, '[g.sim.oni.on, g.sim.repique.charge < 0.2, g.performer.flair.oni.k]'), [false, true, 0]);
+    // Morir con el Oni fuera también se lo lleva.
+    await page.evaluate(() => { window.tanido.sim.repique.charge = 1; });
+    await page.keyboard.press('KeyV');
+    await until(page, 'g.sim.oni.on', 90);
+    await page.evaluate(() => { const { player } = window.tanido.sim; player.respawnAt(0, 0.05, 4, 0); });
+    await advance(page, 60);
+    assert.deepEqual(await st(page, '[g.sim.oni.on, g.performer.flair.oni.k]'), [false, 0]);
+    assert.deepEqual(errors, []);
+  },
 
   async oso({ page, shot }) {
     // El aura de Pano con teclado: rugido, oso, pausa, despedirlo y reaparecer.
@@ -965,10 +1034,10 @@ const cases = {
     // Recorrido completo con teclado y ratón de verdad: caras, equipo, armas, movimientos y vuelta.
     await manual(page);
     await faces(page);
-    assert.deepEqual(await page.locator('.cara .nombre').allTextContents(), ['La Tañedora', 'Yugen', 'Mario', 'Pano']);
-    assert.equal(await page.evaluate(() => new Set([...document.querySelectorAll('.cara img')].map((i) => i.src)).size), 4, 'cuatro retratos distintos');
+    assert.deepEqual(await page.locator('.cara .nombre').allTextContents(), ['La Tañedora', 'Yugen', 'Mario', 'Pano', 'Ina']);
+    assert.equal(await page.evaluate(() => new Set([...document.querySelectorAll('.cara img')].map((i) => i.src)).size), 5, 'cinco retratos distintos');
     const name = () => page.locator('.carta h2').textContent();
-    for (const [key, who] of [['ArrowDown', 'Yugen'], ['ArrowDown', 'Mario'], ['ArrowDown', 'Pano'], ['ArrowDown', 'La Tañedora'], ['ArrowUp', 'Pano'], ['ArrowUp', 'Mario']]) {
+    for (const [key, who] of [['ArrowDown', 'Yugen'], ['ArrowDown', 'Mario'], ['ArrowDown', 'Pano'], ['ArrowDown', 'Ina'], ['ArrowDown', 'La Tañedora'], ['ArrowUp', 'Ina'], ['ArrowUp', 'Pano'], ['ArrowUp', 'Mario']]) {
       await page.keyboard.press(key);
       // Sin esperar ni un cuadro: nombre, cara y figura cambian con la pulsación.
       assert.deepEqual([await name(), await page.locator('.cara.activa .nombre').textContent(), await st(page, 'g.foyer.lead.who.def.name')], [who, who, who]);
@@ -1043,7 +1112,7 @@ const cases = {
   },
 
   async selectorMedidas({ page, errors }) {
-    // Nada se sale ni se corta, y todo se lee de lejos, a las dos resoluciones y con los cuatro.
+    // Nada se sale ni se corta, y todo se lee de lejos, a las dos resoluciones y con todos.
     await manual(page);
     const bad = [];
     for (const [width, height] of [[1920, 1080], [1280, 720]]) {
@@ -1088,7 +1157,7 @@ const cases = {
           const list = document.querySelector('.movimientos');
           if (s.phase === 'equipo' && list && list.clientHeight < innerHeight * 0.2) out.push(`${where} lista baja: ${list.clientHeight}`);
         };
-        for (let i = 0; i < 4; i++) {
+        for (let i = document.querySelectorAll('.cara').length; i--; ) {
           s.key('ArrowDown');
           const who = `${innerHeight} ${document.querySelector('.carta h2').textContent}`;
           await look(who);
@@ -1135,7 +1204,7 @@ const cases = {
     const press = async (...keys) => { for (const k of keys) await page.keyboard.press(k); };
     const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('tanido.partidas.v2')));
     // Solo mirar no cambia nada.
-    await press('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
+    for (let n = await page.locator('.cara').count(); n--; ) await press('ArrowDown');
     assert.deepEqual(await store(), saved);
     // Yugen tiene arma, pero no partida.
     await press('Enter');
@@ -1305,6 +1374,26 @@ const cases = {
     await until(page, '!g.foyer.busy && !g.foyer.lead.sim.bear.on', 700);
   },
 
+  async selectorIna({ page, shot }) {
+    await asPlayer(page, 'ina', 'penultima');
+    await manual(page);
+    await kit(page);
+    await advance(page, 60);
+    await shot('35-ina-equipo');
+    for (const id of ['penultima', 'ultima']) {
+      await page.keyboard.press('ArrowDown');
+      await until(page, `${LEAD}.rig.weapon === '${id}'`, 90);
+      await page.keyboard.press('KeyE');
+      const list = await playAll(page);
+      assert.ok(list.length > 6 && list.every((l) => !/no vuelve/.test(l)), JSON.stringify(list));
+      await page.keyboard.press('KeyQ');
+    }
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await until(page, 'g.foyer.lead.sim.oni.on', 200);
+    await until(page, '!g.foyer.busy && !g.foyer.lead.sim.oni.on', 900);
+  },
+
   async personajes({ page, errors }) {
     // Partida antigua conservada; entrar, salir y volver.
     await page.evaluate(() => {
@@ -1436,7 +1525,7 @@ const cases = {
     assert.equal(await who(), 'mario', 'también con el stick izquierdo');
     // Mantenerlo pulsado las recorre una a una, sin saltarse ni quedarse.
     await push(1, 1, 90);
-    assert.ok(['tanedora', 'yugen', 'mario', 'pano'].includes(await who()));
+    assert.ok(['tanedora', 'yugen', 'mario', 'pano', 'ina'].includes(await who()));
     while ((await who()) !== 'tanedora') await tap(12);
     await tap(0);
     assert.equal(await focused(page), 'Nueva partida');
@@ -1495,7 +1584,7 @@ const cases = {
       g.menu.show('inicio', 'Personajes');
       g.menu.key('Enter');
       window.live.sounds.length = 0;
-      for (let k = 0; k < 4; k++) {
+      for (let k = document.querySelectorAll('.cara').length; k--; ) {
         s.key('ArrowDown');
         run(4);
         s.key('Enter');

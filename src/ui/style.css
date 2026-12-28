@@ -31,6 +31,12 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 #vida .armas { display: flex; align-items: baseline; gap: 16px; margin-bottom: 6px; }
 #vida .armas b { font: 400 17px/1 var(--titulo); color: var(--bruma); opacity: .6; transition: opacity .12s, color .12s; }
 #vida .armas b.activa { color: var(--tinta); opacity: 1; box-shadow: 0 3px 0 -1px var(--acento, var(--coral)); }
+#vida .tambor { display: flex; gap: 5px; align-self: center; margin-left: -6px; }
+#vida .tambor[hidden] { display: none; }
+#vida .tambor i { width: 7px; height: 11px; border-radius: 4px 4px 1px 1px; background: var(--acento-claro); transition: opacity .1s, transform .1s; }
+/* La sexta pega el doble. */
+#vida .tambor i:first-child { background: #f1eeff; }
+#vida .tambor i.gastada { opacity: .22; transform: scaleY(.6); }
 #vida .repique { height: 7px; width: 82%; margin-top: 5px; background: rgba(10, 11, 31, .72); clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
 #vida .repique i { display: block; height: 100%; transform-origin: left; transform: scaleX(0); background: var(--oro); }
 #vida .llamada { display: block; height: 20px; margin-top: 5px; font-size: 16px; font-weight: 700; color: var(--oro); opacity: .75; text-shadow: 0 0 5px #0a0b1f; }

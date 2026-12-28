@@ -35,7 +35,7 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
 - **Aspecto de Yugen**: músico callejero y antiguo fundidor, con cuerpo, ropa y enganches nuevos. Mismos ataques, tiempos y daño. Antes y después en `docs/yugen-aspecto/`.
 - **Mario**, con la Barra (18 ataques) y el Trigo (hasta seis gatos). Los gatos dejan marcas y la Barra las cobra. Su Repique es un eructo que envenena a diez metros (`src/sim/combat/eructo.ts`); sustituye al gato gigante. En los menús lo acompaña un gato dormido y, cada 20-40 s, eructa. Sin habilidades: aún no las tiene nadie, así que el eructo no aparece en ningún árbol.
 - Pendiente porque su sistema no existe todavía, y no se simula:
-  - **Fase 3 y 4, jefes**: cuando exista El Último Eco debe imitar también las armas de Yugen y de Mario (sus ataques ya son datos; los gatos van en `HitWindow.cats` y hoy solo atacan a enemigos). Cada jefe define su `steady`, y hay que comprobar que la esquiva de Yugen le basta.
+  - **Fase 3 y 4, jefes**: cuando exista El Último Eco debe imitar también las armas de Yugen, Mario, Pano e Ina (sus ataques ya son datos; los gatos van en `HitWindow.cats` y hoy solo atacan a enemigos). Cada jefe define su `steady`, y hay que comprobar que la esquiva de Yugen le basta.
   - **Fase 4, habilidades**: un árbol por personaje. `Move.locked` está listo; ningún movimiento lo usa.
   - **Fase 4, reliquias**: las generales sirven a todos; la que dependa de un arma lo dirá. `ownerOf(arma)` da su dueño.
 

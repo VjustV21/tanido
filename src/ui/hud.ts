@@ -9,6 +9,7 @@ import { COUNTER_MS } from '../sim/combat/defense';
 import { glintAt } from '../sim/enemies/defs';
 import type { Enemy } from '../sim/enemies/enemy';
 import { WEAPONS } from '../sim/combat/arsenal';
+import { TAMBOR } from '../sim/combat/tambor';
 import { MAX_RANK, RANKS } from '../sim/combat/resonance';
 import { ENEMIES, type HostileId } from '../sim/enemies/defs';
 import { hookCandidate } from '../sim/player/targeting';
@@ -43,6 +44,9 @@ export class Hud {
   private readonly charge: HTMLElement;
   private readonly call: HTMLElement;
   private readonly arms: readonly HTMLElement[];
+  /** Las seis balas de Última: cada una se apaga al salir. */
+  private readonly drum: HTMLElement;
+  private drumWas = -1;
   private readonly style = div('resonancia');
   private readonly rankName: HTMLElement;
   private readonly rankBar: HTMLElement;
@@ -72,6 +76,9 @@ export class Hud {
       '<div class="armas"><b></b><b></b></div>' +
       '<div class="pista"><i class="resto"></i><i class="llena"></i><i class="horas"></i></div>' +
       '<div class="repique"><i></i></div><span class="llamada"></span>';
+    this.drum = div('', 'tambor');
+    this.drum.append(...Array.from({ length: TAMBOR.size }, () => document.createElement('i')));
+    this.life.querySelector('.armas')!.append(this.drum);
     this.arms = [...this.life.querySelectorAll<HTMLElement>('.armas b')];
     this.charge = this.life.querySelector('.repique i')!;
     this.call = this.life.querySelector('.llamada')!;
@@ -88,6 +95,7 @@ export class Hud {
   /** Nombres y color de quien juega. */
   setCharacter({ def, accent }: Character): void {
     def.weapons.forEach((w, i) => (this.arms[i]!.textContent = WEAPONS[w].name));
+    this.drum.hidden = !def.weapons.includes('ultima');
     this.life.style.setProperty('--acento', accent.base);
     this.life.style.setProperty('--acento-claro', accent.light);
   }
@@ -139,6 +147,10 @@ export class Hud {
     const { style, repique, waves } = sim;
     const p = sim.player;
     this.arms.forEach((a, i) => a.classList.toggle('activa', sim.character.weapons[i] === p.weapon));
+    if (!this.drum.hidden && p.ammo !== this.drumWas) {
+      this.drumWas = p.ammo;
+      [...this.drum.children].forEach((b, i) => b.classList.toggle('gastada', i >= p.ammo));
+    }
     this.charge.style.transform = `scaleX(${repique.charge.toFixed(4)})`;
     this.life.classList.toggle('suena', repique.active || sim.bear.on || sim.oni.out);
     const b = this.s.bindings.burst;
