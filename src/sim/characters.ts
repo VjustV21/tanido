@@ -19,6 +19,19 @@ export interface DodgeDef {
   dist: number;
   burst: number;
 }
+/** Talla y cápsula de un cuerpo. `size` multiplica todo lo demás, y también lo que se dibuja: esqueleto, ropa y armas. */
+export interface Build {
+  size: number;
+  radius: number;
+  height: number;
+  /** Altura a la que mira la cámara. */
+  eye: number;
+}
+/** El de los tres primeros. */
+export const BUILD: Build = { size: 1, radius: 0.4, height: 1.75, eye: 1.35 };
+/** Las medidas de verdad, ya con la talla. */
+export const measured = ({ size, radius, height, eye }: Build = BUILD): Omit<Build, 'size'> => ({ radius: radius * size, height: height * size, eye: eye * size });
+
 const AGILE: Handling = { speed: 1, start: 1, stop: 1, turn: 1, load: 0 };
 
 /**
@@ -33,6 +46,8 @@ export interface CharacterDef {
   echo: { delay: number; share: number } | null;
   handling: Readonly<Partial<Record<WeaponId, Handling>>>;
   dodge: DodgeDef;
+  /** Sin él, el cuerpo de siempre. */
+  build?: Build;
   /** Tramo final del hitstop, en ms, que la esquiva puede cortar. Con `parry`, la parada también. */
   thaw: { ms: number; parry: boolean };
 }
@@ -60,6 +75,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     dodge: { ms: 250, dist: 5.1, burst: 1.4 }, thaw: { ms: 60, parry: false },
   },
 };
+/** Ancho y macizo. Para cambiarlo de tamaño basta `size`: lo siguen el cuerpo, la Pala, la cápsula y la cámara. */
+export const PANO_BUILD: Build = { size: 0.85, radius: 0.5, height: 2.06, eye: 1.56 };
 /** Los que se pueden elegir, en el orden del selector. */
 export const CHARACTER_IDS: readonly CharacterId[] = Object.keys(CHARACTERS) as CharacterId[];
 /** Con quien se empieza y a quien pertenecen las partidas de antes de que hubiera más. */

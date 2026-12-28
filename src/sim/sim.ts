@@ -4,7 +4,7 @@ import { Burp } from './burp';
 import { CatField } from './cats';
 import { ticks } from '../core/time';
 import type { InputFrame } from '../input/actions';
-import { CHARACTERS, MAIN, type CharacterDef, type CharacterId } from './characters';
+import { CHARACTERS, MAIN, measured, type CharacterDef, type CharacterId } from './characters';
 import { DIFFICULTY, type Difficulty, type DifficultyDef, type HitModifiers } from './combat/damage';
 import { Repique, Resonance } from './combat/resonance';
 import { SLOW_SCALE } from './combat/defense';
@@ -116,7 +116,8 @@ export class Simulation {
     this.burp = new Burp(this);
     this.waves = new WaveRunner(this);
     this.rings = new RingField(this);
-    this.player = new Player(this, physics.addCharacter(0.4, 1.75));
+    const { radius, height } = measured(character.build);
+    this.player = new Player(this, physics.addCharacter(radius, height), radius, height);
     for (const r of level.residents) this.spawn(r.id, v3(r.x, r.y, r.z), r.yaw, r.calls, r.waves);
     this.region = level.region ? new RegionRun(this, level.region, progress) : null;
   }

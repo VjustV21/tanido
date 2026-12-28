@@ -153,3 +153,5 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - El resplandor empieza en 1,15 de brillo: magia, bronce caliente e impactos. Ni la ropa clara ni la piedra llegan.
 - Estelas, marcas, cascotes y partículas salen de piscinas con tope (320 marcas, 14 enemigos deshaciéndose): al llenarse se recicla lo más viejo.
 - Una unión de tela solo tira al estirarse y reparte el tirón entre los dos nudos. Colocar cada nudo a distancia fija del anterior inventaba impulso: la bufanda daba latigazos hasta parada.
+- La talla de un cuerpo es un número (`Build.size`, en `sim/characters.ts`): entra en la raíz del esqueleto (`BodyRig.scale`), y de él salen piezas, zancada, cápsula y cámara. Las medidas de `body.ts`, posturas y clips se escriben siempre a talla 1.
+- La toga de Pano son paños, pero se mueven como una sola tela: el muslo empuja al que tiene delante, los vecinos lo acompañan y junto a la cintura resbala por encima (`emitCoat`, solo con `drape.legs`). `tests/pano.test.ts`.

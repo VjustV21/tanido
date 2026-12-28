@@ -387,18 +387,18 @@ function hem(seed: number): Geo {
   return g;
 }
 /** Dedos sueltos, a medio cerrar: los de quien no lleva nada y tiene sueño. En el espacio del antebrazo. */
-export function looseHand(s: -1 | 1): BufferGeometry {
-  const y = -FORE;
+export function looseHand(s: -1 | 1, fore = FORE, k = 1, tone: Color = TONE.skin): BufferGeometry {
   const clay = new Clay(new Map([['mano', new Matrix4()]]));
+  const at = (x: number, y: number, z: number, r: number): readonly [number, number, number, number] => [s * x * k, y * k - fore, z * k, r * k];
   clay.add({
-    cell: 0.0066, blend: 0.004,
+    cell: 0.0066 * k, blend: 0.004,
     lumps: [
       ...[0.0094, 0.0098, 0.0094, 0.0083].map((r, i) => {
         const z = 0.028 - i * 0.0186;
         const l = [0.94, 1, 0.95, 0.78][i]!;
-        return cord('mano', [[s * 0.029, y - 0.022, z, r * 1.05], [s * 0.026, y - 0.022 - 0.031 * l, z * 1.04, r], [s * 0.012, y - 0.022 - 0.053 * l, z * 1.04, r * 0.95], [s * -0.007, y - 0.022 - 0.066 * l, z, r * 0.85]], TONE.skin);
+        return cord('mano', [at(0.029, -0.022, z, r * 1.05), at(0.026, -0.022 - 0.031 * l, z * 1.04, r), at(0.012, -0.022 - 0.053 * l, z * 1.04, r * 0.95), at(-0.007, -0.022 - 0.066 * l, z, r * 0.85)], tone);
       }),
-      cord('mano', [[s * 0.018, y + 0.04, 0.03, 0.0118], [s * 0.004, y + 0.016, 0.047, 0.0108], [s * -0.005, y - 0.012, 0.05, 0.0092]], TONE.skin),
+      cord('mano', [at(0.018, 0.04, 0.03, 0.0118), at(0.004, 0.016, 0.047, 0.0108), at(-0.005, -0.012, 0.05, 0.0092)], tone),
     ],
   });
   return clay.build().geometry;

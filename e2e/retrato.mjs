@@ -1,6 +1,6 @@
 // Retratos de un cuerpo quieto: frente, tres cuartos, perfil y espalda con luz de estudio, silueta y
 // comparación con la Tañedora. Uso: npm run retrato -- <carpeta> [vista...]   (compila antes)
-// Con TANIDO_QUIEN=tanedora se retrata a la Tañedora. Con TANIDO_DIST=<dist> se retrata otra compilación.
+// Con TANIDO_QUIEN=tanedora, mario o pano se retrata a ese; los dos últimos salen de las fuentes, no de la compilación. Con TANIDO_DIST=<dist> se retrata otra compilación.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { OUT, launch, manual } from './lib.mjs';
@@ -9,7 +9,7 @@ const [folder = 'retrato', ...only] = process.argv.slice(2);
 const dir = path.join(OUT, folder);
 mkdirSync(dir, { recursive: true });
 const who = process.env.TANIDO_QUIEN ?? 'yugen';
-const g = await launch({ width: 900, height: 1200, scale: 2, live: who === 'mario' });
+const g = await launch({ width: 900, height: 1200, scale: 2, live: who === 'mario' || who === 'pano' });
 const { page } = g;
 await manual(page);
 await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'yugen', games: {} })));
@@ -17,18 +17,18 @@ await page.reload();
 await page.waitForFunction(() => window.tanido?.foyer, null, { timeout: 30000 });
 await manual(page);
 await page.evaluate(async (who) => {
-  const [mario, solo] = [who === 'mario', who !== 'yugen'];
+  const [mario, solo] = [who === 'mario' || who === 'pano', who !== 'yugen'];
   const g = window.tanido, f = g.foyer, D = Math.PI / 180;
   g.settings.quality = 'alta'; g.view.configure(g.camera);
   const [tan, yug] = ['tanedora', 'yugen'].map((id) => f.actors.find((a) => a.who.def.id === id));
-  // Mario ocupa el sitio de la Tañedora: aún no está en el reparto.
+  // Ocupa el sitio de la Tañedora: puede no estar aún en el reparto.
   if (mario) {
-    const [{ MARIO_LOOK }, { Performer }] = await Promise.all([import('/src/render/characters/mario/look.ts'), import('/src/render/performer.ts')]);
+    const [looks, { Performer }] = await Promise.all([import(`/src/render/characters/${who}/look.ts`), import('/src/render/performer.ts')]);
     const quiet = () => {};
     tan.performer.group.visible = false;
-    tan.performer = new Performer(f.scene, MARIO_LOOK, { shake: quiet, kick: quiet, jolt: quiet, screenFlash: quiet });
+    tan.performer = new Performer(f.scene, looks[`${who.toUpperCase()}_LOOK`], { shake: quiet, kick: quiet, jolt: quiet, screenFlash: quiet });
   }
-  const mine = mario ? 'barra' : 'badajo';
+  const mine = who === 'pano' ? 'pala' : mario ? 'barra' : 'badajo';
   const V = f.look.constructor;
   // Solo personajes y luces: el decorado estorba para juzgar la figura.
   const lights = [];
@@ -81,7 +81,7 @@ await page.evaluate(async (who) => {
     },
     /** Alto y ancho del cuerpo sin armas ni telas. */
     size() {
-      const r = (solo ? tan : yug).performer.rig, skip = /hammer|barra|trigo|sword|horn|ring|pendulum|cord/, v = new V();
+      const r = (solo ? tan : yug).performer.rig, skip = /hammer|pala|barra|trigo|sword|horn|ring|pendulum|cord/, v = new V();
       let [x0, x1, y0, y1] = [9, -9, 9, -9];
       R.shot({});
       for (const { part, id, m } of r.frame.slice(0, r.frameN)) {
@@ -91,7 +91,7 @@ await page.evaluate(async (who) => {
       }
       let tris = (r.skin?.mesh.geometry.index.count ?? 0) / 3; for (const k in r.solid.parts) tris += (r.skin?.has(k) ? r.ghost : r.solid).parts[k].mesh.geometry.getAttribute('position').count / 3;
       const end = r.hands[0].clone().lerp(r.tip, r.shaft / (r.shaft + 0.2));
-      if (mario) { const b = r.solid.parts.barra.mesh; const at = b.matrix.clone(); b.getMatrixAt(0, at); end.set(0, r.shaft, 0).applyMatrix4(at); }
+      if (mario) { const b = r.solid.parts[mine].mesh; const at = b.matrix.clone(); b.getMatrixAt(0, at); end.set(0, r.shaft, 0).applyMatrix4(at); }
       return { punta: +end.y.toFixed(3), alto: +(y1 - y0).toFixed(3), suelo: +y0.toFixed(3), ancho: +(x1 - x0).toFixed(3), triangulos: tris };
     },
   };

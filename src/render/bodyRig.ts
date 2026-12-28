@@ -45,6 +45,8 @@ export type Tint = readonly [r: number, g: number, b: number];
 /** Lo que hace distinto a un cuerpo: se declara una vez y no cambia. */
 export interface BodyDef {
   skeleton: Skeleton;
+  /** Talla del cuerpo entero, con ropa y armas. Las medidas de `skeleton`, posturas y piezas son siempre a talla 1. */
+  size?: number;
   /** Piezas sueltas: armas, adornos y, sin `skin`, el cuerpo entero. */
   parts: () => Record<string, BufferGeometry>;
   /** Cuerpo de una sola malla sobre los mismos huesos. */
@@ -66,11 +68,16 @@ export interface BodyDef {
   loose?: Readonly<Record<string, Give>>;
   /**
    * Caída de los faldones: rigidez y freno del péndulo, viento que recogen, ángulo en reposo y cuánto
-   * buscan la vertical cuando la cadera se inclina (negativo: se abren con ella).
+   * buscan la vertical cuando la cadera se inclina (negativo: se abren con ella). `legs`: grueso del muslo,
+   * si la tela es larga y tiene que apoyarse en él en vez de dejarlo pasar.
    */
-  drape?: { spring: number; damp: number; wind: number; rest: number; hang: number; waist: readonly [x: number, z: number] };
+  drape?: { spring: number; damp: number; wind: number; rest: number; hang: number; waist: readonly [x: number, z: number]; legs?: number };
 }
 const FOOT = [-0.075, 0.18] as const;
+/** Un paño largo: medio ancho, cuánto se curva hacia atrás por los lados y fondo de sus pliegues. */
+const PLEAT = { half: 0.13, curve: 1.92, deep: 0.018 } as const;
+/** Radianes que puede quedarse atrás un paño respecto al de al lado. */
+const LAP = 0.07;
 const LANDING = { drop: 0.22, time: 0.24, bow: 14 };
 const DRAPE = { spring: 130, damp: 10.5, wind: 0.075, rest: 0.14, hang: -0.6, waist: [0.15, 0.12] } as const;
 
@@ -214,7 +221,8 @@ export abstract class BodyRig {
 
   constructor(scene: Object3D, protected readonly body: BodyDef, weapons: readonly WeaponId[]) {
     this.weapon = this.armed = weapons[0]!;
-    this.footing = body.gait ? new Footing(body.gait) : null;
+    this.scale = new Vector3().setScalar(body.size ?? 1);
+    this.footing = body.gait ? new Footing(body.gait, body.size) : null;
     this.swing = body.panels.map(() => ({ a: 0.12, v: 0 }));
     this.solid = new Batches(scene, body.parts(), wornMaterial({ rim: 0.75, soft: body.loose !== undefined }), 8);
     const skin = body.skin?.();
@@ -468,7 +476,7 @@ export abstract class BodyRig {
         const fly = p.hook?.mode === 'ir';
         const k = clamp(t / 5, 0, 1);
         const at = p.hookPoint();
-        const rise = at ? Math.atan2(at.y - this.root.y - 1.4, Math.hypot(at.x - this.root.x, at.z - this.root.z)) / RAD : 4;
+        const rise = at ? Math.atan2(at.y - this.root.y - 1.4 * this.scale.y, Math.hypot(at.x - this.root.x, at.z - this.root.z)) / RAD : 4;
         o.two = 0;
         o.az = 0;
         o.el = fly ? rise : lerp(120, rise, k * k);
@@ -532,6 +540,8 @@ export abstract class BodyRig {
 
   // Vectores de trabajo: nada de basura por frame.
   private readonly v = Array.from({ length: 14 }, () => new Vector3());
+  /** La talla entra aquí, en la raíz del esqueleto: todo lo demás cuelga de ella. */
+  private readonly scale: Vector3;
   protected readonly mRoot = new Matrix4();
   protected readonly mHip = new Matrix4();
   protected readonly mChest = new Matrix4();
@@ -589,7 +599,7 @@ export abstract class BodyRig {
     this.flashColor.boost = chargeGlow;
 
     // Raíz: rumbo + giro de ataque; las volteretas pivotan en la cadera.
-    this.mRoot.compose(this.root, this.rot(0, this.yaw / RAD + o.spin, 0), one);
+    this.mRoot.compose(this.root, this.rot(0, this.yaw / RAD + o.spin, 0), this.scale);
     if (Math.abs(o.flip) > 0.01) {
       this.mTmp.makeTranslation(0, HIP_Y, 0);
       this.mRoot.multiply(this.mTmp).multiply(this.mTmp.makeRotationX(o.flip * RAD)).multiply(this.mTmp.makeTranslation(0, -HIP_Y, 0));
@@ -797,9 +807,22 @@ export abstract class BodyRig {
     io.compose(a.p.lerp(b.p, e), a.q.slerp(b.q, e), b.s);
   }
 
+  private readonly knees = Array.from({ length: 8 }, () => new Vector3());
+  private readonly pushed: number[] = [];
   private hips = 0;
   /** Radianes por segundo a los que gira la cadera. */
   private billow = 0;
+  private readonly pressed = { r: 0, out: 0, down: 0 };
+  /** Cómo aprieta un punto del muslo contra el paño que mira a (ox, oz): grueso que le llega, saliente y bajada. */
+  private crowd(k: Vector3, ox: number, oz: number, waist: readonly [number, number], legs: number): { r: number; out: number; down: number } {
+    const off = Math.abs(k.x * oz - k.z * ox);
+    const miss = Math.max(0, off - PLEAT.half) / legs;
+    const o = this.pressed;
+    o.r = miss < 1 ? legs * Math.sqrt(1 - miss * miss) : 0;
+    o.out = (k.x - ox * waist[0]) * ox + (k.z - oz * waist[1]) * oz + Math.min(off, PLEAT.half) ** 2 * PLEAT.curve + PLEAT.deep;
+    o.down = 0.05 - k.y;
+    return o;
+  }
   /** Faldones: péndulos amortiguados que responden a la velocidad y a los giros. */
   private emitCoat(p: Player, dt: number): void {
     const s = Math.sin(this.yaw);
@@ -812,8 +835,11 @@ export abstract class BodyRig {
     this.hips = hips;
     const whirl = Math.max(p.state === 'ataque' && this.pose.spin !== 0 ? 0.55 : 0, this.billow * 0.04);
     const tmp = this.v[12]!;
-    const { spring, damp: brake, wind: catches, rest, hang, waist } = this.body.drape ?? DRAPE;
-    this.body.panels.forEach(({ phi, part }, i) => {
+    const { spring, damp: brake, wind: catches, rest, hang, waist, legs = 0 } = this.body.drape ?? { ...DRAPE, legs: 0 };
+    if (legs) this.mTmp.copy(this.mHip).invert(), this.knees.forEach((k, i) => k.lerpVectors(this.legs[i & 1]!.hip, this.legs[i & 1]!.knee, 1 - (i >> 1) * 0.23).applyMatrix4(this.mTmp));
+    const { panels } = this.body;
+    const pushed = this.pushed;
+    panels.forEach(({ phi }, i) => {
       const b = this.swing[i]!;
       const ox = Math.sin(phi);
       const oz = Math.cos(phi);
@@ -823,7 +849,37 @@ export abstract class BodyRig {
       const h = Math.min(dt, 0.033);
       b.v += ((goal - b.a) * spring - b.v * brake) * h;
       b.a += b.v * h;
-      this.mTmp.compose(tmp.set(ox * waist[0], 0.05, oz * waist[1]), this.q.setFromEuler(this.e.set(-b.a, phi, 0, 'YXZ')), this.tmpV.set(1, 1, 1));
+      if (legs) {
+        // Rodillas y muslos empujan el paño que tienen delante, más cuanto más de frente les coge.
+        let push = -1;
+        for (const k of this.knees) {
+          // Bola del grueso del muslo: lo que se aparta de lado del paño, lo que sobresale de la cintura y lo que baja.
+          const { r, out, down } = this.crowd(k, ox, oz, waist, legs);
+          if (r <= 0) continue;
+          push = Math.max(push, Math.atan2(out, down) + Math.asin(Math.min(0.62, r / Math.hypot(out, down))));
+        }
+        pushed[i] = push;
+      }
+    });
+    panels.forEach(({ phi, part }, i) => {
+      const b = this.swing[i]!;
+      const ox = Math.sin(phi);
+      const oz = Math.cos(phi);
+      let slip = 0;
+      if (legs) {
+        // Es una sola tela: el paño de al lado acompaña al que la pierna levanta.
+        const n = panels.length;
+        const push = Math.max(pushed[i]!, pushed[(i + 1) % n]! - LAP, pushed[(i + n - 1) % n]! - LAP);
+        if (push > b.a) b.v = Math.max(0, b.v), (b.a = push);
+        // Junto a la cintura no basta con abrirse: la tela resbala por encima del muslo.
+        for (const k of this.knees) {
+          const { r, out, down } = this.crowd(k, ox, oz, waist, legs);
+          if (r > 0) slip = Math.max(slip, r + out * Math.cos(b.a) - down * Math.sin(b.a));
+        }
+        slip = Math.min(slip, 0.08);
+      }
+      const [away, up] = [slip * Math.cos(b.a), slip * Math.sin(b.a)];
+      this.mTmp.compose(tmp.set(ox * (waist[0] + away), 0.05 + up, oz * (waist[1] + away)), this.q.setFromEuler(this.e.set(-b.a, phi, 0, 'YXZ')), this.tmpV.set(1, 1, 1));
       this.mTmp.premultiply(this.mHip);
       this.emit(part ?? 'panel', this.mTmp);
     });

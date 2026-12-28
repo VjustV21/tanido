@@ -11,6 +11,8 @@ export interface Gait {
   reach: number;
   /** Rebote vertical de la cadera a la carrera. */
   bob: number;
+  /** Lo que sube el pie a la carrera; menos es más pesado. */
+  lift?: number;
   /** Sus pasos solo suenan al andar, no al recolocarse en los golpes. */
   hush?: boolean;
 }
@@ -66,7 +68,8 @@ export class Footing {
   private readonly want = new Vector3();
   private readonly tmp = new Vector3();
 
-  constructor(readonly gait: Gait) {}
+  /** `size`: talla del cuerpo. La zancada se acorta con él y el tobillo queda más cerca del suelo. */
+  constructor(readonly gait: Gait, private readonly size = 1) {}
 
   /** Radianes de zancada que avanza el ciclo en `dt`. */
   advance(speed: number, dt: number): number {
@@ -79,7 +82,7 @@ export class Footing {
   /** Metros sobre un pie y parte del ciclo que dura. */
   private stance(speed: number): readonly [number, number] {
     const lap = Math.max(0.05, speed * this.cycle(speed));
-    const len = Math.min(lap * DUTY, this.gait.reach);
+    const len = Math.min(lap * DUTY, this.gait.reach * this.size);
     return [len, len / lap];
   }
   /** Sube y baja con cada apoyo: lo más bajo, con el peso justo encima del pie. */
@@ -97,14 +100,16 @@ export class Footing {
       const w = this.want.copy(pose[i]);
       if (s.stride !== null && s.speed > 0.35) this.walk(f, i, w, root, dt, s, s.stride);
       else this.stand(f, i, w, root, dt, s.grounded);
-      if (f.planted) f.at.y = floor + 0.06;
+      if (f.planted) f.at.y = floor + 0.06 * this.size;
       f.flat += clamp((f.planted && s.grounded ? 1 : 0) - f.flat, -dt * 9, dt * 14);
       pose[i].copy(f.at).applyMatrix4(inv);
     }
   }
 
   private walk(f: Foot, i: 0 | 1, w: Vector3, root: Matrix4, dt: number, s: Stand, stride: number): void {
-    const [len, duty] = this.stance(s.speed);
+    const [far, duty] = this.stance(s.speed);
+    // Aquí todo va en el espacio del cuerpo.
+    const len = far / this.size;
     const phase = (((stride / TAU - 0.25 + i * 0.5) % 1) + 1) % 1;
     const side = i ? 0.1 : -0.1;
     const sin = Math.sin(s.heading);
@@ -130,7 +135,7 @@ export class Footing {
     const run = clamp(s.speed / this.gait.full, 0, 1);
     const e = k * k * (3 - 2 * k);
     // Al correr el talón sube por detrás antes de que la rodilla lo lleve adelante.
-    const high = Math.sin(Math.PI * k ** 0.75) * (0.07 + 0.3 * run) * (k < 0.5 ? 1 : 1 - run * 0.3);
+    const high = Math.sin(Math.PI * k ** 0.75) * (0.07 + (this.gait.lift ?? 0.3) * run) * (k < 0.5 ? 1 : 1 - run * 0.3);
     w.set(lerp(f.from.x, side + sin * len * 0.5, e), 0.06 + high, lerp(f.from.z, cos * len * 0.5 + 0.06 * run * Math.sin(Math.PI * k), e)).applyMatrix4(root);
     this.fly(f, w, dt);
   }

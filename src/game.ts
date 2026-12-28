@@ -18,7 +18,7 @@ import { Scenery, type Stage } from './render/scenery';
 import { Foyer } from './render/showroom/foyer';
 import { Showroom } from './render/showroom/showroom';
 import { View } from './render/view';
-import { CHARACTER_IDS, type CharacterId } from './sim/characters';
+import { CHARACTER_IDS, measured, type CharacterId } from './sim/characters';
 import { RANKS } from './sim/combat/resonance';
 import type { WeaponId } from './sim/combat/types';
 import { LEVELS, type LevelId } from './sim/level';
@@ -218,6 +218,7 @@ export class Game {
     p.onCue = (cue) => this.audio.cue(cue);
     p.onStep = (sprint, load = 0) => this.audio.step(sprint, load);
     this.hud.setCharacter(this.who);
+    this.camera.eye = measured(this.who.def.build).eye;
     return p;
   }
 

@@ -88,8 +88,6 @@ export class Player implements Hurtbox {
   readonly pos: Vec3;
   readonly prevPos: Vec3;
   readonly vel = v3();
-  readonly radius = 0.4;
-  readonly height = 1.75;
   readonly maxHp = MAX_HP;
   yaw: number;
   prevYaw: number;
@@ -149,6 +147,8 @@ export class Player implements Hurtbox {
   constructor(
     readonly sim: Simulation,
     readonly body: CharacterBody,
+    readonly radius: number,
+    readonly height: number,
   ) {
     const s = sim.level.spawn;
     this.weapon = sim.character.weapons[0];

@@ -34,6 +34,8 @@ export class FollowCamera {
   /** 0..1 opción de accesibilidad. */
   shakeScale = 1;
   baseFov = 62;
+  /** Altura a la que mira, según la talla del personaje. */
+  eye = 1.35;
 
   constructor(aspect: number, yaw: number) {
     this.cam = new PerspectiveCamera(62, aspect, 0.1, 420);
@@ -55,7 +57,7 @@ export class FollowCamera {
     this.fovKick = Math.abs(f) > Math.abs(this.fovKick) ? f : this.fovKick;
   }
   snap(p: Vector3, yaw: number): void {
-    this.focus.set(p.x, p.y + 1.35, p.z);
+    this.focus.set(p.x, p.y + this.eye, p.z);
     this.yaw = yaw;
     this.pitch = 0.26;
   }
@@ -70,7 +72,7 @@ export class FollowCamera {
   update(dt: number, player: Vector3, vel: { x: number; y: number; z: number }, target: Vector3 | null, wallSide: number, phys: Physics, air: Vector3 | null = null, crowd = 0): void {
     this.idle += dt;
     this.clock += dt;
-    this.want.set(player.x, player.y + 1.35, player.z);
+    this.want.set(player.x, player.y + this.eye, player.z);
     // Rodeada, abre plano: se ve a quién rodea sin que nadie toque la cámara.
     this.crowdK = damp(this.crowdK, clamp((crowd - 2) / 8, 0, 1), 1.6, dt);
     let dist = DIST + this.crowdK * 1.7;

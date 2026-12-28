@@ -14,7 +14,7 @@ Lista viva: se actualiza al cerrar cada bloque. Cada bloque se cierra con un com
 
 ## Bloque A: Pano
 
-- [ ] 1. Modelo quieto con la Pala → **parar hasta la aprobación**
+- [x] 1. Modelo quieto con la Pala, aprobado un 15 % más pequeño (`PANO_BUILD.size`)
 - [ ] 2. Movimiento, la Pala, las manos y el aura de Oso
 - [ ] 3. Selector, Equipo, partida propia, textos y sonidos → **parar para que lo pruebes**
 
