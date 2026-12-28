@@ -7,6 +7,7 @@ import type { SimEvent } from '../../../sim/events';
 import type { Player } from '../../../sim/player/player';
 import { boneMatrix, solveTwoBone } from '../../anim/ik';
 import type { Pose, PoseKey } from '../../anim/pose';
+import { Slack } from '../../anim/slack';
 import type { Flash } from '../../batch';
 import type { Effects } from '../../fx/effects';
 import { BodyRig, Carried, type ArmFrame, type Panel } from '../../bodyRig';
@@ -47,6 +48,7 @@ export class YugenRig extends BodyRig {
   private readonly wasDir = new Vector3(0, 0, 1);
   private pendA = 0;
   private pendV = 0;
+  private readonly strap = new Slack({ at: 0, max: 0.05, puff: 0, stiff: 120, brake: 6 });
   /** 0 en la correa, 1 en las manos, 2 en la boca. Sigue a la postura sin saltar nunca. */
   private hornK = 0;
   private twirl = 0;
@@ -450,7 +452,7 @@ export class YugenRig extends BodyRig {
   /** Con las dos manos en la hoja: ni se clavan en el pecho ni la izquierda suelta el puño. */
   private hold(f: ArmFrame): void {
     const [, , , , , off] = this.arm3 as [Vector3, Vector3, Vector3, Vector3, Vector3, Vector3];
-    const [left, shoulder] = this.tv as [Vector3, Vector3];
+    const [left] = this.tv as [Vector3];
     const two = this.pose.two;
     off.set(0, 0, 0);
     for (let i = 0; i < 6; i++) {
@@ -461,18 +463,12 @@ export class YugenRig extends BodyRig {
     f.hand.add(off);
     this.flareFor(0, f.hand, f.dt);
     if (two < 0.5) return;
-    // La izquierda se acerca a la derecha por el puño hasta donde llegue el brazo.
-    const reach = SKELETON.upper + SKELETON.fore - 0.012;
-    shoulder.set(SKELETON.shoulderL, SKELETON.shoulder, 0).applyMatrix4(this.mChest);
-    let g = 0.3;
-    while (g > 0.12 && left.copy(f.hand).addScaledVector(f.dir, -g).distanceTo(shoulder) > reach) g -= 0.01;
-    this.grip = damp(this.grip, g, 40, f.dt);
-    // Si ni así, es la hoja la que se acerca.
-    left.copy(f.hand).addScaledVector(f.dir, -this.grip);
-    const far = left.distanceTo(shoulder) - reach;
-    if (far > 0) f.hand.addScaledVector(shoulder.sub(left).normalize(), far);
+    super.clasp(f.hand, f.dir, f.dt);
     this.flareFor(1, left.copy(f.hand).addScaledVector(f.dir, -this.grip), f.dt);
   }
+
+  /** Ya está hecho en `hold`, después de librar el pecho y antes de abrir los codos. */
+  protected override clasp(): void {}
 
   protected override beforeArms(f: ArmFrame): void {
     const { p, t, dt } = f;
@@ -638,11 +634,17 @@ export class YugenRig extends BodyRig {
     // Cuelga en curva: cuatro tramos de cuero.
     const [, , , from, to] = this.tv as [Vector3, Vector3, Vector3, Vector3, Vector3];
     const sag = strapSag(a, b, STRAP);
+    // Y se mece: el medio se queda atrás, más cuanto menos tensa está.
+    const sway = this.strap.update(this.m.makeTranslation(z.addVectors(a, b).multiplyScalar(0.5)).premultiply(this.mRoot), f.p.freeze > 0 ? 0 : f.dt);
+    const free = Math.min(1, sag / 0.03);
     from.copy(a);
     for (let i = 1; i <= 4; i++) {
       const u = i / 4;
       to.lerpVectors(a, b, u);
-      to.y -= sag * 4 * u * (1 - u);
+      const k = 4 * u * (1 - u);
+      to.y -= sag * k;
+      to.x += sway.x * k * free;
+      to.z += Math.max(0, sway.z) * k * free;
       this.emit('cord', boneMatrix(from, to, z.set(0, 0, 1), this.m, from.distanceTo(to) * 1.06));
       from.copy(to);
     }

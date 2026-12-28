@@ -6,6 +6,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type { Quality, Settings } from '../core/settings';
 import type { FollowCamera } from './camera';
 
+const BLOOM = { strength: 0.36, radius: 0.45, threshold: 1.15, soft: 0.6 } as const;
+
 /** Lienzo WebGL, posproceso y resolución adaptativa. */
 export class View {
   readonly renderer: WebGLRenderer;
@@ -49,7 +51,12 @@ export class View {
         const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: this.quality === 'alta' ? 4 : 0 });
         const c = new EffectComposer(this.renderer, target);
         c.addPass((this.pass = new RenderPass(this.scene, cam.cam)));
-        const bloom = new UnrealBloomPass(new Vector2(4, 4), 0.42, 0.55, 0.92);
+        const bloom = new UnrealBloomPass(new Vector2(4, 4), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
+        // Resplandece lo que arde (magia, bronce caliente, impactos), y no la ropa clara ni la piedra, que
+        // con toda la luz encima apenas pasan de 1. El color cuenta algo: un coral vivo no es un gris.
+        const pick = bloom.materialHighPassFilter;
+        pick.fragmentShader = pick.fragmentShader.replace('luminance( texel.xyz )', 'mix( luminance( texel.xyz ), max( texel.r, max( texel.g, texel.b ) ), 0.15 )');
+        pick.uniforms['smoothWidth']!.value = BLOOM.soft;
         // Medio tamaño: a la vista es igual y cuesta una cuarta parte.
         const size = bloom.setSize.bind(bloom);
         bloom.setSize = (x, y) => size(x / 2, y / 2);

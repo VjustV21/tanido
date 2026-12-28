@@ -48,7 +48,7 @@ export class MarioFlair implements Flair {
         const c = e.count >= 3 ? CLAW_FULL : CLAW;
         particles.add('ring', this.a, { color: c, size: 0.8 + e.count * 0.5, grow: 0.6, max: 0.22, alpha: 0.7, face: e.yaw });
         particles.sparks(this.a, e.yaw, 6 + e.count * 6, 13 + e.count * 3, 1.3, c, 0.045, 0.3, 0.02);
-        this.fx.jolt(e.yaw, 0.1, 0.03 + e.count * 0.035);
+        this.fx.jolt(e.yaw, 0.1, 0.03 + e.count * 0.035, p.attack?.id);
         break;
       }
       case 'hookGrab':

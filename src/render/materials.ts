@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshStandardMaterial, Vector3, type WebGLProgramParametersWithUniforms, type Vector4 } from 'three';
+import { Color, DoubleSide, MeshDepthMaterial, MeshStandardMaterial, Vector3, type WebGLProgramParametersWithUniforms, type Vector4 } from 'three';
 import { PAL } from './palette';
 
 /** Dirección de la campana rota en el horizonte: tiñe de coral la niebla y el cielo. */
@@ -27,6 +27,19 @@ vec3 atmosphere(vec3 dir){
   return c;
 }`;
 
+/**
+ * Deshacerse: con `iFlash.a` negativo, -a es la parte que ya falta, de 0 a 1. Se va a jirones, por un
+ * ruido pegado al mundo, y no cuesta nada a quien no se está yendo.
+ */
+export const DISSOLVE_GLSL = /* glsl */ `
+float frayH(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float frayN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  vec2 e = vec2(0.0, 1.0);
+  return mix(mix(mix(frayH(i), frayH(i + e.yxx), f.x), mix(frayH(i + e.xyx), frayH(i + e.yyx), f.x), f.y),
+             mix(mix(frayH(i + e.xxy), frayH(i + e.yxy), f.x), mix(frayH(i + e.xyy), frayH(i + e.yyy), f.x), f.y), f.z); }
+/** Lo que le queda a un punto antes de irse. */
+float fray(vec3 p){ return frayN(p * 7.0) * 0.62 + frayN(p * 19.0) * 0.38; }`;
+
 /** Pecho de la Tañedora en el mundo. */
 export const focus = { value: new Vector3() };
 
@@ -41,7 +54,10 @@ export interface SkinUniforms {
   sway: { value: Vector4[] };
 }
 
-export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number; veil?: boolean; braid?: boolean; near?: readonly [number, number]; soft?: boolean; smooth?: boolean; skin?: SkinUniforms }): MeshStandardMaterial {
+/** Desde este contorno, es alguien y no algo: lleva además el filo que lo separa del fondo. */
+const FIGURE = 0.7;
+
+export function stylized(opts: { instanced: boolean; roughness?: number; metalness?: number; rim?: number; haze?: number; veil?: boolean; braid?: boolean; near?: readonly [number, number]; soft?: boolean; smooth?: boolean; skin?: SkinUniforms; dissolve?: boolean }): MeshStandardMaterial {
   const flashy = opts.instanced || opts.skin !== undefined;
   const fades = opts.instanced || opts.near !== undefined;
   const near = opts.near ?? (opts.veil ? [1.6, 4.4] : [1.1, 3.4]);
@@ -104,6 +120,7 @@ ${flashy ? 'varying vec4 vFlash;' : ''}
 ${opts.braid ? 'varying vec2 vWeave;' : ''}
 ${opts.veil ? 'uniform vec3 uFocus;' : ''}
 uniform float uNear; uniform vec3 uRim;
+${opts.dissolve ? DISSOLVE_GLSL : ''}
 ${ATMOSPHERE_GLSL}
 // Trama 4x4: lo que se pega a la cámara se desvanece en vez de tapar el combate.
 float bayer(vec2 p){ vec2 a = mod(floor(p), 4.0); vec2 b = floor(a * 0.5); vec2 c = mod(a, 2.0);
@@ -118,7 +135,13 @@ vec3 sight = uFocus - cameraPosition; float far = length(sight); sight /= far;
 float along = dot(vWorld - cameraPosition, sight);
 float off = length(vWorld - cameraPosition - sight * along);
 keep = min(keep, max(smoothstep(far - 1.6, far - 0.7, along), smoothstep(0.7, 1.7, off) + 0.22));` : ''}
-${fades ? 'if (keep < bayer(gl_FragCoord.xy)) discard;' : ''}`,
+${fades ? 'if (keep < bayer(gl_FragCoord.xy)) discard;' : ''}
+${opts.dissolve ? `float burn = 0.0;
+if (vFlash.a < 0.0) {
+  float left = fray(vWorld) * 0.72 + 0.14 + vFlash.a;
+  if (left < 0.0) discard;
+  burn = smoothstep(0.085, 0.0, left) * smoothstep(0.0, 0.06, -vFlash.a);
+}` : ''}`,
       )
       .replace(
         '#include <color_fragment>',
@@ -138,10 +161,14 @@ float ember = copper * groove;`
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-totalEmissiveRadiance += ${opts.braid ? '(vColor.rgb * groove * 0.7 + vec3(1.0, 0.36, 0.2) * ember * 1.6)' : 'vColor.rgb'} * max(vGlow, 0.0)${flashy ? ' * (1.0 + vFlash.a)' : ''};
-float rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.0);
+totalEmissiveRadiance += ${opts.braid ? '(vColor.rgb * groove * 0.7 + vec3(1.0, 0.36, 0.2) * ember * 1.6)' : 'vColor.rgb'} * max(vGlow, 0.0)${flashy ? ' * max(1.0 + vFlash.a, 0.0)' : ''};
+float edgeOn = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+float rimF = pow(edgeOn, 3.0);
 ${opts.skin ? '// Lo que mira al suelo no recibe contorno: es la entrepierna y las axilas, no la silueta.\nrimF *= smoothstep(-0.65, 0.15, inverseTransformDirection(normal, viewMatrix).y) * smoothstep(0.7, 0.97, 1.0 + min(vGlow, 0.0));' : ''}
+${opts.skin || rim >= FIGURE ? `// Personajes y Mudos: un filo de luz más fino y vivo arriba, que se nota sobre todo en lo oscuro.
+totalEmissiveRadiance += uRim * pow(edgeOn, 5.0) * smoothstep(-0.2, 0.7, inverseTransformDirection(normal, viewMatrix).y) * 0.95 * (1.0 - smoothstep(0.15, 0.6, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))))${opts.skin ? ' * smoothstep(0.7, 0.97, 1.0 + min(vGlow, 0.0))' : ''};` : ''}
 totalEmissiveRadiance += uRim * rimF * ${rim.toFixed(2)};
+${opts.dissolve ? 'totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(2.6, 0.95, 0.42), burn); diffuseColor.rgb *= 1.0 - burn;' : ''}
 ${flashy ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,
       )
       .replace(
@@ -156,7 +183,21 @@ ${flashy ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,
 }`,
       );
   };
-  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}-${opts.veil ?? false}-${opts.braid ?? false}-${near.join()}${opts.soft ? '-soft' : ''}${opts.smooth ? '-smooth' : ''}${opts.skin ? `-skin${opts.skin.bones}` : ''}`;
+  m.customProgramCacheKey = () => `stylized-${opts.instanced}-${rim}-${haze}-${opts.veil ?? false}-${opts.braid ?? false}-${near.join()}${opts.soft ? '-soft' : ''}${opts.smooth ? '-smooth' : ''}${opts.skin ? `-skin${opts.skin.bones}` : ''}${opts.dissolve ? '-deshace' : ''}`;
+  return m;
+}
+
+/** Sombra de lo que se deshace: se va a la vez que el cuerpo. */
+export function dissolveShadow(): MeshDepthMaterial {
+  const m = new MeshDepthMaterial({ side: DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 iFlash; varying float vGone; varying vec3 vWorld;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGone = iFlash.a; vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying float vGone; varying vec3 vWorld;\n${DISSOLVE_GLSL}`)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vGone < 0.0 && fray(vWorld) * 0.72 + 0.14 + vGone < 0.0) discard;');
+  };
   return m;
 }
 

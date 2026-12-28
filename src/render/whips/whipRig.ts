@@ -186,10 +186,10 @@ export class WhipRig {
         const aside = (a.x * cos - a.z * sin) * out;
         const wind = v.x * sin + v.z * cos;
         const load = 0.35 + (s.grab > 0.5 ? 0.3 : 0);
-        s.pitchV += ((wind * 0.05 - s.pitch) * 60 + ahead * 1.5 * (1 - load * 0.5) - s.pitchV * 7) * h;
+        s.pitchV += ((wind * 0.05 - s.pitch) * 60 + ahead * 1.8 * (1 - load * 0.5) - s.pitchV * 5.2) * h;
         s.pitch = clamp(s.pitch + s.pitchV * h, -1, 1);
         const rest = Math.max(0.05, f.coat[i]! * 0.85) + Math.max(0, -a.y) * 0.003;
-        s.rollV += ((rest - s.roll) * 90 - aside * 1.1 - s.rollV * 9) * h;
+        s.rollV += ((rest - s.roll) * 90 - aside * 1.3 - s.rollV * 6.8) * h;
         s.roll += s.rollV * h;
         // Hacia dentro está la pierna: ahí no se entra.
         const least = Math.max(0.02, f.coat[i]! * 0.7);

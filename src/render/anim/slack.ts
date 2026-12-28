@@ -9,6 +9,9 @@ export interface Give {
   max: number;
   /** Cuánto se hincha al caer y al correr, en metros. */
   puff: number;
+  /** Con qué fuerza vuelve a su sitio y cuánto le dura el vaivén: menos de cada, más suelto. Por defecto, tela. */
+  stiff?: number;
+  brake?: number;
 }
 /** Desplazamiento en el espacio de la pieza y lo que se hincha hacia fuera. */
 export interface Sway {
@@ -56,7 +59,7 @@ export class Slack implements Sway {
       v.add(pull.clampLength(0, 4));
       speed.copy(tmp);
       was.copy(at);
-      v.addScaledVector(off, -210 * h).multiplyScalar(Math.exp(-13 * h));
+      v.addScaledVector(off, -(give.stiff ?? 210) * h).multiplyScalar(Math.exp(-(give.brake ?? 10.5) * h));
       off.addScaledVector(v, h).clampLength(0, give.max);
       const goal = clamp(-speed.y * 0.16 + Math.hypot(speed.x, speed.z) * 0.05, -0.35, 1) * give.puff;
       this.puffV = damp(this.puffV, (goal - this.puff) * 26, 18, h);

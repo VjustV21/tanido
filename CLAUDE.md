@@ -34,18 +34,18 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `region.ts` — `RegionRun`: lo hecho (`Progress`, lo que se guarda), encuentros, puertas, reapariciones y destino. `boss.ts` — el duelo por etapas; `enemies/duel.ts`, cómo decide el jefe; `rings.ts`, ondas por el suelo.
   - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
-  - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa. `anim/footing.ts` — pies plantados en el suelo del mundo (solo si el cuerpo define `gait`).
+  - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa. `anim/footing.ts` — pies plantados en el suelo del mundo (solo si el cuerpo define `gait`). `anim/flow.ts` — mezcla entre posturas (`Blender`) y anticipación y seguimiento (`accent`). `anim/recoil.ts` — cómo encaja un enemigo el golpe, por dirección y fuerza.
   - `whips/` — las Cuerdas. `whipRig.ts` decide qué hace cada una (colgada, en la mano, enrollada en alguien, recogiéndose); `lash.ts` es la física (Verlet, 240 pasos por segundo); `clips.ts`, posturas y puntería; `ropeMesh.ts`, la malla trenzada y el rollo; `lashTrail.ts`, la estela.
   - `bodyRig.ts` — cuerpo común: posturas, zancada, cinemática inversa, reposos. `characters/` — lo de cada uno (`tanedoraRig.ts`, `yugen/`: `body.ts` el cuerpo y su ropa, `parts.ts` las armas, `clips.ts`, `fit.ts` cómo libra el instrumento la ropa, `rig.ts` el manejo, `flair.ts` los efectos). `anim/slack.ts` — tela suelta: cada vértice dice cuánto cede y un muelle por pieza lo mueve.
   - `look.ts` — lo que un personaje enseña al dibujo: cuerpo, colores, telas, reposos, efectos.
   - `performer.ts` — el personaje con todo lo suyo (cuerpo, estela, telas, efectos). Lo comparten la partida, Equipo y el inicio.
   - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida). `foyer.ts` — portada y selector: los personajes en 3D.
-  - `fx/strips.ts` — cintas de luz en modo inmediato. `fx/rubble.ts` — grietas, losas levantadas y cascotes.
+  - `fx/strips.ts` — cintas de luz en modo inmediato. `fx/rubble.ts` — grietas, tajos y arañazos del suelo, losas y cascotes, para los tres. `fx/trail.ts` — estela de las armas. `fx/scarf.ts` — bufandas y coletas.
   - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe.
   - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en `ZONES`), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común por capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
   - `geo.ts` — une primitivas. `Finish` les da cantos, desgaste y suavizado (`WROUGHT`, armas y enemigos); `cached` guarda las mallas por sesión. `enemyParts.ts` — piezas de los Mudos, tres hornadas por semilla.
   - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Mario: `mario/body.ts`; su Barra se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. Gatos: `mario/catBody.ts` (una malla, cuatro pelajes), `catTroupe.ts` (posturas y dibujo por lotes), `flair.ts` (marcas y cadena del gancho), `fumes.ts` (nube, ondas y burbujas del eructo). `lounge.ts`, lo que hace en los menús (`Look.lounge`: gato dormido y eructos). `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
-  - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
+  - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla, contorno y disolución.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
 - `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. `score.ts` — partituras como datos (combate, paseo, duelo); `music.ts` toca una y sube o baja capas. `src/ui/` — menús, HUD (`regionHud.ts`: destino, consejos, ecos y jefe) y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones de `equipment.ts`.
@@ -144,3 +144,12 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - El barrido de Rapier pierde a veces un suelo cilíndrico y deja pasar la gravedad de ese tick; sobre su eje (x = 0) se repite y hundía a Yugen en el selector. `CharacterBody.held` no deja a nadie por debajo del suelo que pisa.
 - `SKIN` son los 3 cm de aire que deja el controlador: la simulación los conserva y el dibujo de personajes y Mudos los descuenta. `tests/pies.test.ts` mide las botas dibujadas en portada, selector y Equipo.
 - La bota gira en el tobillo lo justo para no clavar puntera ni talón (`BodyRig.level`). Un pie de otro tamaño lo dice en `BodyDef.foot`.
+- La cámara solo se sacude en remates y definitivas: lo decide `isFinisher` (`arsenal.ts`), no cada personaje. El golpe de FOV es proporcional a la opción de sacudida: a 0 %, nada.
+- `accent` exagera la preparación y el seguimiento desde el clip, pero vale cero en el contacto y en toda la fase activa: no cambia dónde ni cuándo pega un arma.
+- La mano izquierda nunca suelta el asta (`BodyRig.clasp`): se desliza por ella o acerca el arma. `tests/cuerpos.test.ts` mide manos y pies en todos los ataques.
+- Los pasos recolocados en un golpe no suenan con `gait.hush` (la Tañedora): suena como siempre.
+- El empujón de un golpe a un enemigo es solo dibujo (`Recoil`, 26 cm como mucho): la simulación no se entera.
+- `iFlash.a` negativo es la parte ya deshecha de un enemigo muerto; su sombra se deshace igual (`dissolveShadow`).
+- El resplandor empieza en 1,15 de brillo: magia, bronce caliente e impactos. Ni la ropa clara ni la piedra llegan.
+- Estelas, marcas, cascotes y partículas salen de piscinas con tope (320 marcas, 14 enemigos deshaciéndose): al llenarse se recicla lo más viejo.
+- Una unión de tela solo tira al estirarse y reparte el tirón entre los dos nudos. Colocar cada nudo a distancia fija del anterior inventaba impulso: la bufanda daba latigazos hasta parada.

@@ -1,114 +1,222 @@
-import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { CustomBlending, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type Color, type Object3D } from 'three';
 import { clamp, type Vec3 } from '../../core/math';
 import { Batches } from '../batch';
 import { Geo } from '../geo';
 import { stylized } from '../materials';
 import { PAL } from '../palette';
 
-const SCAR = new Color('#14131c');
 const MAX_ROCKS = 90;
-const MAX_SCARS = 6;
-/** Segundos que tarda el suelo en olvidar un golpe, y los últimos en los que todo se hunde. */
-const SCAR_LIFE = 5.5;
-const FADE = 0.7;
+const MAX_SLABS = 48;
+/** Marcas a la vez: las nuevas borran las más viejas. */
+export const MAX_MARKS = 320;
+/** Segundos que tarda el suelo en olvidar un golpe, y los últimos en los que todo se cierra. */
+export const SCAR_LIFE = 4.5;
+const SCRATCH_LIFE = 3;
+const FADE = 0.9;
+const STEPS = 5;
 
+/** Forma de una marca: tramo de grieta, raya de filo, o tres garras. */
+const KIND = { grieta: 0, filo: 1, garra: 2 } as const;
+type Kind = keyof typeof KIND;
+
+interface Mark {
+  life: number;
+  max: number;
+  /** Segundos que faltan para que asome: las grietas corren desde el centro. */
+  wait: number;
+  heat: number;
+}
 interface Rock {
-  p: Vector3;
-  v: Vector3;
-  q: Quaternion;
-  axis: Vector3;
+  readonly p: Vector3;
+  readonly v: Vector3;
+  readonly q: Quaternion;
+  readonly axis: Vector3;
   spin: number;
   size: number;
   life: number;
   floor: number;
 }
-interface Scar {
-  cracks: { m: Matrix4 }[];
-  slabs: { m: Matrix4 }[];
-  life: number;
+
+/** Marcas planas en el suelo. Se escriben una vez y luego solo cambia cuánto se ven. */
+class Marks {
+  private readonly mesh: InstancedMesh;
+  private readonly look: InstancedBufferAttribute;
+  private readonly list: Mark[] = Array.from({ length: MAX_MARKS }, () => ({ life: 0, max: 1, wait: 0, heat: 0 }));
+  private next = 0;
+  private live = 0;
+
+  constructor(scene: Object3D, heat: Color) {
+    const geo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.look = new InstancedBufferAttribute(new Float32Array(MAX_MARKS * 4), 4).setUsage(DynamicDrawUsage) as InstancedBufferAttribute;
+    geo.setAttribute('iLook', this.look);
+    const mat = new ShaderMaterial({
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      // Oscurece lo que hay debajo y suma el ascua, en una sola pasada.
+      blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+      uniforms: { uHeat: { value: heat } },
+      vertexShader: `attribute vec4 iLook; varying vec4 vL; varying vec2 vUv; varying float vFar;
+void main(){ vL = iLook; vUv = uv; vec4 v = modelViewMatrix * instanceMatrix * vec4(position, 1.0); vFar = -v.z;
+  gl_Position = iLook.x > 0.0 ? projectionMatrix * v : vec4(2.0, 2.0, 2.0, 1.0); }`,
+      fragmentShader: `uniform vec3 uHeat; varying vec4 vL; varying vec2 vUv; varying float vFar;
+float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+float n1(float x){ float i = floor(x), f = fract(x); return mix(h1(i), h1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
+void main(){
+  float x = vUv.x - 0.5, y = vUv.y, seed = vL.w * 57.0, a, deep;
+  if (vL.z < 0.5) {
+    float d = abs(x - (n1(y * 7.0 + seed) - 0.5) * 0.34) * 2.0, w = 0.3 + 0.3 * n1(y * 12.0 + seed * 3.0);
+    a = smoothstep(w, w * 0.6, d); deep = smoothstep(w * 0.7, 0.0, d);
+  } else if (vL.z < 1.5) {
+    float d = abs(x) * 2.0, w = 0.35 + 0.45 * n1(y * 9.0 + seed);
+    a = smoothstep(w, w * 0.4, d) * (0.55 + 0.45 * n1(y * 23.0 + seed)); deep = a;
+  } else {
+    float bend = (y - 0.5) * (y - 0.5) * 0.3, d = 1.0;
+    for (int i = -1; i <= 1; i++) d = min(d, abs(x - bend + 0.04 - float(i) * 0.29));
+    float w = 0.085 * sin(y * 3.14159) * (0.6 + 0.6 * n1(y * 14.0 + seed));
+    a = smoothstep(w, w * 0.3, d) * step(0.004, w); deep = a;
+  }
+  a *= vL.x * exp(-vFar * 0.018);
+  gl_FragColor = vec4(vec3(0.007, 0.0065, 0.011) * a * 0.86 + uHeat * vec3(1.0, 0.4 + 0.5 * vL.y, 0.25 + 0.5 * vL.y) * deep * vL.y * a * 0.8, a * 0.86);
+}`,
+    });
+    this.mesh = new InstancedMesh(geo, mat, MAX_MARKS);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 1;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+
+  add(kind: Kind, m: Matrix4, max: number, heat: number, wait = 0): void {
+    const i = this.next;
+    this.next = (i + 1) % MAX_MARKS;
+    this.mesh.setMatrixAt(i, m);
+    this.mesh.instanceMatrix.needsUpdate = true;
+    Object.assign(this.list[i]!, { life: max, max, wait, heat });
+    this.look.setXYZW(i, 0, 0, KIND[kind], Math.random());
+  }
+  /** Las que se ven ahora. */
+  get count(): number {
+    return this.live;
+  }
+
+  update(dt: number): void {
+    const was = this.live;
+    this.live = 0;
+    for (let i = 0; i < MAX_MARKS; i++) {
+      const o = this.list[i]!;
+      if (o.life <= 0) continue;
+      if (o.wait > 0) o.wait -= dt;
+      else o.life -= dt;
+      this.live++;
+      const age = 1 - Math.max(0, o.life) / o.max;
+      this.look.setX(i, o.wait > 0 ? 0 : clamp(o.life / FADE, 0, 1));
+      // Recién abierta aún arde; en menos de un segundo se enfría.
+      this.look.setY(i, o.heat * Math.max(0, 1 - age * 5) ** 2);
+    }
+    this.mesh.visible = this.live > 0;
+    if (this.live > 0 || was > 0) this.look.needsUpdate = true;
+  }
 }
 
-/** Suelo roto: grietas oscuras, losas levantadas y cascotes que saltan, botan y se quedan un rato. */
+/** Suelo que acusa los golpes: grietas, arañazos, losas levantadas y cascotes. Lo comparten todos los personajes. */
 export class Rubble {
-  private readonly parts: Batches<'rock' | 'slab' | 'crack'>;
-  private readonly rocks: Rock[] = [];
-  private readonly scars: Scar[] = [];
+  private readonly parts: Batches<'rock' | 'slab'>;
+  private readonly marks: Marks;
+  private readonly rocks: Rock[] = Array.from({ length: MAX_ROCKS }, () => ({ p: new Vector3(), v: new Vector3(), q: new Quaternion(), axis: new Vector3(), spin: 0, size: 0, life: 0, floor: 0 }));
+  private rock = 0;
+  private readonly slabs = Array.from({ length: MAX_SLABS }, () => ({ m: new Matrix4(), life: 0 }));
+  private slab = 0;
   private readonly m = new Matrix4();
+  private readonly m2 = new Matrix4();
   private readonly q = new Quaternion();
   private readonly s = new Vector3();
   private readonly v = new Vector3();
 
-  constructor(scene: Object3D) {
+  constructor(scene: Object3D, heat: Color) {
     const rock = new Geo().ico(0.5, 0, PAL.stoneLight, { vary: 0.25 });
     const slab = new Geo().box(1, 0.16, 0.8, PAL.stoneLight, { vary: 0.2 });
-    const crack = new Geo().box(1, 0.012, 1, SCAR, { vary: 0 });
-    this.parts = new Batches(scene, { rock: rock.build(), slab: slab.build(), crack: crack.build() }, stylized({ instanced: true, rim: 0.2 }), 320, false);
+    this.parts = new Batches(scene, { rock: rock.build(), slab: slab.build() }, stylized({ instanced: true, rim: 0.2 }), MAX_ROCKS, false);
+    this.marks = new Marks(scene, heat);
+  }
+  get count(): number {
+    return this.marks.count;
   }
 
-  /** Un golpe contra el suelo: `radius` manda en lo que se abre y en lo que salta. Devuelve las grietas, por si alguien las enciende. */
-  smash(at: Vec3, radius: number, yaw: number): Vector3[][] {
-    const lines: Vector3[][] = [];
-    const cracks: Scar['cracks'] = [];
-    const slabs: Scar['slabs'] = [];
+  /** Tramo de marca entre dos puntos del suelo. */
+  private stroke(kind: Kind, x0: number, z0: number, x1: number, z1: number, y: number, width: number, life: number, heat: number, wait = 0): void {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    this.m.makeRotationY(Math.atan2(x1 - x0, z1 - z0)).scale(this.s.set(width, 1, len)).setPosition((x0 + x1) / 2, y + 0.014, (z0 + z1) / 2);
+    this.marks.add(kind, this.m, life, heat, wait);
+  }
+
+  /**
+   * Un golpe contra el suelo: `radius` manda en lo que se abre y en lo que salta. `heavy` levanta losas.
+   * `solid` dice si hay suelo en un punto: una grieta no sigue por el aire más allá del borde.
+   */
+  smash(at: Vec3, radius: number, yaw: number, heavy = true, heat = 1, solid: (x: number, z: number) => boolean = () => true): void {
     const arms = Math.round(4 + radius);
     for (let i = 0; i < arms; i++) {
       let a = yaw + (i / arms) * Math.PI * 2 + (Math.random() - 0.5) * 0.7;
-      let x = at.x;
-      let z = at.z;
-      const line = [new Vector3(x, at.y + 0.03, z)];
-      const steps = 5;
-      const len = (radius * (0.4 + Math.random() * 0.45)) / steps;
-      for (let k = 0; k < steps; k++) {
+      let { x, z } = at;
+      const len = (radius * (0.4 + Math.random() * 0.45)) / STEPS;
+      for (let k = 0; k < STEPS; k++) {
         a += (Math.random() - 0.5) * 1.2;
         const nx = x + Math.sin(a) * len;
         const nz = z + Math.cos(a) * len;
-        this.m.makeRotationY(a).setPosition((x + nx) / 2, at.y + 0.012, (z + nz) / 2);
-        cracks.push({ m: this.m.clone().scale(this.s.set(0.11 * (1 - k / (steps + 0.6)) * (0.7 + radius * 0.12), 1, len * 1.16)) });
+        if (!solid(nx, nz)) break;
+        this.stroke('grieta', x - Math.sin(a) * len * 0.08, z - Math.cos(a) * len * 0.08, nx, nz, at.y, 0.36 * (1 - k / (STEPS + 0.8)) * (0.7 + radius * 0.12), SCAR_LIFE, heat, (k / STEPS) * 0.07);
         x = nx;
         z = nz;
-        line.push(new Vector3(x, at.y + 0.03, z));
       }
-      lines.push(line);
     }
-    for (let i = 0; i < Math.round(radius * 1.6); i++) {
-      const a = Math.random() * 6.283;
-      const r = radius * (0.16 + Math.random() * 0.22);
-      const w = 0.2 + Math.random() * 0.16 + radius * 0.03;
-      // Se levantan por el lado de dentro, como si el centro se hubiera hundido.
-      this.q.setFromAxisAngle(this.v.set(Math.cos(a), 0, -Math.sin(a)), -0.25 - Math.random() * 0.4);
-      this.m.compose(this.v.set(at.x + Math.sin(a) * r, at.y - 0.01, at.z + Math.cos(a) * r), this.q, this.s.set(w, w * 0.8, w));
-      slabs.push({ m: this.m.clone().multiply(new Matrix4().makeRotationY(a)) });
+    if (heavy) {
+      for (let i = 0; i < Math.round(radius * 1.6); i++) {
+        const a = Math.random() * 6.283;
+        const r = radius * (0.16 + Math.random() * 0.22);
+        const w = 0.2 + Math.random() * 0.16 + radius * 0.03;
+        const o = this.slabs[this.slab]!;
+        this.slab = (this.slab + 1) % MAX_SLABS;
+        o.life = SCAR_LIFE;
+        // Se levantan por el lado de dentro, como si el centro se hubiera hundido.
+        this.q.setFromAxisAngle(this.v.set(Math.cos(a), 0, -Math.sin(a)), -0.25 - Math.random() * 0.4);
+        o.m.compose(this.v.set(at.x + Math.sin(a) * r, at.y - 0.01, at.z + Math.cos(a) * r), this.q, this.s.set(w, w * 0.8, w)).multiply(this.m2.makeRotationY(a));
+      }
     }
-    if (this.scars.length >= MAX_SCARS) this.scars.shift();
-    this.scars.push({ cracks, slabs, life: SCAR_LIFE });
-    this.toss(at, Math.round(4 + radius * 3), radius * 0.35, 3.4 + radius * 0.7, 0.09 + radius * 0.012);
-    return lines;
+    this.toss(at, Math.round((4 + radius * 3) * (heavy ? 1 : 0.45)), radius * 0.35, 3.4 + radius * 0.7, 0.09 + radius * 0.012);
+  }
+
+  /** Raya de un filo que roza el suelo. */
+  scrape(from: Vec3, to: Vec3, y: number, width: number, heat: number): void {
+    this.stroke('filo', from.x, from.z, to.x, to.z, y, width, SCRATCH_LIFE, heat);
+  }
+  /** Tres rayas paralelas, a lo largo de `yaw`. */
+  claw(at: Vec3, yaw: number, size: number, heat = 0): void {
+    const [s, c] = [Math.sin(yaw) * size * 0.5, Math.cos(yaw) * size * 0.5];
+    this.stroke('garra', at.x - s, at.z - c, at.x + s, at.z + c, at.y, size * 0.6, SCRATCH_LIFE, heat);
   }
 
   /** Cascotes sueltos. */
   toss(at: Vec3, n: number, spread: number, speed: number, size: number): void {
     for (let i = 0; i < n; i++) {
-      if (this.rocks.length >= MAX_ROCKS) this.rocks.shift();
+      const o = this.rocks[this.rock]!;
+      this.rock = (this.rock + 1) % MAX_ROCKS;
       const a = Math.random() * 6.283;
       const r = Math.sqrt(Math.random()) * spread;
       const out = speed * (0.25 + Math.random() * 0.6);
-      this.rocks.push({
-        p: new Vector3(at.x + Math.sin(a) * r, at.y + 0.08, at.z + Math.cos(a) * r),
-        v: new Vector3(Math.sin(a) * out, speed * (0.6 + Math.random() * 0.75), Math.cos(a) * out),
-        q: new Quaternion(), axis: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
-        spin: 6 + Math.random() * 14, size: size * (0.5 + Math.random() * 1.1), life: 1.5 + Math.random() * 1.3, floor: at.y,
-      });
+      o.p.set(at.x + Math.sin(a) * r, at.y + 0.08, at.z + Math.cos(a) * r);
+      o.v.set(Math.sin(a) * out, speed * (0.6 + Math.random() * 0.75), Math.cos(a) * out);
+      o.q.identity();
+      o.axis.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      o.spin = 6 + Math.random() * 14;
+      o.size = size * (0.5 + Math.random() * 1.1);
+      o.life = 1.5 + Math.random() * 1.3;
+      o.floor = at.y;
     }
   }
 
   update(dt: number): void {
-    for (let i = this.rocks.length - 1; i >= 0; i--) {
-      const o = this.rocks[i]!;
-      if ((o.life -= dt) <= 0) {
-        this.rocks[i] = this.rocks[this.rocks.length - 1]!;
-        this.rocks.pop();
-        continue;
-      }
+    for (const o of this.rocks) {
+      if (o.life <= 0) continue;
+      o.life -= dt;
       o.v.y -= 24 * dt;
       o.p.addScaledVector(o.v, dt);
       const rest = o.floor + o.size * 0.3;
@@ -120,21 +228,12 @@ export class Rubble {
       o.q.premultiply(this.q.setFromAxisAngle(o.axis, o.spin * dt));
       this.parts.push('rock', this.m.compose(o.p, o.q, this.s.setScalar(o.size * clamp(o.life / 0.35, 0, 1))));
     }
-    for (let i = this.scars.length - 1; i >= 0; i--) {
-      const o = this.scars[i]!;
-      if ((o.life -= dt) <= 0) {
-        this.scars.splice(i, 1);
-        continue;
-      }
-      const k = clamp(o.life / FADE, 0, 1);
-      // Se abre desde el centro y, al final, el suelo se cierra.
-      const open = clamp((SCAR_LIFE - o.life) / 0.07, 0, 1);
-      o.cracks.forEach((c, j) => {
-        if ((j % 5) / 5 > open) return;
-        this.parts.push('crack', this.m.copy(c.m).scale(this.s.set(k, 1, 1)));
-      });
-      for (const c of o.slabs) this.parts.push('slab', this.m.copy(c.m).scale(this.s.setScalar(k * open)));
+    for (const o of this.slabs) {
+      if (o.life <= 0) continue;
+      o.life -= dt;
+      this.parts.push('slab', this.m.copy(o.m).scale(this.s.setScalar(clamp(o.life / FADE, 0, 1) * clamp((SCAR_LIFE - o.life) / 0.07, 0, 1))));
     }
     this.parts.flush();
+    this.marks.update(dt);
   }
 }

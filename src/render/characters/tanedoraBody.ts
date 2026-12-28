@@ -1,9 +1,10 @@
 import type { Color } from 'three';
+import type { Give } from '../anim/slack';
 import { sculptPose, type Skeleton } from '../bodyRig';
 import { Clay, ball, cord, rows, slab, trunk, type Lump, type Mass, type Skin, type Slice } from '../clay';
 import { Geo, WROUGHT, madeOf, type Finish } from '../geo';
 import { PAL } from '../palette';
-import { drape, tube } from './yugen/body';
+import { baggy, drape, tube } from './yugen/body';
 
 /** El cuerpo de la Tañedora: abrigo índigo, brazo de campana, melena blanca y sombrero. */
 export const SKELETON: Skeleton = { hip: 0.94, shoulder: 0.5, shoulderR: 0.215, shoulderL: 0.2, upper: 0.31, fore: 0.33, thigh: 0.47, shin: 0.48 };
@@ -19,6 +20,11 @@ const LIP = PAL.skin.clone().lerp(PAL.coralDeep, 0.3);
 madeOf('cloth', TROUSER, BAND);
 madeOf('wax', LEATHER);
 
+/** Lo que se queda atrás: puntas de la melena, vuelo del abrigo y manga. El brazo de bronce, no. */
+export const LOOSE: Readonly<Record<string, Give>> = {
+  head: { at: 0, max: 0.05, puff: 0.018, stiff: 150, brake: 8 }, pelvis: { at: -0.05, max: 0.032, puff: 0.02 },
+  uarmL: { at: -0.15, max: 0.012, puff: 0.008 }, farmL: { at: -0.2, max: 0.014, puff: 0.008 },
+};
 const COAT: readonly Slice[] = [
   { y: -0.05, rx: 0.138, rz: 0.106 }, { y: 0.07, rx: 0.136, rz: 0.1 }, { y: 0.19, rx: 0.15, rz: 0.108 }, { y: 0.32, rx: 0.172, rz: 0.122 },
   { y: 0.43, rx: 0.182, rz: 0.122 }, { y: 0.5, rx: 0.162, rz: 0.105, z: -0.004 }, { y: 0.55, rx: 0.104, rz: 0.084, z: -0.006 }, { y: 0.585, rx: 0.07, rz: 0.066, z: -0.004 },
@@ -32,12 +38,15 @@ const coatMass = (): Mass => ({
     ...[-1, 1].map((s) => ball('chest', [s * 0.068, 0.345, 0.082], [0.07, 0.066, 0.05], PAL.coat, { k: 0.04 })),
     trunk('pelvis', [{ y: 0.15, rx: 0.134, rz: 0.104 }, { y: 0.07, rx: 0.15, rz: 0.12 }, { y: -0.01, rx: 0.184, rz: 0.15 }, { y: -0.085, rx: 0.208, rz: 0.178 }], PAL.coat, {
       puff: (y, a) => 0.009 * Math.sin(a * 9 + 0.6) * Math.min(1, Math.max(0, (0.12 - y) / 0.17)),
+      soft: (x, y, z) => [Math.min(1, Math.max(0, (0.06 - y) / 0.14)) ** 1.5, x / 0.2, z / 0.18],
     }),
     trunk('uarmL', rows([[0.062, 0.02], [0.045, 0.044], [0.015, 0.062], [-0.05, 0.066], [-0.17, 0.058], [-UPPER, 0.052], [-UPPER - 0.03, 0.045]]), PAL.coatLight, {
       puff: (y, a) => 0.0035 * Math.sin(y * 58 + Math.sin(a) * 1.6) * Math.min(1, Math.max(0, (-y - 0.03) * 7)),
+      soft: baggy(0, -UPPER),
     }),
     trunk('farmL', rows([[0.04, 0.04], [0, 0.054], [-0.09, 0.054], [-0.2, 0.06], [-FORE * 0.8, 0.064]]), PAL.coat, {
       puff: (y, a) => 0.0035 * Math.sin(y * 66 - Math.sin(a) * 1.8) * Math.min(1, Math.max(0, (y + 0.27) * 9)),
+      soft: baggy(-0.02, -0.26),
     }),
   ],
   // El vuelo y la manga están huecos por abajo.
@@ -116,7 +125,7 @@ const hairMass = (): Mass => {
     const front = i < 2 || i > 14;
     const end = (front ? -0.075 : -0.095) + ((i * 7) % 5) * 0.009;
     const at = (r: number, y: number, w: number) => [s * r, y, c * r * 1.04 - 0.012, w] as const;
-    locks.push(cord('head', [at(0.092, 0.16, 0.022), at(0.106, 0.09, 0.0225), at(0.107, 0.02, 0.0205), at(0.098, end + 0.045, 0.0165), at(0.108, end, 0.004)], PAL.hair));
+    locks.push(cord('head', [at(0.092, 0.16, 0.022), at(0.106, 0.09, 0.0225), at(0.107, 0.02, 0.0205), at(0.098, end + 0.045, 0.0165), at(0.108, end, 0.004)], PAL.hair, { soft: (x, y, z) => [Math.min(1, Math.max(0, (0.1 - y) / 0.18)) ** 1.6, x * 8, z * 8] }));
   }
   return {
     cell: 0.0085, blend: 0.006,

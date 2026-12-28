@@ -21,6 +21,8 @@ export class FollowCamera {
   private joltK = 0;
   private joltT = 1;
   private fovKick = 0;
+  /** Lo que se ve de él: entra en tres cuadros, sin salto. */
+  private fovNow = 0;
   private roll = 0;
   private clock = 0;
   /** Segundos desde que el jugador tocó la cámara: solo entonces se permite recolocarla. */
@@ -145,7 +147,8 @@ export class FollowCamera {
     this.cam.rotateZ(this.roll + nr * s * 0.07);
 
     this.fovKick = damp(this.fovKick, 0, 7, dt);
-    this.cam.fov = this.baseFov + this.fovKick * (0.35 + 0.65 * this.shakeScale);
+    this.fovNow = damp(this.fovNow, this.fovKick * this.shakeScale, 38, dt);
+    this.cam.fov = this.baseFov + this.fovNow;
     this.cam.updateProjectionMatrix();
   }
 }

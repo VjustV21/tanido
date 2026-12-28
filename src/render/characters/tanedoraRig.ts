@@ -10,7 +10,7 @@ import { Geo, WROUGHT, cached } from '../geo';
 import { PAL } from '../palette';
 import { WHIP_CLIPS } from '../whips/clips';
 import { WhipRig, type WhipFrame } from '../whips/whipRig';
-import { SKELETON, SOLE, buildSkin, panel } from './tanedoraBody';
+import { LOOSE, SKELETON, SOLE, buildSkin, panel } from './tanedoraBody';
 
 const RAD = Math.PI / 180;
 /** El Badajo: asta de madera que engorda donde se agarra y, por cabeza, la lágrima de una campana. */
@@ -60,7 +60,9 @@ export class TanedoraRig extends BodyRig {
       {
         skeleton: SKELETON, parts: () => cached('tanedora', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...HAMMER_CLIPS, ...WHIP_CLIPS },
         panels: [-2.5, -1.35, 1.35, 2.5, 3.14159].map((phi) => ({ phi })),
-        sole: SOLE,
+        sole: SOLE, loose: LOOSE,
+        // Paso vivo y ligero: la misma cadencia de siempre, ahora con los pies en su sitio.
+        gait: { cycle: [0.94, 0.54], full: 8.5, reach: 0.92, bob: 0.045, hush: true },
         ghost: [1, 0.36, 0.34], ghostly: ['plunge', 'lh'],
       },
       ['badajo', 'cuerdas'],
@@ -73,7 +75,7 @@ export class TanedoraRig extends BodyRig {
     this.whip.show = drawTime;
   }
   override connect(fx: Effects, cue: (cue: string) => void): void {
-    this.whip.onSlam = (at, yaw) => fx.lashGround(at, yaw);
+    this.whip.onSlam = (at, yaw) => fx.lashGround(at, yaw, this.root.y);
     this.whip.onStow = () => cue('recoger');
   }
   override tint(edge: Color, k: number): void {

@@ -94,3 +94,11 @@ export const attackById = (id: string): AttackDef => {
   if (!a) throw new Error(`Ataque desconocido: ${id}`);
   return a;
 };
+
+/** Remates: lo que cierra una cadena (la ligera, la aérea y las pesadas que siguen a algún ligero) y todo lo devastador. */
+const FINISHERS = new Set(
+  Object.values(WEAPONS).flatMap((w) => [
+    w.ground.at(-1)!, w.air.at(-1)!, ...w.finish.slice(1), ...Object.values(w.attacks).filter((a) => a.hits.some((h) => h.power === 'devastador')).map((a) => a.id),
+  ]),
+);
+export const isFinisher = (attack: string | undefined): boolean => attack !== undefined && FINISHERS.has(attack);

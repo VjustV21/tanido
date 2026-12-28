@@ -1,6 +1,7 @@
 import { Group, Mesh, MeshStandardMaterial, Vector3, type Camera, type Object3D } from 'three';
 import { damp } from '../core/math';
 import { ticks } from '../core/time';
+import { attackById } from '../sim/combat/arsenal';
 import type { Enemy } from '../sim/enemies/enemy';
 import type { SimEvent } from '../sim/events';
 import type { Player } from '../sim/player/player';
@@ -41,6 +42,9 @@ export class Performer {
   idle = false;
   private readonly tmp = new Vector3();
   private heat = 0;
+  /** Dónde rozaba el suelo la punta, y si lo rozaba. */
+  private readonly touch = new Vector3();
+  private touching = false;
   private stepClock = 0;
   private trodden = 0;
   clock = 0;
@@ -79,6 +83,32 @@ export class Performer {
     this.rig.onEvent(e);
     this.fx.onEvent(e);
     this.flair?.onEvent(e, p);
+    this.wound(e, p);
+  }
+
+  /** Lo que cada golpe le hace al suelo. */
+  private wound(e: SimEvent, p: Player): void {
+    const { rubble } = this.fx;
+    if (e.type === 'shock' || e.type === 'enemyShock') {
+      const { physics } = p.sim;
+      const solid = (x: number, z: number): boolean => physics.raycast(x, e.pos.y + 0.5, z, 0, -1, 0, 0.8) !== null;
+      const mine = e.type === 'shock';
+      rubble.smash(e.pos, e.radius * (mine ? 1 : 0.7), this.rig.yaw, mine && (e.power === 'devastador' || p.weapon === 'meridiana'), mine ? 1 : 0.5, solid);
+    } else if (e.type === 'hit' && e.attack && p.grounded && attackById(e.attack).weapon === 'trigo') {
+      // Los gatos se llevan por delante también las losas.
+      if (Math.abs(e.pos.y - p.pos.y) < 1.7) rubble.claw(this.tmp.set(e.pos.x, p.pos.y, e.pos.z), e.yaw + (Math.random() - 0.5) * 0.9, 0.5 + Math.random() * 0.25);
+    }
+  }
+  /** Un filo que va a ras de suelo lo raya por donde pasa. */
+  private scratch(p: Player, hot: boolean): void {
+    const { rig, touch } = this;
+    const { tip } = rig;
+    const on = p.grounded && p.freeze === 0 && tip.y < rig.root.y + (hot ? 0.24 : 0.36) && (hot || (p.state === 'suelo' && p.speed > 6 && rig.scrapes));
+    const far = Math.hypot(tip.x - touch.x, tip.z - touch.z);
+    if (on && this.touching && far < 0.14) return;
+    if (on && this.touching && far < 2.4) this.fx.rubble.scrape(touch, tip, rig.root.y, hot ? 0.085 : 0.05, hot ? 0.8 : 0.35);
+    this.touching = on;
+    touch.copy(tip);
   }
 
   update(p: Player, f: PerformerFrame): void {
@@ -92,14 +122,15 @@ export class Performer {
 
     const def = p.attack;
     const t = p.fsm.t;
-    const live = def && t >= ticks(def.startup) * 0.45 && t <= ticks(def.startup + def.active) + 4;
+    const live = def !== null && t >= ticks(def.startup) * 0.45 && t <= ticks(def.startup + def.active) + 4;
     // Entra y sale con rampa: sin ella la cinta empieza con un corte recto.
     this.heat = damp(this.heat, !live ? 0 : def.hits[0]!.power === 'ligero' ? 0.6 : 0.95, 26, sdt);
     if (sdt > 0) {
       // La estela se calienta con la Resonancia.
       this.trail.color.copy(ringing ? look.trail.ringing : look.trail.rank[rank]!);
       rig.tint(this.trail.color, 0.7 + rank * 0.12 + (ringing ? 0.3 : 0));
-      this.trail.update(rig.tip, rig.neck, rig.shoulders, rig.edged ? this.heat * this.glare : 0, p.freeze > 0);
+      this.trail.update(rig.tip, rig.neck, rig.shoulders, this.heat * this.glare * rig.streak, p.freeze > 0);
+      this.scratch(p, rig.edged && live === true);
     }
     this.scarves.forEach((s, i) => {
       const { side, knot } = look.cloth[i]!;
@@ -131,6 +162,7 @@ export class Performer {
       this.trodden = footing.steps;
       if (p.speed < 1 && p.state !== 'ataque') return;
       const { load } = p.handling;
+      if (footing.gait.hush && p.state !== 'suelo') return;
       this.onStep(p.sprint, load);
       if (load > 0.8) this.fx.tread(footing.feet[footing.last].at, p.state === 'ataque' ? 1 : 0.5);
       return;

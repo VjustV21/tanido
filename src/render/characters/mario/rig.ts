@@ -96,7 +96,7 @@ export class MarioRig extends BodyRig {
       {
         skeleton: SKELETON, parts: () => cached('mario', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...BAR_CLIPS, ...WHEAT_CLIPS }, panels: [], sole: SOLE,
         // La espiga se queda atrás y da el latigazo cuando la mano para.
-        loose: { ...LOOSE, trigo: { at: SPIKE, max: 0.42, puff: 0 } },
+        loose: { ...LOOSE, trigo: { at: SPIKE, max: 0.46, puff: 0, stiff: 170, brake: 6.5 } },
         // Pasos largos y sin prisa; las sandalias no patinan.
         gait: { cycle: [1.22, 0.62], full: 8.2, reach: 0.9, bob: 0.05 },
         landing: { drop: 0.3, time: 0.34, bow: 20 },
@@ -121,6 +121,10 @@ export class MarioRig extends BodyRig {
 
   get edged(): boolean {
     return this.weapon === 'barra' && !this.stowed;
+  }
+  /** La espiga también corta el aire, aunque pese poco. */
+  override get streak(): number {
+    return this.edged ? 1 : this.weapon === 'trigo' && !this.stowed ? 0.5 : 0;
   }
   override get scrapes(): boolean {
     return false;
@@ -406,6 +410,10 @@ export class MarioRig extends BodyRig {
     this.spikeT = Math.min(1, this.spikeT + dt / this.spikeTime);
     this.spike.settle(this.m, this.spikeT, this.mix);
     this.emit('trigo', this.m);
+    if (this.weapon === 'trigo') {
+      this.tip.set(0, SPIKE, 0).applyMatrix4(this.m).applyMatrix4(this.mRoot);
+      this.neck.set(0, SPIKE * 0.72, 0).applyMatrix4(this.m).applyMatrix4(this.mRoot);
+    }
   }
 
   closeUp(out: Vector3): number {

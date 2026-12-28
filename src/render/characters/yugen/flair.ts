@@ -9,7 +9,6 @@ import { Batches } from '../../batch';
 import { ghostMaterial } from '../../bodyRig';
 import type { Effects } from '../../fx/effects';
 import { Pool } from '../../fx/particles';
-import { Rubble } from '../../fx/rubble';
 import { Strips } from '../../fx/strips';
 import type { Flair } from '../../look';
 import { PAL } from '../../palette';
@@ -22,7 +21,6 @@ const JADE = new Color(0.28, 1.25, 0.85);
 const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.3);
 const JADE_SOFT = new Color(0.14, 0.7, 0.5);
 const GOLD = new Color(1.5, 1, 0.4);
-const EMBER = new Color(1.1, 0.62, 0.22);
 const DELAY = CHARACTERS.yugen.echo!.delay / 60;
 
 /** Arco que se apaga hacia las puntas: el frente de una onda. */
@@ -65,10 +63,6 @@ interface Spiral {
   height: number;
   turns: number;
 }
-interface Crack {
-  lines: Vector3[][];
-  life: number;
-}
 /** Espadón espectral que cae sobre quien ha tocado una nota durante el Repique. */
 interface Drop {
   p: Vector3;
@@ -85,11 +79,9 @@ export class YugenFlair implements Flair {
   private readonly glass: Pool;
   private readonly strips: Strips;
   private readonly spectre: Batches<'sword'>;
-  private readonly rubble: Rubble;
   private readonly fronts: Front[] = [];
   private readonly shards: Shard[] = [];
   private readonly spirals: Spiral[] = [];
-  private readonly cracks: Crack[] = [];
   private readonly drops: Drop[] = [];
   /** Rastro de cada onda en vuelo. */
   private readonly tails = new Map<number, { pts: Vector3[]; color: Color; dead: number; from: number }>();
@@ -116,7 +108,6 @@ export class YugenFlair implements Flair {
     this.arcs = new Pool(scene, new RingGeometry(0.35, 0.5, 26, 1, -1.1, 2.2), ARC, 160, true);
     this.glass = new Pool(scene, new OctahedronGeometry(0.5), GLASS, 220, true);
     this.strips = new Strips(scene, 2600);
-    this.rubble = new Rubble(scene);
     this.spectre = new Batches(scene, { sword: swordGeometry() }, ghostMaterial(), 5, false);
   }
 
@@ -133,11 +124,9 @@ export class YugenFlair implements Flair {
         break;
       case 'shock':
         if (p.attack?.weapon !== 'meridiana') break;
-        // El suelo se abre, salta y empuja la vista hacia abajo.
-        if (this.cracks.length > 5) this.cracks.shift();
-        this.cracks.push({ lines: this.rubble.smash(e.pos, e.radius, this.rig.yaw), life: 1 });
+        // El suelo ya se abre para todos (`Rubble`); el espadón levanta más polvo y empuja la vista hacia abajo.
         this.fx.particles.puffs(this.a.set(e.pos.x, e.pos.y, e.pos.z), Math.round(5 + e.radius * 2), e.radius * 0.3, 1.2 + e.radius * 0.5, DUST, 1 + e.radius * 0.12, 0.3);
-        this.fx.jolt(this.rig.yaw, 0.85, 0.06 + e.radius * 0.028);
+        this.fx.jolt(this.rig.yaw, 0.85, 0.06 + e.radius * 0.028, p.attack.id);
         break;
       case 'charge': {
         this.a.copy(this.rig.neck);
@@ -211,7 +200,7 @@ export class YugenFlair implements Flair {
     const flat = Math.hypot(sweep.x, sweep.z);
     const down = clamp(-sweep.y / (flat + Math.abs(sweep.y) + 0.01), -1, 1);
     const force = e.reaction === 'guardia' ? 0.05 : 0.03 + e.hitstop * 0.0009;
-    this.fx.jolt(flat > 1 ? Math.atan2(sweep.x, sweep.z) : yaw, down, force);
+    this.fx.jolt(flat > 1 ? Math.atan2(sweep.x, sweep.z) : yaw, down, force, e.attack);
   }
 
   // --- Ataques: lo que sale justo en el contacto ---------------------------------
@@ -308,7 +297,6 @@ export class YugenFlair implements Flair {
     this.ribbons();
     this.seals(f);
     this.loose(sdt);
-    this.rubble.update(sdt);
     this.sword(p, sdt);
     this.arcs.flush();
     this.glass.flush();
@@ -364,10 +352,6 @@ export class YugenFlair implements Flair {
 
   private ribbons(): void {
     for (const t of this.tails.values()) this.line(t.pts, (k) => 0.05 * (1 - k * 0.7), t.color, (k) => (1 - k) * 0.8 * t.dead);
-    for (const c of this.cracks) {
-      const heat = c.life * c.life;
-      for (const l of c.lines) this.line(l, (k) => 0.075 * (1 - k * 0.8), heat > 0.5 ? GOLD : EMBER, (k) => heat * (1.1 - k * 0.6));
-    }
     for (const s of this.spirals) {
       const head = clamp(s.t / 0.24, 0, 1);
       const out = clamp((0.55 - s.t) / 0.3, 0, 1);
@@ -530,7 +514,6 @@ export class YugenFlair implements Flair {
       this.glass.push(this.m.compose(o.p, this.q, this.s.set(o.size * k, o.size * (fall ? 5 : 2.4) * k, o.size * k)), o.color, fall ? 0.42 : 0.8);
     }
     for (let i = this.spirals.length - 1; i >= 0; i--) if ((this.spirals[i]!.t += dt) > 0.55) drop(this.spirals, i);
-    for (let i = this.cracks.length - 1; i >= 0; i--) if ((this.cracks[i]!.life -= dt / 1.9) <= 0) drop(this.cracks, i);
   }
 
   /** El espadón del Repique: repite los tajos con retardo, o cae sobre quien ha tocado una nota. */

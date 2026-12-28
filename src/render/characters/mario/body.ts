@@ -3,7 +3,7 @@ import { Rng } from '../../../core/rng';
 import type { Give } from '../../anim/slack';
 import { sculptPose, type Skeleton } from '../../bodyRig';
 import { Clay, ball, cord, rows, smooth, trunk, type Lump, type Mass, type Skin, type Slice } from '../../clay';
-import { Geo, WROUGHT, type Finish } from '../../geo';
+import { Geo, WROUGHT, type Finish, type Soft } from '../../geo';
 import { handMasses } from '../tanedoraBody';
 import { baggy, drape } from '../yugen/body';
 import { TONE } from './tones';
@@ -224,6 +224,8 @@ const headMass = (): Mass => ({
     ...BOTH.map((s) => ball('head', [s * 0.091, 0.064, -0.006], [0.0095, 0.029, 0.0185], TONE.skin, { k: 0.008, turn: s * 0.22 })),
   ],
 });
+/** El pelo cede más cuanto más se separa del cráneo. */
+const tuft: Soft = (x, y, z) => [Math.min(1, Math.max(0, (Math.hypot(x, y - 0.1, z) - 0.1) / 0.055)), x * 8, z * 8];
 /** Pelo de recién levantado: cada mechón a su aire, aplastado del lado de la almohada. */
 const hairMass = (): Mass => {
   const rng = new Rng(29);
@@ -251,12 +253,12 @@ const hairMass = (): Mass => {
     const tip = far.clone().addScaledVector(n, rebel * 0.5 * pillow).addScaledVector(lay(swirl + 1.5), len * 0.3);
     if (h < 0.35) tip.y -= 0.012;
     const w = rng.range(0.0165, 0.022);
-    locks.push(cord('head', [[root.x, root.y, root.z, w], [mid.x, mid.y, mid.z, w * 0.95], [far.x, far.y, far.z, w * 0.68], [tip.x, tip.y, tip.z, 0.0035]], TONE.hair, { k: 0.007 }));
+    locks.push(cord('head', [[root.x, root.y, root.z, w], [mid.x, mid.y, mid.z, w * 0.95], [far.x, far.y, far.z, w * 0.68], [tip.x, tip.y, tip.z, 0.0035]], TONE.hair, { k: 0.007, soft: tuft }));
   }
   // Flequillo que cae a su aire, y tapa la raya donde empieza el pelo.
   for (const [x, y, dx, l] of [[-0.066, 0.158, -0.012, 0.05], [-0.046, 0.17, 0.014, 0.042], [-0.024, 0.178, -0.016, 0.05], [0, 0.18, 0.02, 0.046], [0.02, 0.177, 0.026, 0.055], [0.042, 0.17, 0.004, 0.04], [0.062, 0.16, 0.016, 0.052]] as const) {
     const z = 0.092 - Math.abs(x) * 0.42;
-    locks.push(cord('head', [[x * 0.9, y + 0.012, z - 0.03, 0.017], [x + dx * 0.3, y, z + 0.004, 0.0155], [x + dx, y - l * 0.55, z + 0.016, 0.0105], [x + dx * 1.7, y - l, z + 0.013, 0.0028]], TONE.hair, { k: 0.007 }));
+    locks.push(cord('head', [[x * 0.9, y + 0.012, z - 0.03, 0.017], [x + dx * 0.3, y, z + 0.004, 0.0155], [x + dx, y - l * 0.55, z + 0.016, 0.0105], [x + dx * 1.7, y - l, z + 0.013, 0.0028]], TONE.hair, { k: 0.007, soft: tuft }));
   }
   const cap = trunk('head', [skull(0.02, 0.008), skull(0.07, 0.012), skull(0.13, 0.013), skull(0.17, 0.014), { y: 0.212, rx: 0.058, rz: 0.07, z: -0.008 }], TONE.hair, { square: 0.94, puff: (y, a) => 0.003 * Math.sin(a * 17 + y * 50) });
   const mane: Lump = {
@@ -426,7 +428,7 @@ export function buildSkin(): Skin {
 const FIRM = { at: 0, max: 0, puff: 0 };
 export const LOOSE: Readonly<Record<string, Give>> = {
   chest: { at: -0.1, max: 0.03, puff: 0.035 }, uarmL: { at: -0.15, max: 0.014, puff: 0.012 }, uarmR: { at: -0.15, max: 0.014, puff: 0.012 }, thigh: { at: -0.3, max: 0.02, puff: 0.014 },
-  pelvis: FIRM, shin: FIRM, farmL: FIRM, farmR: FIRM, head: FIRM,
+  pelvis: FIRM, shin: FIRM, farmL: FIRM, farmR: FIRM, head: { at: 0.15, max: 0.026, puff: 0.008, stiff: 230, brake: 9 },
 };
 /** Hasta dónde llega la espalda, para llevar algo encima. Hacia -Z, en el pecho. */
 export function backAt(x: number, y: number): number {

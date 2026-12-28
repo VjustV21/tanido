@@ -10,6 +10,8 @@ import { SKIN } from '../sim/physics';
 import type { Enemy } from '../sim/enemies/enemy';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { Batches, type Flash } from './batch';
+import { dissolveShadow } from './materials';
+import { Recoil } from './anim/recoil';
 import { cached } from './geo';
 import { ARM, VARIANTS, VARIED, buildParts, type PartKey } from './enemyParts';
 import { wornMaterial } from './world/material';
@@ -137,23 +139,37 @@ interface Look {
   sink: number;
   tumble: number;
   hand: [Vector3, Vector3];
-  wobble: number;
-  wobbleV: number;
-  wobbleYaw: number;
-  /** El último golpe fue de cuerda: el cuerpo gira hacia donde barría. */
-  lashed: boolean;
+  /** Lo que el último golpe le ha hecho al cuerpo. */
+  recoil: Recoil;
+  /** De quién es, para seguir dibujándolo cuando la simulación ya no lo tiene. */
+  body: Enemy;
   /** Escudo o alas: 0..1. */
   open: number;
+}
+
+/** Segundos que tarda un Mudo en deshacerse, y cuántos a la vez. */
+export const GONE = 0.75;
+const MAX_FALLEN = 14;
+/** Ticks finales de cada resto, en los que también se deshace. */
+const CRUMBLE = 40;
+/** Fuerza de un golpe sobre un cuerpo: lo que pega, lo que detiene el tiempo, y lo que pesa quien lo recibe. */
+export function strength(e: Extract<SimEvent, { type: 'hit' }>, rank: Enemy['def']['rank']): number {
+  const base = e.power === 'ligero' ? 0.42 : e.power === 'pesado' ? 0.8 : 1.15;
+  const weight = rank === 'jefe' ? 0.4 : rank === 'élite' ? 0.6 : 1;
+  return (base + Math.min(0.2, e.hitstop / 900)) * weight * (e.reaction === 'guardia' ? 0.4 : 1);
 }
 
 export class EnemyRigs {
   private readonly parts: Batches<PartKey>;
   private readonly looks = new Map<number, Look>();
+  /** Los que acaban de caer: se deshacen donde estaban. */
+  private readonly fallen: { l: Look; age: number }[] = [];
   private readonly root = new Matrix4();
   private readonly m = new Matrix4();
   private readonly m2 = new Matrix4();
   private readonly torso = new Matrix4();
   private readonly q = new Quaternion();
+  private readonly q2 = new Quaternion();
   private readonly e = new Euler();
   private readonly v = Array.from({ length: 8 }, () => new Vector3());
   private readonly one = new Vector3(1, 1, 1);
@@ -167,7 +183,7 @@ export class EnemyRigs {
   readonly drawn = new Map<number, Vector3>();
 
   constructor(scene: Object3D) {
-    this.parts = new Batches(scene, cached('enemigos', buildParts), wornMaterial({ rim: 0.8, veil: true }), 72);
+    this.parts = new Batches(scene, cached('enemigos', buildParts), wornMaterial({ rim: 0.8, veil: true, dissolve: true }), 72, true, dissolveShadow());
   }
 
   private look(e: Enemy): Look {
@@ -176,7 +192,7 @@ export class EnemyRigs {
       l = {
         flash: 0, cold: 0, warn: false, flame: 1, pitch: 0, twist: 0, roll: 0, sink: 1.6, tumble: 0,
         hand: [new Vector3(-0.4, 0.8, 0.3), new Vector3(0.4, 0.8, 0.3)],
-        wobble: 0, wobbleV: 0, wobbleYaw: 0, lashed: false, open: 0,
+        recoil: new Recoil(), body: e, open: 0,
       };
       this.looks.set(e.id, l);
     }
@@ -189,9 +205,7 @@ export class EnemyRigs {
       if (!l) return;
       // El destello de la víctima no debe comerse la cuerda que la golpea.
       l.flash = e.reaction === 'guardia' ? 0.45 : this.lash !== null ? 0.32 : 1;
-      l.wobbleV += e.power === 'ligero' ? 6 : 11;
-      l.wobbleYaw = e.yaw + (this.lash ?? 0);
-      l.lashed = this.lash !== null;
+      l.recoil.take(e.yaw + (this.lash ?? 0), strength(e, l.body.def.rank));
     } else if (e.type === 'glint') {
       const l = this.looks.get(e.enemyId);
       if (l) {
@@ -199,12 +213,19 @@ export class EnemyRigs {
         l.warn = !e.parryable;
       }
     } else if (e.type === 'death') {
+      const l = this.looks.get(e.enemyId);
+      if (l) {
+        if (this.fallen.length >= MAX_FALLEN) this.fallen.shift();
+        l.recoil.take(e.yaw, 0.8);
+        this.fallen.push({ l, age: 0 });
+      }
       this.looks.delete(e.enemyId);
       this.drawn.delete(e.enemyId);
     }
   }
 
   reset(): void {
+    this.fallen.length = 0;
     this.looks.clear();
     this.drawn.clear();
   }
@@ -230,8 +251,12 @@ export class EnemyRigs {
       const ldt = e.freeze > 0 ? 0 : slowed ? dt * 0.18 : dt;
       l.flash = damp(l.flash, 0, e.freeze > 0 ? 9 : 18, dt);
       l.cold = damp(l.cold, 0, 7, ldt);
-      l.wobbleV += (-l.wobble * 260 - l.wobbleV * 11) * Math.min(ldt, 0.02);
-      l.wobble += l.wobbleV * Math.min(ldt, 0.02);
+      l.body = e;
+      l.recoil.update(ldt);
+      l.recoil.face(yaw);
+      // Solo se mueve el dibujo: la caja de golpe y la etiqueta de vida siguen en su sitio.
+      p.x += l.recoil.offset.x;
+      p.z += l.recoil.offset.z;
       const fl = this.flash;
       const w = l.flash * this.flashScale;
       const c = l.cold * (0.35 + 0.65 * this.flashScale);
@@ -247,25 +272,57 @@ export class EnemyRigs {
         fl.b -= 0.02 * k;
       }
 
-      if (e.def.id === 'polilla') this.moth(e, l, p, yaw, ldt, now);
-      else if (e.def.brain === 'acoso' || e.def.brain === 'duelo') this.humanoid(e, l, p, yaw, ldt, now);
-      else if (e.def.brain === 'metronomo') this.metronome(e, l, p, yaw, alpha);
-      else if (e.def.brain === 'campana') this.bell(e, l, p, yaw, now);
-      else this.dummy(e, l, p, yaw, ldt);
+      this.figure(e, l, p, yaw, alpha, ldt, now);
     }
+    this.vanish(dt, now);
 
     const fl = this.flash;
     fl.r = fl.g = fl.b = fl.boost = 0;
     for (const d of debris.items) {
+      fl.boost = d.life < CRUMBLE ? d.life / CRUMBLE - 1 : 0;
       const t = d.body.translation();
       const r = d.body.rotation();
-      const s = clamp(d.life / 30, 0, 1) * (d.life > DEBRIS_LIFE - 2 ? 0.8 : 1);
+      const s = d.life > DEBRIS_LIFE - 2 ? 0.8 : 1;
       this.v[0]!.set(lerp(d.prev.p.x, t.x, alpha), lerp(d.prev.p.y, t.y, alpha), lerp(d.prev.p.z, t.z, alpha));
-      this.q.set(d.prev.q.x, d.prev.q.y, d.prev.q.z, d.prev.q.w).slerp(new Quaternion(r.x, r.y, r.z, r.w), alpha);
-      this.parts.push(SCRAP[d.kind], this.m.compose(this.v[0]!, this.q, this.v[1]!.setScalar(s)));
+      this.q.set(d.prev.q.x, d.prev.q.y, d.prev.q.z, d.prev.q.w).slerp(this.q2.set(r.x, r.y, r.z, r.w), alpha);
+      this.parts.push(SCRAP[d.kind], this.m.compose(this.v[0]!, this.q, this.v[1]!.setScalar(s)), fl);
     }
+    fl.boost = 0;
     this.drops(shots, alpha, now);
     this.parts.flush();
+  }
+
+  private figure(e: Enemy, l: Look, p: Vector3, yaw: number, alpha: number, dt: number, now: number): void {
+    if (e.def.id === 'polilla') this.moth(e, l, p, yaw, dt, now);
+    else if (e.def.brain === 'acoso' || e.def.brain === 'duelo') this.humanoid(e, l, p, yaw, dt, now);
+    else if (e.def.brain === 'metronomo') this.metronome(e, l, p, yaw, alpha);
+    else if (e.def.brain === 'campana') this.bell(e, l, p, yaw, now);
+    else this.dummy(e, l, p, yaw, dt);
+  }
+
+  /** Se vencen hacia donde los echó el último golpe mientras se van a jirones. */
+  private vanish(dt: number, now: number): void {
+    const fl = this.flash;
+    for (let i = this.fallen.length - 1; i >= 0; i--) {
+      const o = this.fallen[i]!;
+      o.age += dt;
+      if (o.age >= GONE) {
+        this.fallen.splice(i, 1);
+        continue;
+      }
+      const { l } = o;
+      const e = l.body;
+      l.recoil.update(dt);
+      l.recoil.face(e.yaw);
+      l.flash = damp(l.flash, 0, 14, dt);
+      const w = l.flash * this.flashScale;
+      fl.r = w * 0.6;
+      fl.g = w * 0.3;
+      fl.b = w * 0.22;
+      fl.boost = -Math.max(0.001, (o.age / GONE) ** 0.8);
+      const p = this.v[0]!.set(e.pos.x + l.recoil.offset.x, e.pos.y - SKIN, e.pos.z + l.recoil.offset.z);
+      this.figure(e, l, p, e.yaw, 1, dt, now);
+    }
   }
 
   private humanoid(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number, now: number): void {
@@ -363,14 +420,12 @@ export class EnemyRigs {
         break;
       }
       case 'retroceso': {
-        const k = 1 - clamp(t / 24, 0, 1);
-        pitch = -34 * k;
-        roll = Math.sin(e.seed * 40) * 18 * k;
-        if (l.lashed) {
-          const aside = Math.sin(l.wobbleYaw - yaw);
-          twist = aside * 52 * k;
-          roll = -aside * 24 * k;
-        }
+        // De frente se dobla hacia atrás; por la espalda, se arquea hacia delante; de lado, gira y se vence.
+        const { along, aside, force } = l.recoil;
+        const k = (1 - clamp(t / 24, 0, 1)) * lerp(0.75, 1.25, clamp(force, 0, 1));
+        pitch = (along < 0 ? 36 : 30) * along * k;
+        twist = aside * 52 * k;
+        roll = -aside * 26 * k;
         const reel = e.reeling;
         if (reel !== null) {
           // Un golpe de mucho peso: no sale despedido, pero da tumbos de un lado a otro buscando el suelo.
@@ -380,10 +435,23 @@ export class EnemyRigs {
           twist = Math.sin(reel * 8) * 30 * left;
           sink = 0.12 * left;
         }
-        goR.set(-0.6, 1.1, 0.4);
-        goL.set(0.6, 1.1, 0.4);
+        // Los brazos se quedan atrás: van al lado contrario del empujón.
+        goR.set(-0.6 - aside * 0.3, 1.1, 0.12 - along * 0.42);
+        goL.set(0.6 - aside * 0.3, 1.1, 0.12 - along * 0.42);
         rate = 30;
         flame = 0.4;
+        break;
+      }
+      case 'muerto': {
+        const { along, aside } = l.recoil;
+        pitch = 44 * along;
+        roll = -aside * 40;
+        twist = aside * 30;
+        sink = 0.3;
+        goR.set(-0.5 - aside * 0.3, 0.7, -along * 0.4);
+        goL.set(0.5 - aside * 0.3, 0.7, -along * 0.4);
+        rate = 9;
+        flame = 0;
         break;
       }
       case 'arrastrado':
@@ -395,6 +463,7 @@ export class EnemyRigs {
         break;
       case 'aire':
         tumble = -70 - (1 - clamp(e.vel.y / 14, -1, 1)) * 40;
+        roll = -l.recoil.aside * 28;
         goR.set(-0.75, 1.5, 0.2);
         goL.set(0.75, 1.5, 0.2);
         rate = 14;
@@ -496,18 +565,19 @@ export class EnemyRigs {
 
     this.m2.compose(this.v[3]!.set(0, 0, 0), this.rot(l.pitch * 0.25, l.twist * 0.2, l.roll * 0.4), this.one);
     this.push(body.robe, this.m2);
-    this.torso.compose(this.v[3]!.set(0, body.waist, Math.sin(l.pitch * RAD) * 0.22), this.rot(l.pitch, l.twist, l.roll), this.one);
+    // La cintura cede antes que los pies y la cabeza llega la última.
+    const { bend, tilt, whip } = l.recoil;
+    this.torso.compose(this.v[3]!.set(0, body.waist, Math.sin(l.pitch * RAD) * 0.22), this.rot(l.pitch + bend, l.twist, l.roll + tilt), this.one);
     this.push(body.torso, this.torso);
-    this.m2.compose(this.v[3]!.set(0, body.neck, 0.05), this.rot(-l.pitch * 0.7, -l.twist * 0.6, l.roll * 0.5), this.one).premultiply(this.torso);
+    this.m2.compose(this.v[3]!.set(0, body.neck, 0.05), this.rot(-l.pitch * 0.7 + whip.x, -l.twist * 0.6, l.roll * 0.5 + whip.z), this.one).premultiply(this.torso);
+    // Al caer, la máscara y la llama salen despedidas: son sus restos.
+    if (e.state === 'muerto') return this.arms(e, l, body);
     this.push(body.mask, this.m2);
     const flick = 1 + Math.sin(now * 23 + e.seed * 50) * 0.12;
     this.m.compose(this.v[3]!.set(0, body.light ?? 0.4, -0.02), this.rot(-l.pitch * 0.2, 0, 0), this.v[4]!.set(0.7 + l.flame * 0.3, body.light === undefined ? l.flame * flick : (0.5 + l.flame * 0.22) * flick, 0.7 + l.flame * 0.3)).premultiply(this.m2);
     this.push('flame', this.m);
 
-    const grip = this.arm(-1, hR, body.tool);
-    // La izquierda agarra la pértiga más adelante, salvo cuando ya no puede.
-    if (body.both && e.state !== 'aturdido' && e.state !== 'rendido') hL.lerp(grip.multiplyScalar(0.42 / ARM).add(hR), 0.7);
-    this.arm(1, hL);
+    this.arms(e, l, body);
     if (e.def.frontal && e.guard > 0) {
       // El escudo va con la mano izquierda, siempre de cara.
       const reach = e.state === 'ataque' ? hL.z : 0.5;
@@ -521,6 +591,14 @@ export class EnemyRigs {
       this.m.compose(this.v[3]!.copy(hR).setY(hR.y + 0.24), this.q.identity(), this.v[4]!.setScalar(0.3 + k * 0.95));
       this.push('drop', this.m);
     }
+  }
+
+  private arms(e: Enemy, l: Look, body: Body): void {
+    const [hR, hL] = l.hand;
+    const grip = this.arm(-1, hR, body.tool);
+    // La izquierda agarra la pértiga más adelante, salvo cuando ya no puede.
+    if (body.both && e.state !== 'aturdido' && e.state !== 'rendido') hL.lerp(grip.multiplyScalar(0.42 / ARM).add(hR), 0.7);
+    this.arm(1, hL);
   }
 
   private moth(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number, now: number): void {
@@ -558,7 +636,7 @@ export class EnemyRigs {
         break;
       }
       case 'retroceso':
-        pitch = -40;
+        pitch = 42 * l.recoil.along;
         flap = 40;
         rate = 26;
         break;
@@ -567,6 +645,11 @@ export class EnemyRigs {
         tumble = t * 13;
         flap = 50;
         flame = 0.5;
+        break;
+      case 'muerto':
+        pitch = 60 * l.recoil.along;
+        flap = -30;
+        flame = 0;
         break;
       case 'caido':
       case 'aturdido':
@@ -629,9 +712,10 @@ export class EnemyRigs {
 
   /** Bamboleo elástico en la dirección del golpe, sobre el espacio raíz. */
   private shake(l: Look, yaw: number): void {
-    if (Math.abs(l.wobble) < 0.002) return;
-    const a = l.wobbleYaw - yaw;
-    this.root.multiply(this.m.makeRotationAxis(this.v[3]!.set(Math.cos(a), 0, -Math.sin(a)), clamp(l.wobble, -0.7, 0.7)));
+    const { lean } = l.recoil;
+    if (Math.abs(lean) < 0.002) return;
+    const a = l.recoil.yaw - yaw;
+    this.root.multiply(this.m.makeRotationAxis(this.v[3]!.set(Math.cos(a), 0, -Math.sin(a)), lean));
   }
 
   private dummy(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number): void {
@@ -675,9 +759,9 @@ export class EnemyRigs {
   private bell(e: Enemy, l: Look, p: Vector3, yaw: number, now: number): void {
     const s = e.waves ? 1.6 : e.calls >= 10 ? 1.35 : e.calls > 1 ? 1.12 : 0.95;
     this.root.compose(p, this.rot(0, yaw / RAD, 0), this.v[3]!.setScalar(s));
-    const swing = l.wobble * 1.6;
+    const swing = l.recoil.lean * 1.6;
     this.push('bellFrame', this.m2.identity());
-    const a = l.wobbleYaw - yaw;
+    const a = l.recoil.yaw - yaw;
     this.m2.compose(this.v[3]!.set(0, 2.42, 0), this.q.setFromAxisAngle(this.v[4]!.set(Math.cos(a), 0, -Math.sin(a)), -swing), this.one);
     this.push('bell', this.m2);
     // Tantas brasas como Mudos llama, o como oleadas.

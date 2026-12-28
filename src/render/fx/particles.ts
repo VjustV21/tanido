@@ -97,6 +97,10 @@ const MAX = 700;
 export class Particles {
   private readonly pools: Record<Kind, Pool>;
   private readonly live: Particle[] = [];
+  /** Las que ya se han apagado, listas para volver a salir: nunca hay más de `MAX` en memoria. */
+  private readonly spare: Particle[] = [];
+  /** Para dar velocidad sin crear un vector por partícula: `add` la copia. */
+  readonly vel = new Vector3();
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
   private readonly q2 = new Quaternion();
@@ -117,11 +121,32 @@ export class Particles {
   }
 
   add(kind: Kind, p: Vector3, o: Partial<Omit<Particle, 'kind' | 'p' | 'life'>> & { color: Color; max: number; size: number }): void {
-    if (this.live.length >= MAX) this.live.shift();
-    this.live.push({
-      kind, p: p.clone(), v: o.v ?? new Vector3(), color: o.color, life: o.max, max: o.max, size: o.size,
-      grow: o.grow ?? 0, gravity: o.gravity ?? 0, drag: o.drag ?? 0, rot: o.rot ?? 0, alpha: o.alpha ?? 1, floor: o.floor ?? -99, face: o.face ?? null,
-    });
+    let n = this.spare.pop();
+    if (!n && this.live.length >= MAX) {
+      this.drop(0);
+      n = this.spare.pop();
+    }
+    n ??= { kind, p: new Vector3(), v: new Vector3(), color: o.color, life: 0, max: 0, size: 0, grow: 0, gravity: 0, drag: 0, rot: 0, alpha: 1, floor: -99, face: null };
+    n.kind = kind;
+    n.p.copy(p);
+    if (o.v) n.v.copy(o.v);
+    else n.v.set(0, 0, 0);
+    n.color = o.color;
+    n.life = n.max = o.max;
+    n.size = o.size;
+    n.grow = o.grow ?? 0;
+    n.gravity = o.gravity ?? 0;
+    n.drag = o.drag ?? 0;
+    n.rot = o.rot ?? 0;
+    n.alpha = o.alpha ?? 1;
+    n.floor = o.floor ?? -99;
+    n.face = o.face ?? null;
+    this.live.push(n);
+  }
+  private drop(i: number): void {
+    this.spare.push(this.live[i]!);
+    this.live[i] = this.live[this.live.length - 1]!;
+    this.live.pop();
   }
 
   /** Chispas en cono alrededor de una dirección. */
@@ -130,7 +155,7 @@ export class Particles {
       const a = yaw + (Math.random() - 0.5) * spread;
       const s = speed * (0.35 + Math.random() * 0.8);
       const el = up + (Math.random() - 0.4) * 0.9;
-      const v = new Vector3(Math.sin(a) * Math.cos(el) * s, Math.sin(el) * s, Math.cos(a) * Math.cos(el) * s);
+      const v = this.vel.set(Math.sin(a) * Math.cos(el) * s, Math.sin(el) * s, Math.cos(a) * Math.cos(el) * s);
       // Con `lead` nacen ya separadas: juntas en un punto suman un fogonazo blanco.
       this.add('spark', this.at.copy(p).addScaledVector(v, lead * (0.4 + Math.random())), {
         v,
@@ -144,7 +169,7 @@ export class Particles {
       const a = (i / n) * Math.PI * 2 + Math.random();
       this.d.set(p.x + Math.sin(a) * radius, p.y + 0.1 + Math.random() * 0.2, p.z + Math.cos(a) * radius);
       this.add('puff', this.d, {
-        v: new Vector3(Math.sin(a) * speed, 0.5 + Math.random(), Math.cos(a) * speed),
+        v: this.vel.set(Math.sin(a) * speed, 0.5 + Math.random(), Math.cos(a) * speed),
         color, size: size * (0.6 + Math.random() * 0.7), grow: size * 1.8, max: 0.4 + Math.random() * 0.4, drag: 4, alpha, rot: Math.random() * 6,
       });
     }
@@ -155,8 +180,7 @@ export class Particles {
       const o = this.live[i]!;
       o.life -= dt;
       if (o.life <= 0) {
-        this.live[i] = this.live[this.live.length - 1]!;
-        this.live.pop();
+        this.drop(i);
         continue;
       }
       const drag = Math.exp(-o.drag * dt);

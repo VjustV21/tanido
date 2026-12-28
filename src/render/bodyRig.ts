@@ -7,7 +7,8 @@ import type { SimEvent } from '../sim/events';
 import { SKIN } from '../sim/physics';
 import type { Player } from '../sim/player/player';
 import { boneMatrix, solveTwoBone } from './anim/ik';
-import { STANCE, attackPhase, blendFrom, sampleClip, type Clip, type Pose, type PoseKey } from './anim/pose';
+import { STANCE, attackPhase, sampleClip, type Clip, type Pose, type PoseKey } from './anim/pose';
+import { Blender, accent } from './anim/flow';
 import { Footing, type Gait } from './anim/footing';
 import { Slack, type Give } from './anim/slack';
 import { Batches, type Flash } from './batch';
@@ -71,7 +72,7 @@ export interface BodyDef {
 }
 const FOOT = [-0.075, 0.18] as const;
 const LANDING = { drop: 0.22, time: 0.24, bow: 14 };
-const DRAPE = { spring: 130, damp: 13, wind: 0.075, rest: 0.14, hang: -0.6, waist: [0.15, 0.12] } as const;
+const DRAPE = { spring: 130, damp: 10.5, wind: 0.075, rest: 0.14, hang: -0.6, waist: [0.15, 0.12] } as const;
 
 /** Lo que un arma necesita saber para colocarse, en espacio raíz salvo que se diga otra cosa. */
 export interface ArmFrame {
@@ -153,9 +154,8 @@ export abstract class BodyRig {
   private readonly ghost: Batches<string>;
   private readonly skin: SkinnedBody | null;
   protected readonly pose: Pose = { ...STANCE };
-  private readonly from: Pose = { ...STANCE };
-  private blend = 1;
-  private blendTime = 0.1;
+  private readonly blender = new Blender(STANCE);
+  private was = '';
   private key = '';
   protected stride = 0;
   protected lean = 0;
@@ -233,6 +233,14 @@ export abstract class BodyRig {
   protected abstract readonly shaft: number;
   /** El arma que lleva deja estela de filo y arrastra por el suelo. */
   abstract get edged(): boolean;
+  /** Cuánta estela deja lo que lleva en la mano, de 0 a 1. */
+  get streak(): number {
+    return this.edged ? 1 : 0;
+  }
+  /** Cuánto se le nota la preparación y el seguimiento de los golpes; 1 es lo común. */
+  protected get accent(): number {
+    return 1;
+  }
   /** Al correr, la punta va rozando y suelta chispas todo el rato. */
   get scrapes(): boolean {
     return this.edged;
@@ -303,19 +311,17 @@ export abstract class BodyRig {
 
     const key = p.state === 'ataque' ? `a${p.attackSerial}` : this.stance(p) || (this.rest ? p.state + this.weapon : p.state);
     if (key !== this.key) {
-      Object.assign(this.from, this.pose);
-      this.blend = 0;
-      this.blendTime = p.state === 'ataque' ? 0.05 : p.state === 'esquiva' || p.state === 'parada' ? 0.045 : this.rest ? this.drawTime : 0.13;
+      // Entrar en un golpe o en una esquiva es inmediato; salir de ellos, no.
+      const out = this.was === 'ataque' || this.was === 'esquiva' ? 0.2 : 0.15;
+      this.blender.start(this.pose, p.state === 'ataque' ? 0.05 : p.state === 'esquiva' || p.state === 'parada' ? 0.045 : this.rest ? this.drawTime : out);
       this.key = key;
+      this.was = p.state;
     }
     this.target(p, t, dt, this.pose);
     this.adorn(p, t, dt, this.pose);
     if (this.rest) this.settle(p, dt, this.rest[this.weapon] ?? {}, this.pose);
     this.quirk(dt, this.pose);
-    if (this.blend < 1) {
-      this.blend = Math.min(1, this.blend + dt / this.blendTime);
-      blendFrom(this.from, this.blend * (2 - this.blend), this.pose);
-    }
+    this.blender.apply(this.pose, dt);
     if (this.weapon !== this.armed) {
       this.armed = this.weapon;
       this.armBlend = 0;
@@ -353,7 +359,10 @@ export abstract class BodyRig {
     switch (p.state) {
       case 'ataque': {
         const def = p.attack!;
-        sampleClip(this.body.clips[def.id]!, attackPhase(def, Math.max(0, t)), o);
+        const clip = this.body.clips[def.id]!;
+        const phase = attackPhase(def, Math.max(0, t));
+        sampleClip(clip, phase, o);
+        accent(clip, phase, this.accent, o);
         if (p.charge > 0 && p.fsm.t <= ticks(def.charge!.at)) {
           const k = p.charge * 2.5;
           o.az += Math.sin(performance.now() * 0.09) * k;
@@ -651,6 +660,7 @@ export abstract class BodyRig {
     const f = Object.assign(this.armFrame, { p, t, dt, enemies, drawn, hand: handR, dir });
     this.beforeArms(f);
     this.guide(handR, 0);
+    if (!free && o.two > 0.5) this.clasp(handR, dir, dt);
     this.shift(handR, 0);
 
     this.elbowPole(0, this.flare[0], pole);
@@ -705,6 +715,25 @@ export abstract class BodyRig {
     if (flare > 0) out.lerp(this.tmpV.set(side ? 1 : -1, 0.05, 0.3).transformDirection(this.mChest), flare);
   }
 
+  /**
+   * La izquierda no suelta el asta: se acerca por ella a la derecha hasta donde llegue el brazo y, si ni
+   * así, es el arma la que se acerca. Mueve `hand`, el agarre derecho.
+   */
+  protected clasp(hand: Vector3, dir: Vector3, dt: number): void {
+    const { upper, fore, shoulder: y, shoulderL } = this.body.skeleton;
+    const reach = upper + fore - 0.012;
+    const shoulder = this.claspA.set(shoulderL, y, 0).applyMatrix4(this.mChest);
+    const left = this.claspB;
+    let g = 0.3;
+    while (g > 0.12 && left.copy(hand).addScaledVector(dir, -g).distanceTo(shoulder) > reach) g -= 0.01;
+    this.grip = damp(this.grip, g, 40, dt);
+    left.copy(hand).addScaledVector(dir, -this.grip);
+    const far = left.distanceTo(shoulder) - reach;
+    if (far > 0) hand.addScaledVector(shoulder.sub(left).normalize(), far);
+  }
+  private readonly claspA = new Vector3();
+  private readonly claspB = new Vector3();
+
   private readonly soles = [new Vector3(), new Vector3()] as const;
   /** Dónde queda cada pie, en espacio raíz: el de la postura o, si pisa de verdad, donde esté plantado. */
   private tread(p: Player, dt: number): void {
@@ -713,7 +742,7 @@ export abstract class BodyRig {
     r.set(o.rx, 0.06 + o.ry, o.rz);
     f.set(o.fx, 0.06 + o.fy, o.fz);
     if (!this.footing || Math.abs(o.flip) > 1 || p.state === 'pared') return;
-    const walking = p.state === 'suelo' && this.blend > 0.4;
+    const walking = p.state === 'suelo' && this.blender.k > 0.4;
     this.footing.update(this.soles, this.mRoot, this.inv, p.freeze > 0 ? 0 : dt, {
       stride: walking ? this.stride : null, speed: p.speed, heading: wrapAngle(Math.atan2(p.vel.x, p.vel.z) - this.yaw), grounded: p.grounded && p.state !== 'aire',
     });
@@ -768,13 +797,20 @@ export abstract class BodyRig {
     io.compose(a.p.lerp(b.p, e), a.q.slerp(b.q, e), b.s);
   }
 
+  private hips = 0;
+  /** Radianes por segundo a los que gira la cadera. */
+  private billow = 0;
   /** Faldones: péndulos amortiguados que responden a la velocidad y a los giros. */
   private emitCoat(p: Player, dt: number): void {
     const s = Math.sin(this.yaw);
     const c = Math.cos(this.yaw);
     const lx = p.vel.x * c - p.vel.z * s;
     const lz = p.vel.x * s + p.vel.z * c;
-    const whirl = p.state === 'ataque' && this.pose.spin !== 0 ? 0.55 : 0;
+    // Cada giro de cadera abre el vuelo; una vuelta entera, del todo.
+    const hips = this.yaw + (this.pose.spin + this.pose.hw) * RAD;
+    if (dt > 0) this.billow = damp(this.billow, Math.min(12, Math.abs(wrapAngle(hips - this.hips)) / dt), 14, dt);
+    this.hips = hips;
+    const whirl = Math.max(p.state === 'ataque' && this.pose.spin !== 0 ? 0.55 : 0, this.billow * 0.04);
     const tmp = this.v[12]!;
     const { spring, damp: brake, wind: catches, rest, hang, waist } = this.body.drape ?? DRAPE;
     this.body.panels.forEach(({ phi, part }, i) => {

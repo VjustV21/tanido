@@ -9,7 +9,7 @@ import {
 } from 'three';
 import type { Sway } from './anim/slack';
 
-/** Destello aditivo rgb + multiplicador extra del brillo propio. */
+/** Destello aditivo rgb + multiplicador extra del brillo propio. Negativo, en materiales con `dissolve`: la parte que ya se ha deshecho. */
 export interface Flash {
   r: number;
   g: number;
@@ -26,8 +26,9 @@ class Part {
   private readonly sway: InstancedBufferAttribute | null;
   private n = 0;
 
-  constructor(scene: Object3D, geo: BufferGeometry, mat: Material, private readonly cap: number, shadow: boolean) {
+  constructor(scene: Object3D, geo: BufferGeometry, mat: Material, private readonly cap: number, shadow: boolean, cast: Material | null) {
     this.mesh = new InstancedMesh(geo, mat, cap);
+    if (cast) this.mesh.customDepthMaterial = cast;
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.flash = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     this.flash.setUsage(DynamicDrawUsage);
@@ -68,8 +69,8 @@ class Part {
 /** Modo inmediato: cada frame se empujan matrices y al final se vuelcan. */
 export class Batches<K extends string> {
   private readonly parts = {} as Record<K, Part>;
-  constructor(scene: Object3D, geos: Record<K, BufferGeometry>, mat: Material, cap: number, shadow = true) {
-    for (const k in geos) this.parts[k] = new Part(scene, geos[k], mat, cap, shadow);
+  constructor(scene: Object3D, geos: Record<K, BufferGeometry>, mat: Material, cap: number, shadow = true, cast: Material | null = null) {
+    for (const k in geos) this.parts[k] = new Part(scene, geos[k], mat, cap, shadow, cast);
   }
   push(k: K, m: Matrix4, f: Flash = NO_FLASH, s?: Sway): void {
     this.parts[k].push(m, f, s);

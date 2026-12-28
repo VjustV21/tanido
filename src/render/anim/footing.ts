@@ -11,6 +11,8 @@ export interface Gait {
   reach: number;
   /** Rebote vertical de la cadera a la carrera. */
   bob: number;
+  /** Sus pasos solo suenan al andar, no al recolocarse en los golpes. */
+  hush?: boolean;
 }
 
 const TAU = Math.PI * 2;
