@@ -1,6 +1,5 @@
 import { Color, Matrix4, Vector3, type Object3D } from 'three';
 import { clamp, lerp } from '../../../core/math';
-import type { WeaponId } from '../../../sim/combat/types';
 import type { Player } from '../../../sim/player/player';
 import { boneMatrix } from '../../anim/ik';
 import { attackPhase, type Pose } from '../../anim/pose';
@@ -9,11 +8,8 @@ import type { Skin } from '../../clay';
 import type { Effects } from '../../fx/effects';
 import { cached } from '../../geo';
 import { LOOSE, SKELETON, SOLE, backAt, buildSkin } from './body';
-import { BAR_CLIPS, WHEEL } from './clips';
+import { BAR_CLIPS, WHEAT_CLIPS, WHEEL } from './clips';
 import { BAR, SPIKE, buildParts } from './parts';
-
-/** El Trigo entra en `WeaponId` con sus ataques: hasta entonces solo existe para el dibujo. */
-export const TRIGO = 'trigo' as unknown as WeaponId;
 
 let skin: Skin | null = null;
 /** Cuánto se cruza la Barra en la espalda. */
@@ -45,14 +41,15 @@ export function sling(): Matrix4 {
 
 /** Mario: encorvado, con la Barra a la espalda, al hombro o en las manos, y el Trigo en la boca. */
 export class MarioRig extends BodyRig {
-  protected readonly shaft = BAR.top;
-  /** La Barra está a la espalda: sin pelear un rato la guarda, y sale en cuanto ataca. */
+  /** Lo que lleva en la mano está en su sitio de reposo, la espalda o la boca: lo guarda en calma y sale en cuanto ataca. */
   stowed = false;
   /** Fuerza lo anterior: para retratarlo. */
   keep: boolean | null = null;
   private calm = 0;
   private barT = 1;
   private barTime = 0.1;
+  private spikeT = 1;
+  private spikeTime = 0.1;
   /** Andando la lleva al hombro, de 0 a 1. */
   private shoulderK = 0;
   private fx: Effects | null = null;
@@ -75,13 +72,15 @@ export class MarioRig extends BodyRig {
     super(
       scene,
       {
-        skeleton: SKELETON, parts: () => cached('mario', buildParts), skin: () => (skin ??= buildSkin()), clips: BAR_CLIPS, panels: [], sole: SOLE, loose: LOOSE,
+        skeleton: SKELETON, parts: () => cached('mario', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...BAR_CLIPS, ...WHEAT_CLIPS }, panels: [], sole: SOLE,
+        // La espiga se queda atrás y da el latigazo cuando la mano para.
+        loose: { ...LOOSE, trigo: { at: SPIKE, max: 0.42, puff: 0 } },
         // Pasos largos y sin prisa; las sandalias no patinan.
         gait: { cycle: [1.22, 0.62], full: 8.2, reach: 0.9, bob: 0.05 },
         landing: { drop: 0.3, time: 0.34, bow: 20 },
         ghost: [0.5, 0.36, 0.1], ghostly: ['bplunge', 'blh'],
       },
-      ['barra', TRIGO],
+      ['barra', 'trigo'],
     );
   }
 
@@ -104,11 +103,14 @@ export class MarioRig extends BodyRig {
   override get scrapes(): boolean {
     return false;
   }
+  protected get shaft(): number {
+    return this.weapon === 'barra' ? BAR.top : SPIKE;
+  }
   protected get free(): boolean {
-    return this.weapon !== 'barra' || this.stowed;
+    return this.stowed || (this.weapon === 'trigo' && this.rest !== null);
   }
   protected override get clearance(): number {
-    return this.restK > 0 || this.serial >= 0 ? BAR.r : 0.1;
+    return this.weapon === 'barra' && (this.restK > 0 || this.serial >= 0) ? BAR.r : 0.1;
   }
 
   // --- Posturas -------------------------------------------------------------
@@ -116,9 +118,15 @@ export class MarioRig extends BodyRig {
   private carry(stowed: boolean, time: number): void {
     this.stowed = stowed;
     this.calm = 0;
-    this.barT = 0;
-    this.barTime = time;
-    this.bar.lift();
+    if (this.weapon === 'barra') {
+      this.barT = 0;
+      this.barTime = time;
+      this.bar.lift();
+    } else {
+      this.spikeT = 0;
+      this.spikeTime = time;
+      this.spike.lift();
+    }
     this.regrip();
   }
   private sheathe(p: Player, dt: number): void {
@@ -126,7 +134,7 @@ export class MarioRig extends BodyRig {
       this.stowed = this.keep;
       return;
     }
-    const busy = !['suelo', 'aire', 'pared'].includes(p.state) || p.sim.hostiles > 0 || this.rest !== null || this.weapon !== 'barra';
+    const busy = !['suelo', 'aire', 'pared'].includes(p.state) || p.sim.hostiles > 0 || this.rest !== null;
     this.calm = busy ? 0 : this.calm + dt;
     if (busy && this.stowed) this.carry(false, p.state === 'ataque' || p.state === 'parada' ? 0.06 : 0.16);
     else if (!this.stowed && this.calm > CALM) this.carry(true, 0.36);
@@ -172,8 +180,9 @@ export class MarioRig extends BodyRig {
     Object.assign(o, {
       rhx: -0.05 - 0.03 * run, rhy: -0.6 + run * 0.12 + Math.max(0, -s) * 0.1 * run, rhz: 0.09 - s * swing,
       lhx: 0.05 + 0.03 * run, lhy: -0.6 + run * 0.12 + Math.max(0, s) * 0.1 * run, lhz: 0.09 + s * swing,
-      // Barra al hombro.
-      az: -170 + s * 3 * go, el: 46 + Math.abs(c) * 4 * go, two: 0,
+      // Barra al hombro; la espiga, de paseo y a media altura.
+      ...(this.weapon === 'barra' ? { az: -170 + s * 3 * go, el: 46 + Math.abs(c) * 4 * go } : { az: -16 + s * 6 * go, el: 52 - run * 16 + c * 4 * go, reach: 0.36, gx: -0.14, gy: -0.24 + s * 0.03 * go }),
+      two: 0,
       lx: 0.23, ly: -0.56 + run * 0.12, lz: 0.08 + s * swing,
     });
   }
@@ -239,8 +248,8 @@ export class MarioRig extends BodyRig {
   }
   protected override onDraw(): void {
     this.bar.lift();
-    this.barT = 0;
-    this.barTime = this.drawTime;
+    this.barT = this.spikeT = 0;
+    this.barTime = this.spikeTime = this.drawTime;
     this.spike.lift();
   }
 
@@ -257,7 +266,8 @@ export class MarioRig extends BodyRig {
   protected emitWeapons({ hand, dir, p, t, dt }: ArmFrame): void {
     this.wheel(p, t, dir);
     this.fists(dir);
-    if (this.free) this.m.multiplyMatrices(this.mChest, this.back);
+    const barred = this.weapon === 'barra' && !this.stowed;
+    if (!barred) this.m.multiplyMatrices(this.mChest, this.back);
     else {
       // Al apoyarse, la Barra resbala en la mano hasta dar con el suelo.
       const slip = dir.y < -0.5 ? clamp((hand.y - BAR.r * 0.5) / -dir.y - BAR.top, 0, 0.32) * this.restK : 0;
@@ -268,16 +278,17 @@ export class MarioRig extends BodyRig {
     this.bar.settle(this.m, this.barT, this.mix);
     this.barM.copy(this.m);
     this.emit('barra', this.m);
-    if (!this.free) {
+    if (barred) {
       this.tip.set(0, BAR.top, 0).applyMatrix4(this.m).applyMatrix4(this.mRoot);
       this.neck.set(0, BAR.top * 0.5, 0).applyMatrix4(this.m).applyMatrix4(this.mRoot);
     }
-    if (this.weapon === TRIGO && !this.stowed) {
-      // En la mano derecha, hacia arriba y hacia delante.
-      const up = this.held.set(0.1, 0.8, 0.6).normalize();
+    if (this.weapon === 'trigo' && !this.stowed) {
+      // En la mano derecha; en reposo, hacia arriba y hacia delante.
+      const up = this.free ? this.held.set(0.1, 0.8, 0.6).normalize() : this.held.copy(dir);
       boneMatrix(hand, this.b.copy(hand).addScaledVector(up, -1), this.wrist.set(0, -0.4, 1), this.m);
     } else this.m.multiplyMatrices(this.mHead, this.bite);
-    this.spike.settle(this.m, this.armBlend, this.mix);
+    this.spikeT = Math.min(1, this.spikeT + dt / this.spikeTime);
+    this.spike.settle(this.m, this.spikeT, this.mix);
     this.emit('trigo', this.m);
   }
 

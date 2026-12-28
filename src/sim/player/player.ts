@@ -563,6 +563,10 @@ export class Player implements Hurtbox {
       const from = ticks(h.from ?? def.startup);
       const to = ticks(h.to ?? def.startup + def.active);
       if (t <= from || t > to) continue;
+      if (h.cats) {
+        if (t === from + 1) this.sim.cats.launch(this, def, h);
+        continue;
+      }
       if (h.wave) {
         if (t === from + 1) this.sim.notes.launch(this, def, h);
         continue;
@@ -648,6 +652,8 @@ export class Player implements Hurtbox {
   }
 
   startHook(): void {
+    // El gancho de Mario son sus gatos: hacen falta los seis.
+    this.sim.cats.dismiss();
     this.hook = { ...hookCandidate(this.sim, this), mode: 'lanzar' };
     this.memory = null;
     const at = this.hookPoint();

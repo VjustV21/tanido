@@ -23,7 +23,7 @@ export function weaponProfile(w: WeaponDef): WeaponProfile {
   const all = Object.values(w.attacks);
   const chain = [...w.ground, ...w.air].map((id) => w.attacks[id]!);
   return {
-    damage: mean(all, (d) => d.hits.reduce((n, h) => n + h.damage, 0)),
+    damage: mean(all, (d) => d.hits.reduce((n, h) => n + h.damage * (h.cats?.n ?? 1), 0)),
     speed: 1000 / mean(chain, (d) => d.cancel.attack),
     reach: mean(all, reachOf),
     area: mean(all, (d) => Math.max(...d.hits.map((h) => swept(h.shape)))),

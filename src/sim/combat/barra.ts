@@ -18,7 +18,7 @@ const list: AttackDef[] = [
   {
     id: 'b1', name: 'Clonc', weapon: 'barra', step: 1,
     startup: 75, active: 70, recovery: 200,
-    hits: [light({ shape: arc(2.9, 75), damage: 10 })],
+    hits: [light({ shape: arc(2.9, 75), damage: 12 })],
     cancel: { attack: 155, jump: 145, parry: 0, move: 275 },
     next: { light: 'b2', heavy: 'blh' },
     lunge: { from: 0, to: 90, dist: 1, magnet: 2.8 },
@@ -26,7 +26,7 @@ const list: AttackDef[] = [
   {
     id: 'b2', name: 'Revés', weapon: 'barra', step: 2,
     startup: 70, active: 70, recovery: 200,
-    hits: [light({ shape: arc(2.9, 85), damage: 10 })],
+    hits: [light({ shape: arc(2.9, 85), damage: 12 })],
     cancel: { attack: 150, jump: 140, parry: 0, move: 270 },
     next: { light: 'b3', heavy: 'bllh' },
     lunge: { from: 0, to: 85, dist: 0.9, magnet: 2.8 },
@@ -34,7 +34,7 @@ const list: AttackDef[] = [
   {
     id: 'b3', name: 'Molinete', weapon: 'barra', step: 3,
     startup: 85, active: 200, recovery: 200,
-    hits: whirl(3, 85, 65, { shape: arc(2.8, 80), damage: 6, push: 1.5 }),
+    hits: whirl(3, 85, 65, { shape: arc(2.8, 80), damage: 7, push: 1.5 }),
     cancel: { attack: 275, jump: 240, parry: 0, move: 380 },
     next: { light: 'b4', heavy: 'bh3' },
     lunge: { from: 0, to: 95, dist: 0.9, magnet: 3 },
@@ -42,7 +42,7 @@ const list: AttackDef[] = [
   {
     id: 'b4', name: 'Batazo', weapon: 'barra', step: 0,
     startup: 150, active: 80, recovery: 290,
-    hits: [heavy({ shape: arc(3.1, 85), damage: 24, push: 21, lift: 4, heft: 6, hitstop: 110, bowl: 16 })],
+    hits: [heavy({ shape: arc(3.1, 85), damage: 28, push: 21, lift: 4, heft: 6, hitstop: 110, bowl: 16 })],
     cancel: { attack: 340, jump: 250, parry: 0, move: 440 },
     next: {},
     lunge: { from: 40, to: 150, dist: 1.2, magnet: 3.4 },
@@ -53,7 +53,7 @@ const list: AttackDef[] = [
     // La punta araña el suelo durante todo el arranque: cuanto más se carga, más chispas.
     id: 'bh1', name: 'A rastras', weapon: 'barra', step: 2,
     startup: 190, active: 90, recovery: 270,
-    hits: [heavy({ shape: { kind: 'box', half: [1.1, 1.5, 1.5], offset: [0, 1.2, 1.4] }, damage: 22, guardDamage: 38, push: 3, lift: 7.5 })],
+    hits: [heavy({ shape: { kind: 'box', half: [1.1, 1.5, 1.5], offset: [0, 1.2, 1.4] }, damage: 26, guardDamage: 38, push: 3, lift: 7.5 })],
     cancel: { attack: 320, jump: 270, parry: 0, move: 440, onHit: { jump: 230 } },
     next: { heavy: 'bh2', light: 'b3' },
     lunge: { from: 100, to: 195, dist: 2, magnet: 3.2 },
@@ -63,7 +63,7 @@ const list: AttackDef[] = [
   {
     id: 'bh2', name: 'Barrido de bar', weapon: 'barra', step: 3,
     startup: 160, active: 130, recovery: 260,
-    hits: [heavy({ shape: arc(3.3, 180), damage: 24, guardDamage: 38, push: 6 })],
+    hits: [heavy({ shape: arc(3.3, 180), damage: 28, guardDamage: 38, push: 6 })],
     cancel: { attack: 330, jump: 300, parry: 0, move: 440 },
     next: { heavy: 'bh3', light: 'b4' },
     lunge: { from: 30, to: 170, dist: 1.4, magnet: 4 },
@@ -72,7 +72,7 @@ const list: AttackDef[] = [
   {
     id: 'bh3', name: 'Cloncazo', weapon: 'barra', step: 0,
     startup: 240, active: 90, recovery: 340,
-    hits: [heavy({ shape: ahead(2.9, 1.6), damage: 40, guardDamage: 70, push: 17, lift: 6, heft: 7, shock: 3.6, hitstop: 130, bowl: 20 })],
+    hits: [heavy({ shape: ahead(2.9, 1.6), damage: 47, guardDamage: 70, push: 17, lift: 6, heft: 7, shock: 3.6, hitstop: 130, bowl: 20 })],
     cancel: { attack: 470, jump: 350, parry: 0, move: 580 },
     next: {},
     lunge: { from: 60, to: 240, dist: 1.8, magnet: 4.6 },
@@ -81,7 +81,7 @@ const list: AttackDef[] = [
   {
     id: 'blh', name: 'Quita de ahí', weapon: 'barra', step: 2,
     startup: 120, active: 110, recovery: 230,
-    hits: [heavy({ shape: { kind: 'box', half: [0.8, 1.1, 1.6], offset: [0, 1, 1.5] }, damage: 19, push: 16, lift: 2.5, heft: 3.5, bowl: 12 })],
+    hits: [heavy({ shape: { kind: 'box', half: [0.8, 1.1, 1.6], offset: [0, 1, 1.5] }, damage: 22, push: 16, lift: 2.5, heft: 3.5, bowl: 12 })],
     cancel: { attack: 270, jump: 240, parry: 0, move: 380 },
     next: { heavy: 'bh2', light: 'b3' },
     lunge: { from: 60, to: 200, dist: 4, magnet: 4.8 },
@@ -91,8 +91,8 @@ const list: AttackDef[] = [
     startup: 120, active: 400, recovery: 240,
     hits: [
       // Un toque por vuelta: el clip gira una cada 100 ms.
-      ...whirl(3, 120, 100, { shape: arc(3.1, 180), damage: 8, push: -4 }),
-      heavy({ from: 420, to: 500, shape: arc(3.2, 180), damage: 18, push: 11, lift: 5 }),
+      ...whirl(3, 120, 100, { shape: arc(3.1, 180), damage: 9, push: -4 }),
+      heavy({ from: 420, to: 500, shape: arc(3.2, 180), damage: 21, push: 11, lift: 5 }),
     ],
     cancel: { attack: 560, jump: 500, parry: 0, move: 660 },
     next: { heavy: 'bh3', light: 'b4' },
@@ -103,7 +103,7 @@ const list: AttackDef[] = [
   {
     id: 'blaunch', name: 'Aúpa', weapon: 'barra', step: 0,
     startup: 100, active: 100, recovery: 260,
-    hits: [heavy({ shape: { kind: 'box', half: [1.4, 1.6, 1.5], offset: [0, 1.4, 1.4] }, damage: 15, push: 0.6, lift: 13, hitstop: 65 })],
+    hits: [heavy({ shape: { kind: 'box', half: [1.4, 1.6, 1.5], offset: [0, 1.4, 1.4] }, damage: 18, push: 0.6, lift: 13, hitstop: 65 })],
     cancel: { attack: 270, jump: 200, parry: 0, move: 360, onHit: { jump: 125, attack: 230 } },
     next: {},
     lunge: { from: 0, to: 105, dist: 1, magnet: 3.2 },
@@ -112,7 +112,7 @@ const list: AttackDef[] = [
   {
     id: 'bdodge', name: 'Despiste', weapon: 'barra', step: 1,
     startup: 60, active: 100, recovery: 210,
-    hits: [light({ shape: arc(3, 110), damage: 14, push: 4.5, hitstop: 55 })],
+    hits: [light({ shape: arc(3, 110), damage: 17, push: 4.5, hitstop: 55 })],
     cancel: { attack: 180, jump: 165, parry: 0, move: 300 },
     next: { light: 'b2', heavy: 'blh' },
     lunge: { from: 0, to: 140, dist: 3.4, magnet: 4.8 },
@@ -130,7 +130,7 @@ const list: AttackDef[] = [
   {
     id: 'ba1', name: 'Clonc en alto', weapon: 'barra', aerial: true, step: 1,
     startup: 65, active: 70, recovery: 190,
-    hits: [light({ shape: arc(2.9, 100, -1.4, 2.6), damage: 9, push: 1, lift: 4 })],
+    hits: [light({ shape: arc(2.9, 100, -1.4, 2.6), damage: 11, push: 1, lift: 4 })],
     cancel: { attack: 145, jump: 135, parry: 0, move: 300 },
     next: { light: 'ba2', heavy: 'bplunge' },
     lunge: { from: 0, to: 90, dist: 0.8, magnet: 2.6 },
@@ -139,7 +139,7 @@ const list: AttackDef[] = [
   {
     id: 'ba2', name: 'Revés en alto', weapon: 'barra', aerial: true, step: 2,
     startup: 65, active: 70, recovery: 190,
-    hits: [light({ shape: arc(2.9, 100, -1.4, 2.6), damage: 9, push: 1, lift: 4 })],
+    hits: [light({ shape: arc(2.9, 100, -1.4, 2.6), damage: 11, push: 1, lift: 4 })],
     cancel: { attack: 145, jump: 135, parry: 0, move: 300 },
     next: { light: 'ba3', heavy: 'bplunge' },
     lunge: { from: 0, to: 90, dist: 0.8, magnet: 2.6 },
@@ -148,7 +148,7 @@ const list: AttackDef[] = [
   {
     id: 'ba3', name: 'Hélice', weapon: 'barra', aerial: true, step: 3,
     startup: 80, active: 250, recovery: 190,
-    hits: whirl(4, 80, 62, { shape: arc(2.8, 120, -1.5, 2.8), damage: 5, push: 0.5, lift: 4 }),
+    hits: whirl(4, 80, 62, { shape: arc(2.8, 120, -1.5, 2.8), damage: 6, push: 0.5, lift: 4 }),
     cancel: { attack: 320, jump: 270, parry: 0, move: 450 },
     next: { light: 'ba4', heavy: 'bplunge' },
     lunge: { from: 0, to: 140, dist: 0.6, magnet: 3.2 },
@@ -157,7 +157,7 @@ const list: AttackDef[] = [
   {
     id: 'ba4', name: 'Mate', weapon: 'barra', aerial: true, step: 0,
     startup: 130, active: 80, recovery: 250,
-    hits: [heavy({ shape: arc(3, 110, -2.2, 2.6), damage: 25, push: 5, lift: -24, slam: true, hitstop: 120 })],
+    hits: [heavy({ shape: arc(3, 110, -2.2, 2.6), damage: 30, push: 5, lift: -24, slam: true, hitstop: 120 })],
     cancel: { attack: 300, jump: 225, parry: 0, move: 400 },
     next: { heavy: 'bplunge' },
     lunge: { from: 0, to: 130, dist: 0.6, magnet: 3.2 },
@@ -166,7 +166,7 @@ const list: AttackDef[] = [
   {
     id: 'brelift', name: 'Otra vez', weapon: 'barra', aerial: true, step: 0,
     startup: 80, active: 90, recovery: 210,
-    hits: [light({ shape: { kind: 'box', half: [1.5, 2, 1.6], offset: [0, 1, 1.2] }, damage: 12, push: 0.5, lift: 11, hitstop: 55 })],
+    hits: [light({ shape: { kind: 'box', half: [1.5, 2, 1.6], offset: [0, 1, 1.2] }, damage: 14, push: 0.5, lift: 11, hitstop: 55 })],
     cancel: { attack: 190, jump: 170, parry: 0, move: 320 },
     next: { light: 'ba1', heavy: 'bplunge' },
     lunge: { from: 0, to: 85, dist: 0.4, magnet: 2.6 },
@@ -175,7 +175,7 @@ const list: AttackDef[] = [
   {
     id: 'bplunge', name: 'De golpe', weapon: 'barra', aerial: true, step: 0,
     startup: 100, active: 4000, recovery: 0,
-    hits: [heavy({ shape: ahead(1.5, 0.8, 0.9), damage: 11, push: 1, lift: -34, slam: true, hitstop: 35 })],
+    hits: [heavy({ shape: ahead(1.5, 0.8, 0.9), damage: 13, push: 1, lift: -34, slam: true, hitstop: 35 })],
     cancel: { attack: 9999, jump: 150, parry: 0, move: 9999 },
     next: {},
     stall: 100,
@@ -185,7 +185,7 @@ const list: AttackDef[] = [
   {
     id: 'bland', name: 'Socavón', weapon: 'barra', step: 0,
     startup: 0, active: 70, recovery: 300,
-    hits: [heavy({ shape: arc(3.9, 180, -0.8, 1.9), damage: 26, guardDamage: 46, push: 6, lift: 8, shock: 4 })],
+    hits: [heavy({ shape: arc(3.9, 180, -0.8, 1.9), damage: 31, guardDamage: 46, push: 6, lift: 8, shock: 4 })],
     cancel: { attack: 210, jump: 120, parry: 0, move: 300 },
     next: { light: 'b3', heavy: 'bh2' },
     armor: true,

@@ -21,6 +21,33 @@ const bell = (f: number, len: number) => (t: number): number => {
   return s * 0.3 * Math.min(1, t * 900);
 };
 
+/**
+ * Maullido: una voz de garganta corta que abre la boca y la cierra, «mi-a-u». Los formantes se deslizan
+ * por `mouth`, y `pitch` es la curva del tono: con eso basta para que cada gato tenga la suya.
+ */
+const meow = (len: number, pitch: readonly [number, number, number], mouth: readonly [number, number], rasp: number) => (): Voice => {
+  let phase = 0;
+  let last = 0;
+  const lp = lowNoise();
+  return (t, n) => {
+    const k = Math.min(1, t / len);
+    const bump = Math.sin(Math.min(1, k * 1.5) * Math.PI * 0.5);
+    const f0 = (k < 0.35 ? pitch[0] + (pitch[1] - pitch[0]) * (k / 0.35) : pitch[1] + (pitch[2] - pitch[1]) * ((k - 0.35) / 0.65)) * (1 + 0.012 * Math.sin(TAU * 27 * t));
+    phase += f0 * (t - last);
+    last = t;
+    const open = Math.sin(Math.min(1, Math.max(0, (k - 0.08) / 0.86)) * Math.PI) ** 0.7;
+    const f1 = 340 + (mouth[0] - 340) * open;
+    const f2 = 2300 + (mouth[1] - 2300) * bump;
+    let s = 0;
+    for (let h = 1; h <= 11; h++) {
+      const f = f0 * h;
+      s += Math.sin(TAU * phase * h) * (Math.exp(-(((f - f1) / 260) ** 2)) + 0.62 * Math.exp(-(((f - f2) / 420) ** 2)) + 0.05 / h);
+    }
+    const air = lp(0.4, n()) * rasp;
+    return (s + air * (0.4 + open)) * Math.min(1, t * 34) * Math.min(1, (len - t) * 9 > 0 ? (len - t) * 9 : 0);
+  };
+};
+
 export interface SoundDef {
   length: number;
   gain: number;
@@ -369,6 +396,29 @@ export const SOUNDS = {
       for (const [r, a, d] of pipe) s += Math.sin(TAU * F * r * (t - 0.004 * Math.exp(-t * 60))) * a * Math.exp(-t / d);
       return s * 0.5 * Math.min(1, t * 1600) + sweep(t, 300, 118, 30) * env(t, 0.001, 0.05) * 0.8 + n() * env(t, 0.0004, 0.006) * 0.6;
     };
+  }),
+  // Cuatro gatos, cuatro voces: el naranja reclama, el negro es grave y seco, la tricolor chilla y el siamés se queja largo.
+  miau0: def(0.42, 0.42, 0.05, 0.16, meow(0.4, [560, 760, 520], [980, 1700], 0.05)),
+  miau1: def(0.3, 0.42, 0.05, 0.16, meow(0.28, [390, 470, 330], [820, 1350], 0.12)),
+  miau2: def(0.26, 0.38, 0.06, 0.16, meow(0.24, [820, 1120, 900], [1250, 2300], 0.04)),
+  miau3: def(0.62, 0.4, 0.04, 0.18, meow(0.6, [470, 610, 640], [1080, 1500], 0.2)),
+  // Tres uñas seguidas sobre tela.
+  zarpa: def(0.2, 0.5, 0.12, 0.08, () => {
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      let s = 0;
+      for (let i = 0; i < 3; i++) s += t > i * 0.017 ? Math.exp(-(t - i * 0.017) / 0.02) : 0;
+      return (hp * 0.8 + x * 0.25) * s * Math.min(1, t * 900) + sweep(t, 900, 260, 22) * env(t, 0.002, 0.03) * 0.25;
+    };
+  }),
+  // El gigante: el mismo maullido, tres octavas de gato más abajo.
+  gatazo: def(1.3, 0.8, 0.02, 0.5, () => {
+    const low = meow(1.25, [118, 170, 96], [560, 980], 0.9)();
+    const chest = lowNoise();
+    return (t, n) => low(t, n) + chest(0.05, n()) * env(t, 0.08, 0.5) * 2.2 + sweep(t, 90, 44, 3) * env(t, 0.05, 0.5) * 0.7;
   }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;

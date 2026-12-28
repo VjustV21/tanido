@@ -172,3 +172,149 @@ export const BAR_CLIPS: Record<string, Clip> = {
 };
 /** Vueltas de la barra entre los dedos durante la fase activa. */
 export const WHEEL: Readonly<Record<string, number>> = { b3: 2.6, ba3: 3.6 };
+
+/**
+ * El Trigo se agita, no se golpea con él: todo sale de la muñeca y el cuerpo apenas se entera. La espiga
+ * va por detrás de la mano, así que los gestos acaban en seco para que dé el latigazo sola.
+ */
+const IDLE_HAND: Partial<Pose> = { lx: 0.2, ly: -0.6, lz: 0.1 };
+const EASY: Partial<Pose> = { two: 0, ...IDLE_HAND, rx: -0.14, rz: -0.14, fx: 0.15, fz: 0.2, hy: -0.02, hp: 0, cp: 22, kp: 2, reach: 0.4 };
+
+export const WHEAT_CLIPS: Record<string, Clip> = {
+  t1: clip(
+    [0, 'lin', { az: -30, el: 60, hw: -8, cw: -10, ...EASY }],
+    [0.55, 'out', { az: -44, el: 112, hw: -12, cw: -18, cp: 14, reach: 0.34, kw: 14 }],
+    [1, 'in', { az: -8, el: 8, hw: 6, cw: 8, cp: 26, reach: 0.6, kw: -4, fz: 0.26 }],
+    [2, 'lin', { az: 6, el: -4, cw: 14 }],
+    [3, 'io', { az: -6, el: 34, cw: 4, hw: 0, cp: 22, reach: 0.44, kw: 0 }],
+  ),
+  t2: clip(
+    [0, 'lin', { az: 30, el: 40, hw: 6, cw: 14, ...EASY }],
+    [0.55, 'out', { az: 62, el: 74, hw: 12, cw: 26, cp: 16, reach: 0.36, kw: -14 }],
+    [1, 'in', { az: 10, el: 6, hw: -2, cw: -6, cp: 26, reach: 0.6, kw: 2, fz: 0.26 }],
+    [2, 'lin', { az: -26, el: 2, cw: -16 }],
+    [3, 'io', { az: -30, el: 40, cw: -6, hw: 0, cp: 22, reach: 0.44, kw: 0 }],
+  ),
+  // Dos sacudidas, como quien llama a cenar.
+  t3: clip(
+    [0, 'lin', { az: -40, el: 50, cw: -10, ...EASY }],
+    [0.3, 'out', { az: 20, el: 84, cw: 10, reach: 0.44 }],
+    [0.62, 'io', { az: -46, el: 96, cw: -22, cp: 14, reach: 0.38, kw: 12 }],
+    [1, 'in', { az: 0, el: 6, cw: 12, cp: 28, reach: 0.62, kw: -4, fz: 0.3 }],
+    [2, 'lin', { az: 24, el: -6, cw: 18 }],
+    [3, 'io', { az: 0, el: 40, cw: 0, cp: 22, reach: 0.44, kw: 0 }],
+  ),
+  // Molinete por encima de la cabeza y señala con todo el brazo.
+  t4: clip(
+    [0, 'lin', { az: -40, el: 80, cw: -10, ...EASY }],
+    [0.4, 'out', { az: -150, el: 120, cw: -26, cp: 8, reach: 0.5, gy: 0.02 }],
+    [0.7, 'io', { az: -30, el: 130, cw: -34, cp: 2, hy: 0.02, ry: 0.06, reach: 0.52, kw: 20 }],
+    [1, 'in', { az: 0, el: 2, cw: 16, hp: 8, cp: 30, hy: -0.14, hz: 0.06, ry: 0, reach: 0.64, kw: -8, fz: 0.42, rz: -0.3 }],
+    [2, 'lin', { el: -10, cw: 20 }],
+    [3, 'io', { el: 36, cw: 0, hp: 0, cp: 22, hy: -0.02, hz: 0, reach: 0.44, kw: 0, fz: 0.2, rz: -0.14 }],
+  ),
+  // Silba con dos dedos y baja la espiga como una bandera de salida.
+  th1: clip(
+    [0, 'lin', { az: -20, el: 70, ...EASY }],
+    [0.45, 'out', { az: -12, el: 128, cp: 4, hp: -6, reach: 0.52, lx: -0.12, ly: -0.02, lz: 0.26, kp: -4, ry: 0.05 }],
+    [0.8, 'io', { el: 138, cp: 0 }],
+    [1, 'in', { az: 0, el: 0, hp: 10, cp: 30, hy: -0.16, reach: 0.62, lx: 0.4, ly: -0.3, lz: -0.2, ry: 0, fz: 0.4, rz: -0.34 }],
+    [2, 'lin', { el: -14 }],
+    [3, 'io', { el: 30, hp: 0, cp: 22, hy: -0.02, reach: 0.44, ...IDLE_HAND, fz: 0.2, rz: -0.14, kp: 2 }],
+  ),
+  // Se lleva la espiga hacia el pecho: venid.
+  th2: clip(
+    [0, 'lin', { az: 0, el: 20, reach: 0.6, ...EASY }],
+    [0.5, 'out', { az: 0, el: 4, reach: 0.64, cp: 30, hz: 0.06, fz: 0.36 }],
+    [1, 'in', { az: -30, el: 96, reach: 0.3, cp: 10, hp: -6, hz: -0.08, cw: -14, rz: -0.32 }],
+    [2, 'lin', { az: -50, el: 120, cp: 6 }],
+    [3, 'io', { az: -20, el: 50, reach: 0.42, cp: 22, hp: 0, hz: 0, cw: 0, rz: -0.14 }],
+  ),
+  tagarra: clip(
+    [0, 'lin', { az: -30, el: 80, ...EASY }],
+    [0.55, 'out', { az: -60, el: 124, cw: -24, cp: 10, reach: 0.36, kw: 18 }],
+    [1, 'in', { az: 0, el: 2, cw: 14, cp: 28, reach: 0.64, kw: -4, fz: 0.32 }],
+    // Dibuja un corro con la punta: ese, ese.
+    [1.5, 'lin', { az: 18, el: 14 }],
+    [2, 'lin', { az: 0, el: 22 }],
+    [2.5, 'lin', { az: -16, el: 6 }],
+    [3, 'io', { az: -4, el: 34, cw: 0, cp: 22, reach: 0.44, kw: 0 }],
+  ),
+  // De lado a lado, uno por uno.
+  tlh: clip(
+    [0, 'lin', { az: -70, el: 40, cw: -20, ...EASY }],
+    [0.6, 'out', { az: -100, el: 54, hw: -16, cw: -40, cp: 14, reach: 0.46, kw: 30 }],
+    [1, 'in', { az: -44, el: 8, cw: -14, cp: 26, reach: 0.62, kw: 8, fz: 0.3 }],
+    [2, 'lin', { az: 64, el: 4, hw: 14, cw: 34, kw: -18 }],
+    [3, 'io', { az: 10, el: 36, hw: 0, cw: 4, cp: 22, reach: 0.44, kw: 0 }],
+  ),
+  // Mira al cielo y tira de él.
+  tllh: clip(
+    [0, 'lin', { az: 0, el: 70, ...EASY }],
+    [0.6, 'out', { az: 0, el: 96, cp: -12, hp: -8, kp: 26, reach: 0.64, gy: 0.1, ry: 0.05 }],
+    [1, 'in', { az: 0, el: -8, cp: 32, hp: 8, kp: -4, reach: 0.6, gy: -0.12, hy: -0.14, ry: 0, fz: 0.3 }],
+    [2, 'lin', { el: -24 }],
+    [3, 'io', { el: 34, cp: 22, hp: 0, kp: 2, hy: -0.02, reach: 0.44 }],
+  ),
+  tlaunch: clip(
+    [0, 'lin', { az: -10, el: -10, ...EASY }],
+    [0.6, 'out', { az: 0, el: -52, cp: 34, hp: 10, hy: -0.2, reach: 0.5, kp: -10 }],
+    [1, 'in', { az: 0, el: 30, cp: 10, hp: 0, hy: -0.06, reach: 0.6, kp: 4 }],
+    [2, 'lin', { el: 104, cp: -14, hp: -6, hy: 0.06, ry: 0.08, kp: 14, lx: 0.4, ly: -0.36 }],
+    [3, 'io', { el: 70, cp: 16, hp: 0, hy: 0, ry: 0, kp: 4, reach: 0.44, ...IDLE_HAND }],
+  ),
+  tdodge: clip(
+    [0, 'lin', { az: -120, el: 10, hy: -0.2, ...EASY, hp: 12 }],
+    [1, 'in', { az: -20, el: 6, cw: 12, cp: 28, reach: 0.62, rz: -0.44, fz: 0.4, hy: -0.18 }],
+    [2, 'lin', { az: 40, el: 4, cw: 26 }],
+    [3, 'io', { az: 0, el: 36, cw: 0, hp: 0, cp: 22, hy: -0.02, reach: 0.44, rz: -0.14, fz: 0.2 }],
+  ),
+  tcontra: clip(
+    [0, 'lin', { az: 0, el: 60, ...EASY }],
+    [0.6, 'out', { az: 0, el: 40, reach: 0.24, cp: 36, hp: 12, hy: -0.24, spin: -30, lx: 0.12, ly: -0.3, lz: 0.2 }],
+    [1, 'in', { az: -60, el: 14, reach: 0.64, cp: -4, hp: -4, hy: -0.04, spin: 60, lx: 0.58, ly: 0, lz: 0, rz: -0.24, fz: 0.24 }],
+    [2, 'lin', { spin: 360, az: -70, el: 30, cp: -8 }],
+    [3, 'io', { spin: 360, az: 0, el: 40, cp: 22, hp: 0, hy: -0.02, reach: 0.44, ...IDLE_HAND }],
+  ),
+
+  ta1: clip(
+    [0, 'lin', { az: -20, el: 100, ...EASY, hy: 0, cp: 12, ry: 0.36, rz: -0.24, fy: 0.42, fz: 0.18 }],
+    [0.55, 'out', { az: -20, el: 124, cp: 0, kp: 16, reach: 0.54 }],
+    [1, 'in', { az: 0, el: -10, cp: 28, kp: -10, reach: 0.6, lx: 0.44, ly: -0.2 }],
+    [2, 'lin', { el: -30 }],
+    [3, 'io', { el: 30, cp: 14, kp: 0, reach: 0.46 }],
+  ),
+  ta2: clip(
+    [0, 'lin', { az: 30, el: 80, ...EASY, hy: 0, cp: 12, ry: 0.46, rz: -0.1, fy: 0.34, fz: 0.12 }],
+    [0.55, 'out', { az: 40, el: 120, cw: 18, cp: 0, kp: 16, reach: 0.54 }],
+    [1, 'in', { az: 4, el: -10, cw: -6, cp: 28, kp: -10, reach: 0.6, lx: 0.44, ly: -0.2 }],
+    [2, 'lin', { az: -14, el: -30, cw: -12 }],
+    [3, 'io', { az: 0, el: 30, cw: 0, cp: 14, kp: 0, reach: 0.46 }],
+  ),
+  ta3: clip(
+    [0, 'lin', { az: 0, el: 90, ...EASY, hy: 0, cp: 12, ry: 0.4, rz: -0.3, fy: 0.46, fz: 0.16 }],
+    [0.65, 'out', { el: 150, cp: -20, hp: -10, kp: 20, reach: 0.6, ry: 0.56, fy: 0.6 }],
+    [1, 'in', { el: -30, cp: 38, hp: 18, kp: -20, reach: 0.62, lx: 0.5, ly: 0 }],
+    [2, 'lin', { el: -60, cp: 44 }],
+    [3, 'io', { el: 20, cp: 14, hp: 0, kp: 0, reach: 0.46 }],
+  ),
+  // Los gatos lo botan hacia arriba.
+  trelift: clip(
+    [0, 'lin', { az: 0, el: -30, ...EASY, hy: 0, ry: 0.5, fy: 0.56, cp: 30 }],
+    [0.6, 'out', { el: -60, cp: 40, hp: 14, ry: 0.62, fy: 0.68 }],
+    [1, 'in', { el: 20, cp: 6, hp: 0, reach: 0.6, flip: 0, ry: 0.1, fy: 0.16 }],
+    [2, 'lin', { el: 100, cp: -20, flip: 200, ry: 0.5, fy: 0.5, lx: 0.5, ly: 0 }],
+    [2.5, 'out', { flip: 350 }],
+    [3, 'io', { el: 70, flip: 360, cp: 10, ...IDLE_HAND }],
+  ),
+  // Tumbado en el aire, dirige el chaparrón.
+  tllueve: clip(
+    [0, 'lin', { az: 0, el: 90, ...EASY, hy: 0, ry: 0.4, fy: 0.44 }],
+    [0.6, 'out', { el: 140, cp: -16, hp: -10, kp: 22, reach: 0.62, ry: 0.6, rz: -0.2, fy: 0.62, fz: 0.2 }],
+    [1, 'in', { el: -40, cp: 30, hp: 34, kp: -26, reach: 0.62, ry: 0.36, rz: -0.6, fy: 0.3, fz: -0.4, lx: 0.52, ly: 0.05, lz: -0.1 }],
+    [1.5, 'lin', { az: -24, el: -34 }],
+    [2, 'lin', { az: 24, el: -34 }],
+    [2.4, 'io', { az: -10, el: -30 }],
+    [3, 'io', { az: 0, el: 30, cp: 14, hp: 4, kp: 0, reach: 0.46 }],
+  ),
+};

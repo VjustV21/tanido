@@ -322,6 +322,16 @@ export class Enemy implements Hurtbox {
     return res;
   }
 
+  /** Zarpazo de un gato que lleva encima: duele, pero no interrumpe ni remata. */
+  scratch(damage: number): void {
+    this.sinceHit = 0;
+    this.hp = Math.max(Math.min(this.hp, Math.max(1, this.hpFloor)), this.hp - damage);
+  }
+  /** Lo que pesan los gatos colgados: de 1 (ninguno) a 0,3. No toca los tiempos de sus golpes, para que se lean igual. */
+  private get burden(): number {
+    return Math.max(0.3, 1 - 0.2 * this.sim.cats.on(this));
+  }
+
   /** Un ataque deja un sello. Una nota larga vuelve a sellar pasado un rato. */
   addSeal(serial: number): boolean {
     if (serial === this.sealBy && SEAL_LIFE - this.sealLeft < SEAL_AGAIN && this.seals > 0) return false;
@@ -476,7 +486,7 @@ export class Enemy implements Hurtbox {
     }
 
     const seen = this.sim.inView(this.pos);
-    this.cooldown -= scale;
+    this.cooldown -= scale * this.burden;
     if (this.cooldown <= 0 && d < 15) {
       if (director.request(this.id, seen)) {
         this.engage = 0;
@@ -533,6 +543,7 @@ export class Enemy implements Hurtbox {
   }
 
   steer(yaw: number, speed: number, scale: number): void {
+    speed *= this.burden;
     const acc = 38 * DT * scale;
     this.vel.x = moveToward(this.vel.x, Math.sin(yaw) * speed, acc);
     this.vel.z = moveToward(this.vel.z, Math.cos(yaw) * speed, acc);
@@ -567,7 +578,7 @@ export class Enemy implements Hurtbox {
     const l = atk.lunge;
     if (l && t > ticks(l.from) && t <= ticks(l.to)) {
       // Llega al jugador, no lo atraviesa.
-      const reach = clamp(distXZ(this.pos, p.pos) - 1.1, 0, l.dist);
+      const reach = clamp(distXZ(this.pos, p.pos) - 1.1, 0, l.dist) * this.burden;
       const speed = Math.min(l.dist / ((l.to - l.from) / 1000), reach / (DT * (l.timed ? Math.max(1, ticks(l.to) - t + 1) : 3)));
       this.vel.x = Math.sin(this.yaw) * speed;
       this.vel.z = Math.cos(this.yaw) * speed;

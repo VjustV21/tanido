@@ -269,6 +269,8 @@ export class AudioEngine {
 
   private readonly say = (name: SoundName, o?: PlayOptions): void => this.play(name, o);
   private weapon: WeaponId = 'badajo';
+  /** Cuándo maulló el último. */
+  private mewed = 0;
   /** Arma cuyo timbre llevan los próximos impactos. */
   setWeapon(w: WeaponId): void {
     this.weapon = w;
@@ -310,13 +312,31 @@ export class AudioEngine {
         break;
       case 'repique':
         if (e.on) this.play('burst');
+        if (e.on && VOICES[this.weapon].ring) this.play(VOICES[this.weapon].ring!, { gain: 1.1, delay: 0.12 });
         else this.play('toll', { rate: 0.8, gain: 0.7 });
         if (this.horn) {
           if (e.on) this.horn.play(ringingPhrase(this.chordIn, this.music?.beat ?? 0), 0, 'melodía');
           else this.horn.cut('melodía', 0.3);
         }
         break;
+      case 'cat':
+        // Seis a la vez serían un corral: como mucho, uno cada décima de segundo.
+        if (!e.on) this.play('dodge', { at: e.pos, gain: 0.16, rate: 1.9 });
+        else if (this.ctx && this.ctx.currentTime - this.mewed > 0.1) {
+          this.mewed = this.ctx.currentTime;
+          this.play((['miau0', 'miau1', 'miau2', 'miau3'] as const)[e.coat]!, { at: e.pos, gain: 0.75 });
+        }
+        break;
+      case 'collect':
+        this.play('clonc', { at: e.pos, gain: 0.5 + e.count * 0.2, rate: 1 - e.count * 0.14 });
+        this.play('zarpa', { at: e.pos, gain: 0.8, rate: 0.75 });
+        if (e.count >= 3) this.play('boom', { at: e.pos, gain: 0.7 });
+        break;
       case 'echo':
+        if (VOICES[this.weapon].echo) {
+          VOICES[this.weapon].echo!(this.say, e.pos);
+          break;
+        }
         this.play('echo', { at: e.pos });
         break;
       case 'shot':
@@ -352,6 +372,10 @@ export class AudioEngine {
         this.horn?.cut('solo', 0.12);
         break;
       case 'seal':
+        if (e.claw) {
+          this.play('zarpa', { at: e.pos, gain: 0.5, rate: 1.3 + e.count * 0.2 });
+          break;
+        }
         this.play('glass', { at: e.pos, gain: 0.55, rate: 2 ** ([0, 4, 7][e.count - 1]! / 12) });
         break;
       case 'detonate': {

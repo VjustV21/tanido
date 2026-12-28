@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import type { Look } from '../../look';
-import { MarioRig, TRIGO } from './rig';
+import { MarioFlair } from './flair';
+import { MarioRig } from './rig';
 
 const WHEAT = new Color(1, 0.68, 0.18);
 const HOT = new Color(1.15, 0.86, 0.42);
@@ -26,9 +27,10 @@ export const MARIO_LOOK: Look = {
       az: -62, el: -74, two: 0, rhx: -0.13, rhy: -0.43, rhz: 0.27, lhx: 0.09, lhy: -0.585, lhz: 0.09,
       rx: -0.13, rz: 0, fx: 0.17, fz: 0.13,
     },
-    [TRIGO]: {
+    trigo: {
       ...SLOUCH, hw: 6, hr: -2, cw: 2, cr: 1, kw: -6, two: 0, rhx: -0.09, rhy: -0.34, rhz: 0.3, lhx: 0.07, lhy: -0.6, lhz: 0.05,
       rx: -0.13, rz: 0.06, fx: 0.15, fz: -0.03,
     },
-  } as Look['rest'],
+  },
+  flair: (scene, fx, rig) => new MarioFlair(scene, fx, rig as MarioRig),
 };

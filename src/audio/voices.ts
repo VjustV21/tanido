@@ -26,7 +26,20 @@ export interface WeaponVoice {
   /** Onda en el suelo, y gancho, si no suenan como los de siempre. */
   shock?(play: Play, at: { x: number; z: number }, radius: number): void;
   cast?: PlayOptions & { name: SoundName };
+  /** Segundo golpe del Repique, si no es el eco de siempre; `ring`, al abrirlo. */
+  echo?(play: Play, at: { x: number; z: number }): void;
+  ring?: SoundName;
 }
+
+/** Los gatos suenan igual lleve Mario lo que lleve: gancho y Repique son cosa suya. */
+const CATS: Pick<WeaponVoice, 'cast' | 'echo' | 'ring'> = {
+  cast: { name: 'miau2', gain: 1.2, rate: 1.1 },
+  echo(play, at) {
+    play('zarpa', { at, gain: 1.1, rate: 0.55 });
+    play('thump', { at, gain: 0.5, rate: 0.8 });
+  },
+  ring: 'gatazo',
+};
 
 /** Segundos hasta el contacto de un ataque. */
 export const contactOf = (id: string): number => {
@@ -109,6 +122,7 @@ export const VOICES: Record<WeaponId, WeaponVoice> = {
     cast: { name: 'glass', rate: 0.75, gain: 1.2 },
   },
   barra: {
+    ...CATS,
     draw: 'clonc',
     swing: (play, e) => play(e.power === 'ligero' ? 'whooshL' : 'whooshH', { rate: e.power === 'ligero' ? 1.35 : 1.25 }),
     // El tubo canta siempre; en los fuertes, más grave, más alto y con cuerpo debajo.
@@ -125,5 +139,19 @@ export const VOICES: Record<WeaponId, WeaponVoice> = {
       play('clonc', { at, gain: 1, rate: 0.72 });
       play('boom', { at, gain: 0.8, rate: 1.25 - radius * 0.07 });
     },
+  },
+  trigo: {
+    ...CATS,
+    draw: 'whooshL',
+    // La espiga corta el aire: fina y aguda. Quien suena de verdad es el gato.
+    swing: (play, e) => play('whooshL', { rate: e.power === 'ligero' ? 2 : 1.6, gain: 0.6 }),
+    hit(play, e) {
+      const at = e.pos;
+      const light = e.power === 'ligero';
+      play('zarpa', { at, gain: light ? 0.9 : 1.2, rate: light ? 1.1 : 0.85 });
+      play('thump', { at, gain: light ? 0.35 : 0.7, rate: 1.35 });
+      if (e.power === 'devastador') play('gatazo', { at, gain: 0.8, rate: 1.5 });
+    },
+    shock: (play, at, radius) => play('boom', { at, gain: 0.6, rate: 1.4 - radius * 0.07 }),
   },
 };

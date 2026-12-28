@@ -48,7 +48,12 @@ export type SimEvent =
   /** Onda que sale; `waveEnd`, que se apaga contra algo. */
   | { type: 'waveOut'; pos: Vec3; yaw: number; attack: string }
   | { type: 'waveEnd'; pos: Vec3; yaw: number }
-  | { type: 'seal'; targetId: number; pos: Vec3; count: number }
+  /** Llega un gato, o se va en una nube de polvo. */
+  | { type: 'cat'; on: boolean; pos: Vec3; coat: number }
+  /** `claw`: no es un sello de Yugen, es un arañazo. */
+  | { type: 'seal'; targetId: number; pos: Vec3; count: number; claw?: boolean }
+  /** La Barra cobra los arañazos que hubiera. */
+  | { type: 'collect'; pos: Vec3; count: number; yaw: number }
   | { type: 'detonate'; pos: Vec3; count: number; radius: number; yaw: number }
   | { type: 'dodge'; pos: Vec3; yaw: number; air: boolean }
   /** Un duelista se quita de encima. */

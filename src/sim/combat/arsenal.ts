@@ -3,6 +3,7 @@ import { BARRA } from './barra';
 import { CUERDAS } from './cuerdas';
 import { MERIDIANA } from './meridiana';
 import type { AttackDef, WeaponId } from './types';
+import { TRIGO } from './trigo';
 import { VIGILIA } from './vigilia';
 
 type Roots = Record<keyof typeof ROOTS, string>;
@@ -22,8 +23,8 @@ export interface WeaponDef {
   close?: { id: string; range: number };
   /** Ligero que enlaza al llegar desde la otra arma en mitad de un combo. Sin él, sigue la cadena. */
   relay?: { ground: string; air: string };
-  /** Sellos: esta arma los deja al acertar o los detona. */
-  seals?: 'deja' | 'detona';
+  /** Marcas en el enemigo: sellos que esta arma deja o detona, o arañazos que deja (`araña`) o cobra. */
+  seals?: 'deja' | 'detona' | 'araña' | 'cobra';
 }
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
@@ -73,7 +74,17 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       light: 'b1', heavy: 'bh1', launcher: 'blaunch', airLight: 'ba1', airHeavy: 'bplunge', airLauncher: 'brelift',
       dodgeLight: 'bdodge', counter: 'bcontra',
     },
-    ground: ['b1', 'b2', 'b3', 'b4'], air: ['ba1', 'ba2', 'ba3', 'ba4'], finish: ['bh1', 'blh', 'bllh', 'bh3'],
+    ground: ['b1', 'b2', 'b3', 'b4'], air: ['ba1', 'ba2', 'ba3', 'ba4'], finish: ['bh1', 'blh', 'bllh', 'bh3'], seals: 'cobra',
+  },
+  trigo: {
+    id: 'trigo', name: 'Trigo', style: 'señala y araña',
+    about: 'Una espiga larga y flexible. Al agitarla acuden gatos, nunca más de seis, y van a por lo que señala.',
+    attacks: TRIGO,
+    roots: {
+      light: 't1', heavy: 'th1', launcher: 'tlaunch', airLight: 'ta1', airHeavy: 'tllueve', airLauncher: 'trelift',
+      dodgeLight: 'tdodge', counter: 'tcontra',
+    },
+    ground: ['t1', 't2', 't3', 't4'], air: ['ta1', 'ta2', 'ta3', 'ta3'], finish: ['th1', 'tlh', 'tllh', 'th2'], seals: 'araña',
   },
 };
 

@@ -118,6 +118,21 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('bdodge'), ...keys(['dodge', 'light']), note: 'Barrido largo al salir de la esquiva.' },
     { name: nm('bcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
   ],
+  trigo: [
+    { name: 'Cadena de cuatro', ...keys(['light', 'light', 'light', 'light']), note: `${nm('t1')}, ${nm('t2')}, ${nm('t3')} y ${nm('t4')}. Cada gato salta a lo que señalas y araña.` },
+    { name: 'Dejar marcas', input: () => 'acierta con un gato', note: 'Cada llamada deja una, hasta tres por enemigo. Duran ocho segundos. La Barra las cobra con más daño y empuje.' },
+    { name: nm('th1'), ...keys(['heavy']), note: 'Cinco gatos en línea recta, arrollándolo todo.' },
+    { name: nm('tagarra'), ...keys(['heavy'], { hold: true }), note: 'Cuatro gatos se cuelgan de un enemigo cuatro segundos: anda y ataca mucho menos.' },
+    { name: nm('tlh'), ...keys(['light', 'heavy']), note: 'Cuatro gatos, cada uno a un enemigo distinto.' },
+    { name: nm('tllh'), ...keys(['light', 'light', 'heavy']), note: 'Caen del cielo sobre el grupo.' },
+    { name: nm('th2'), ...keys(['heavy', 'heavy']), note: 'La estampida vuelve hacia ti y te trae a los de lejos.' },
+    { name: nm('tlaunch'), ...keys(['launcher']), note: 'Lo levantan entre todos. Mantén el botón para subir con él.' },
+    { name: 'Cadena aérea', ...keys(['light', 'light', 'light'], { air: true }), note: `${nm('ta1')}, ${nm('ta2')} y ${nm('ta3')}. Llueven gatos, que siempre caen de pie.` },
+    { name: nm('trelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
+    { name: nm('tllueve'), ...keys(['heavy'], { air: true }), note: 'Seis gatos a la vez sobre lo que haya debajo.' },
+    { name: nm('tdodge'), ...keys(['dodge', 'light']), note: 'Dos gatos cubren la retirada.' },
+    { name: nm('tcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia, en todo el corro.' },
+  ],
 };
 
 const RESONANCE: readonly Move[] = [

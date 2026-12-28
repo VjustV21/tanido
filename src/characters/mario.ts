@@ -8,9 +8,9 @@ export const MARIO: Character = {
     phrase: '«¿Ya es de noche? Pues entonces me he levantado pronto».',
     style: 'Rápido y disperso',
     difficulty: { level: 2, word: 'Exigente' },
-    intro: 'Se quedó dormido antes de que se parara el tiempo y nadie le avisó. Tiene una barra, y sueño.',
-    relay: 'Cambia en mitad del combo: la otra arma sigue desde el mismo paso.',
-    repique: 'cada golpe suena dos veces, nada te interrumpe y curas el doble',
+    intro: 'Se quedó dormido antes de que se parara el tiempo y nadie le avisó. Tiene una barra, una espiga de trigo y más gatos de los que ha pedido.',
+    relay: 'Los gatos marcan y la Barra cobra: cambia en mitad del combo.',
+    repique: 'un gato gigante remata cada golpe de un zarpazo, nada te interrumpe y curas el doble',
   },
   accent: { base: '#e2ad35', light: '#f3d584' },
   greet(audio) {

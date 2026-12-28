@@ -13,7 +13,7 @@ export type HitShape =
       offset: readonly [number, number, number];
     };
 
-export type WeaponId = 'badajo' | 'cuerdas' | 'meridiana' | 'vigilia' | 'barra';
+export type WeaponId = 'badajo' | 'cuerdas' | 'meridiana' | 'vigilia' | 'barra' | 'trigo';
 export type Power = 'ligero' | 'pesado' | 'devastador';
 
 /** El golpe no nace pegado al cuerpo: viaja como una onda y busca al objetivo con un giro suave. */
@@ -58,10 +58,24 @@ export interface HitWindow {
   shock?: number;
   /** Se lanza a distancia al abrirse la ventana. `shape` solo da su volumen aproximado. */
   wave?: WaveDef;
+  /** Llama a los gatos al abrirse la ventana: el golpe lo da cada uno donde llegue. */
+  cats?: CatOrder;
   /** El alcance crece desde un tercio hasta el completo mientras dura la ventana. */
   grow?: boolean;
   /** Aturde este tiempo a quien no tenga guardia y siga en el suelo. */
   stun?: number;
+}
+
+/** Qué hacen los gatos que acuden y cuántos se piden (nunca hay más de seis). */
+export interface CatOrder {
+  /** Saltar a lo señalado, correr en línea, colgarse, levantar entre todos, caer del cielo o abrirse en corro. */
+  mode: 'salta' | 'estampida' | 'agarra' | 'aupa' | 'llueve' | 'corro';
+  n: number;
+  /** Cada uno a un enemigo distinto, si los hay. */
+  spread?: boolean;
+  /** Estampida: metros que corren o, si vuelven, desde qué distancia como poco. */
+  range?: number;
+  back?: number;
 }
 
 export type CancelKind = 'attack' | 'jump' | 'dodge' | 'parry' | 'move';

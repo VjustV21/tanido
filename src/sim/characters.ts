@@ -54,14 +54,13 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     thaw: { ms: 130, parry: true },
   },
   mario: {
-    // El Trigo aún no existe: de momento solo tiene la Barra.
-    id: 'mario', name: 'Mario', weapons: ['barra', 'barra'], echo: { delay: 9, share: 0.4 },
+    id: 'mario', name: 'Mario', weapons: ['barra', 'trigo'], echo: { delay: 9, share: 0.5 },
     // Arranca y frena con pereza; esquivar es otra cosa.
-    handling: { barra: { speed: 1, start: 0.8, stop: 0.85, turn: 0.95, load: 0 } },
+    handling: { barra: { speed: 1, start: 0.8, stop: 0.85, turn: 0.95, load: 0 }, trigo: { speed: 1, start: 0.85, stop: 0.9, turn: 1, load: 0 } },
     dodge: { ms: 250, dist: 5.1, burst: 1.4 }, thaw: { ms: 60, parry: false },
   },
 };
-/** Los que se pueden elegir. A Mario le falta su segunda arma. */
+/** Los que se pueden elegir. A Mario le faltan los menús. */
 export const CHARACTER_IDS: readonly CharacterId[] = (Object.keys(CHARACTERS) as CharacterId[]).filter((id) => id !== 'mario');
 /** Con quien se empieza y a quien pertenecen las partidas de antes de que hubiera más. */
 export const MAIN: CharacterId = 'tanedora';

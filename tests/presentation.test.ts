@@ -3,7 +3,7 @@ import { BOSS, LAYERS, STEPS, STEPS_PER_BAR, chordAt, hitNote, mix, notesAt, WAL
 import { DEFAULT_BINDINGS, mergeBindings } from '../src/input/bindings';
 import { CLIPS, STANCE, sampleClip } from '../src/render/anim/pose';
 import { PLAYED, degree, longNote, phraseOf, ringingPhrase } from '../src/audio/phrases';
-import { BAR_CLIPS } from '../src/render/characters/mario/clips';
+import { BAR_CLIPS, WHEAT_CLIPS } from '../src/render/characters/mario/clips';
 import { HORN_CLIPS, SWORD_CLIPS } from '../src/render/characters/yugen/clips';
 import { WHIP_CLIPS } from '../src/render/whips/clips';
 import { ATTACKS } from '../src/sim/combat/arsenal';
@@ -96,7 +96,7 @@ describe('frases del saxofón', () => {
 
 describe('presentación completa', () => {
   it('cada ataque de cada arma tiene su animación', () => {
-    const clips = { badajo: CLIPS, cuerdas: WHIP_CLIPS, meridiana: SWORD_CLIPS, vigilia: HORN_CLIPS, barra: BAR_CLIPS };
+    const clips = { badajo: CLIPS, cuerdas: WHIP_CLIPS, meridiana: SWORD_CLIPS, vigilia: HORN_CLIPS, barra: BAR_CLIPS, trigo: WHEAT_CLIPS };
     for (const [id, a] of Object.entries(ATTACKS)) expect(clips[a.weapon][id], id).toBeDefined();
   });
   it('mientras Yugen ataca con Vigilia, la boquilla está en la boca en el contacto', () => {

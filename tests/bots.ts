@@ -66,7 +66,7 @@ const PLANS: Record<Hand, ActionName[]> = {
 };
 
 /** Desde dónde empieza a pegar con cada arma. */
-const REACH: Record<WeaponId, number> = { badajo: 4, cuerdas: 6, meridiana: 4.4, vigilia: 8, barra: 4 };
+const REACH: Record<WeaponId, number> = { badajo: 4, cuerdas: 6, meridiana: 4.4, vigilia: 8, barra: 4, trigo: 7.5 };
 
 /** Una partida entera de oleadas. */
 export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', seed = 7, limit = 900, who: CharacterId = MAIN) {

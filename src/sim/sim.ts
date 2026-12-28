@@ -1,5 +1,6 @@
 import { distXZ, v3, wrapAngle, yawTo, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
+import { CatField } from './cats';
 import { ticks } from '../core/time';
 import type { InputFrame } from '../input/actions';
 import { CHARACTERS, MAIN, type CharacterDef, type CharacterId } from './characters';
@@ -55,6 +56,11 @@ export const DETONATION: readonly { radius: number; hit: HitWindow }[] = (
   radius, hit: { shape: { kind: 'sphere', radius: 0, offset: [0, 0, 0] }, damage, guardDamage, hitstop, push, lift, power },
 }));
 
+/** Lo que suma la Barra según los arañazos: daño y empuje. Con tres, el ligero sale rodando. */
+export const CLAW_BONUS: readonly { damage: number; push: number; bowl?: number }[] = [
+  { damage: 15, push: 3 }, { damage: 36, push: 6 }, { damage: 64, push: 10, bowl: 24 },
+];
+
 /** Estado completo del juego. Determinista: misma semilla y mismas entradas, mismo resultado. */
 export class Simulation {
   tick = 0;
@@ -68,6 +74,7 @@ export class Simulation {
   readonly repique = new Repique();
   readonly projectiles: ProjectileField;
   readonly notes: NoteField;
+  readonly cats: CatField;
   readonly waves: WaveRunner;
   readonly rings: RingField;
   /** Por dónde rondan los enemigos si nadie dice otra cosa. */
@@ -103,6 +110,7 @@ export class Simulation {
     this.debris = new DebrisField(physics, this.rng);
     this.projectiles = new ProjectileField(this);
     this.notes = new NoteField(this);
+    this.cats = new CatField(this);
     this.waves = new WaveRunner(this);
     this.rings = new RingField(this);
     this.player = new Player(this, physics.addCharacter(0.4, 1.75));
@@ -133,6 +141,7 @@ export class Simulation {
     this.projectiles.step(scale);
     this.rings.step(scale);
     this.notes.step();
+    this.cats.step();
     this.ringEchoes();
     this.separate();
     this.waves.tick();
@@ -197,9 +206,10 @@ export class Simulation {
 
   hitEnemy(e: Enemy, hit: HitWindow, yaw: number, mod: HitModifiers): void {
     if (e.immune) return;
-    if (hit.bowl) yaw = this.aimBowl(e, yaw);
     const mine = mod.source === 'ataque';
     const bell = e.def.brain === 'campana';
+    if (mine && !bell && e.seals > 0) hit = this.collect(e, hit, yaw, mod);
+    if (hit.bowl) yaw = this.aimBowl(e, yaw);
     const boost = this.style.damage * (this.repique.active ? 1.2 : 1);
     const res = e.takeHit(hit, yaw, mod.source === 'eco' ? mod : { ...mod, mul: (mod.mul ?? 1) * boost });
     const p = this.player;
@@ -238,9 +248,28 @@ export class Simulation {
     }
     if (!weapon || bell) return;
     if (weapon.seals === 'detona' && e.seals > 0) this.detonate(e, yaw);
-    else if (weapon.seals === 'deja' && !lethal && e.addSeal(by!.serial)) {
-      this.emit({ type: 'seal', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z), count: e.seals });
+    else if ((weapon.seals === 'deja' || weapon.seals === 'araña') && !lethal && e.addSeal(by!.serial)) {
+      this.emit({ type: 'seal', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z), count: e.seals, ...(weapon.seals === 'araña' && { claw: true }) });
     }
+  }
+
+  /** La Barra cobra los arañazos: el mismo golpe, con más daño y más empuje. Los que elevan no pierden su altura. */
+  private collect(e: Enemy, hit: HitWindow, yaw: number, mod: HitModifiers): HitWindow {
+    if (WEAPONS[attackById(mod.by?.id ?? this.player.attack!.id).weapon].seals !== 'cobra') return hit;
+    const n = e.seals;
+    e.seals = 0;
+    const extra = CLAW_BONUS[n - 1]!;
+    this.emit({ type: 'collect', pos: v3(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z), count: n, yaw });
+    this.style.feat(`marcas${n}`, 7 * n);
+    this.repique.gain(0.006 * n);
+    if (n === MAX_SEALS) this.slow(0.4, 4);
+    const carries = this.player.grounded && hit.lift >= 0 && hit.lift < 10;
+    return {
+      ...hit, damage: hit.damage + extra.damage, guardDamage: hit.guardDamage + extra.damage,
+      hitstop: Math.max(hit.hitstop, 50 + n * 20),
+      ...(carries && { push: Math.max(0, hit.push) + extra.push }),
+      ...(carries && extra.bowl && { lift: Math.max(hit.lift, 4), heft: Math.max(hit.heft ?? 0, 5.5), bowl: Math.max(hit.bowl ?? 0, extra.bowl) }),
+    };
   }
 
   /** El batazo se desvía un poco hacia el Mudo que tenga más a tiro. */
@@ -313,6 +342,7 @@ export class Simulation {
     if (died) this.player.hp = this.player.maxHp;
     this.projectiles.items.length = 0;
     this.notes.items.length = 0;
+    this.cats.dismiss();
     this.rings.items.length = 0;
     this.emit({ type: 'respawn', pos: v3(s.x, s.y, s.z), yaw: s.yaw });
   }

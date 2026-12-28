@@ -47,17 +47,20 @@ const bend = (y: number): Vector3 => new Vector3(0.012 * Math.sin(y * 5), y, 0.2
 /** El Trigo: tallo largo y flexible, la espiga en dos hileras y las barbas al viento. */
 function trigo(): BufferGeometry {
   const g = new Geo({ ...WROUGHT, bevel: 0.001, crease: 0.9, wear: 0.1, seed: 4 });
+  // Cede cada vez más hacia la punta: el tallo se cimbrea entero, sin quebrarse.
+  const soft = (_x: number, y: number): readonly [number, number, number] => [(Math.max(0, y) / SPIKE) ** 2, 0, 0];
+  const add: Geo['add'] = (src, c, p = {}) => g.add(src, c, { ...p, soft });
   const stem = (from: number, to: number, r: number, c: Color): void => {
     const pts = Array.from({ length: 9 }, (_, i) => bend(from + ((to - from) * i) / 8));
-    g.add(new TubeGeometry(new CatmullRomCurve3(pts), 20, r, 7, false), c, { vary: 0.08 });
+    add(new TubeGeometry(new CatmullRomCurve3(pts), 20, r, 7, false), c, { vary: 0.08 });
   };
   stem(-0.12, 0.42, 0.0078, TONE.stalk);
   stem(0.4, SPIKE - 0.02, 0.0062, TONE.stalk);
-  for (const y of [0.12, 0.41]) g.ico(0.0112, 1, TONE.stalk, { at: bend(y).toArray(), scale: [1, 1.3, 1] });
+  for (const y of [0.12, 0.41]) g.ico(0.0112, 1, TONE.stalk, { soft, at: bend(y).toArray(), scale: [1, 1.3, 1] });
   // Hoja larga, retorcida, que nace del segundo nudo.
   const leaf = [[0, 0.41, 0.036], [0.05, 0.5, 0.075], [0.13, 0.56, 0.1], [0.21, 0.54, 0.105]] as const;
   const blade = new TubeGeometry(new CatmullRomCurve3(leaf.map((q) => new Vector3(...q))), 14, 0.011, 6, false);
-  g.add(blade, TONE.stalk, { scale: [1, 1, 0.42], at: [0, 0, 0.022], vary: 0.1 });
+  add(blade, TONE.stalk, { scale: [1, 1, 0.42], at: [0, 0, 0.022], vary: 0.1 });
 
   const [m, up, side] = [new Matrix4(), new Vector3(), new Vector3()];
   const ROWS = 11;
@@ -74,11 +77,11 @@ function trigo(): BufferGeometry {
       const dir = up.clone().addScaledVector(side, 0.42).normalize();
       m.makeBasis(new Vector3().crossVectors(dir, side.clone().addScaledVector(dir, -side.dot(dir)).normalize()), dir, side.clone().addScaledVector(dir, -side.dot(dir)).normalize());
       const grain = new Geo().ico(1, 1, TONE.grain).build().scale(0.0125 * fat, 0.024, 0.0105 * fat).applyMatrix4(m).translate(from.x, from.y, from.z);
-      g.add(grain, i % 3 === 1 ? TONE.stalk : TONE.grain, { vary: 0.14 });
+      add(grain, i % 3 === 1 ? TONE.stalk : TONE.grain, { vary: 0.14 });
       const long = 0.15 + 0.05 * Math.sin(i * 2.1 + k);
       const tip = from.clone().addScaledVector(dir, long).addScaledVector(up, 0.02);
       const mid = from.clone().addScaledVector(dir, long * 0.5).addScaledVector(up, 0.018);
-      g.add(whisker(from, mid, tip), TONE.awn);
+      add(whisker(from, mid, tip), TONE.awn);
     }
   }
   return g.build(true);
