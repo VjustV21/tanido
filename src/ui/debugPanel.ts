@@ -33,6 +33,7 @@ export class DebugPanel {
     this.add('Digit7', '7', 'Llamar Sacristán', () => sim().summon({ sacristan: 1 }));
     this.add('Digit8', '8', 'Llamar 20 mezclados', () => sim().summon(WAVES[WAVES.length - 1]!));
     this.add('Digit9', '9', 'Llamar al Campanero', () => sim().summon({ campanero: 1 }));
+    this.add('KeyJ', 'J', 'Llamar a la Madre de Cera', () => sim().summon({ madre: 1 }));
     this.add('KeyM', 'M', 'Ir al siguiente punto de reunión', () => sim().region?.skip());
     this.add('Digit0', '0', 'Eliminar llamados', () => sim().clearHostiles());
     this.add('KeyB', 'B', 'Volúmenes de golpe', () => (s.hitboxes = !s.hitboxes), () => s.hitboxes);

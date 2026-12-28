@@ -16,7 +16,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run retrato -- <carpeta> [vista...]` — Yugen (o la Tañedora o Mario, con `TANIDO_QUIEN=tanedora` o `mario`) quieto con luz de estudio: frente, perfil, espalda, silueta, rostro, brazo y junto a la Tañedora. Dice su alto y sus triángulos
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
-`npm run e2e -- regionTanedora regionYugen regionMario regionPano` juega La Caída entera en el navegador con el piloto de los tests (`e2e/pilot.ts`), unos cinco minutos.
+`npm run e2e -- regionTanedora regionYugen regionMario regionPano` juega La Caída entera en el navegador con el piloto de los tests (`e2e/pilot.ts`), unos cinco minutos. Con `colmenaTanedora`, `colmenaYugen`, `colmenaMario` y `colmenaPano`, La Colmena.
 
 Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.
 
@@ -30,8 +30,9 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `cats.ts` — los gatos del Trigo (`HitWindow.cats`).
   - `burp.ts` — el Repique de Mario: nube, muros y contagio. Todas sus cifras, y las del veneno, en `combat/eructo.ts`; el veneno en sí lo lleva cada `Enemy` (`poison`).
   - `bear.ts` — la definitiva de Pano: rugido y oso.
+  - `wax.ts` — charcos (frenan, no hieren) y goterones que caen: `sim.wax`.
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
-  - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo. `index.ts` los reúne: `caida` (la región) y `sala` (la de pruebas). Una región añade en `region` sus puntos de reunión, encuentros, campanas, piezas móviles, ecos, consejos y destinos, todo por identificador.
+  - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo. `index.ts` los reúne: `caida`, `colmena` y `sala` (la de pruebas), y dice cuándo se abre cada región (`isOpen`). `build.ts`, las piezas con que se escriben. Una región añade en `region` sus puntos de reunión, encuentros, campanas, piezas móviles, ecos, consejos y destinos, todo por identificador.
   - `region.ts` — `RegionRun`: lo hecho (`Progress`, lo que se guarda), encuentros, puertas, reapariciones y destino. `boss.ts` — el duelo por etapas; `enemies/duel.ts`, cómo decide el jefe; `rings.ts`, ondas por el suelo.
   - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
@@ -42,14 +43,14 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `performer.ts` — el personaje con todo lo suyo (cuerpo, estela, telas, efectos). Lo comparten la partida, Equipo y el inicio.
   - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida). `foyer.ts` — portada y selector: los personajes en 3D.
   - `fx/strips.ts` — cintas de luz en modo inmediato. `fx/rubble.ts` — grietas, tajos y arañazos del suelo, losas y cascotes, para los tres. `fx/trail.ts` — estela de las armas. `fx/scarf.ts` — bufandas y coletas.
-  - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe.
-  - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en `ZONES`), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común por capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
+  - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe. `fx/waxPools.ts` — charcos y goterones. `fx/drafts.ts` — tiros de aire.
+  - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en las de su región; una región, una entrada en `REGION_LOOKS`: zonas, niebla, luz y si hay lago), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común por capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
   - `geo.ts` — une primitivas. `Finish` les da cantos, desgaste y suavizado (`WROUGHT`, armas y enemigos); `cached` guarda las mallas por sesión. `enemyParts.ts` — piezas de los Mudos, tres hornadas por semilla.
   - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Mario: `mario/body.ts`; su Barra se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. Gatos: `mario/catBody.ts` (una malla, cuatro pelajes), `catTroupe.ts` (posturas y dibujo por lotes), `flair.ts` (marcas y cadena del gancho), `fumes.ts` (nube, ondas y burbujas del eructo). `lounge.ts`, lo que hace en los menús (`Look.lounge`: gato dormido y eructos). `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla, contorno y disolución.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
-- `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. `score.ts` — partituras como datos (combate, paseo, duelo); `music.ts` toca una y sube o baja capas. `src/ui/` — menús, HUD (`regionHud.ts`: destino, consejos, ecos y jefe) y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones de `equipment.ts`.
+- `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. `score.ts` — partituras como datos (combate, y paseo y duelo de cada región en `REGION_SCORES`); `music.ts` toca una y sube o baja capas. `src/ui/` — menús, HUD (`regionHud.ts`: destino, consejos, ecos y jefe) y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones de `equipment.ts`.
 - `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
 
 ## Convenciones
@@ -163,3 +164,16 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - `clawed` convierte cualquier golpe con el oso fuera: más alcance y todos vuelan menos los jefes, que se tambalean con su `steady`.
 - El oso se dibuja con los huesos de Pano (`BodyRig.lend`), agrandados desde los pies, y se modela al entrar en la partida: hacerlo en el rugido daba un tirón de 250 ms.
 - Equilibrio de Pano: acierta menos golpes que nadie y cada uno vale 1,6 veces el de Yugen; tarda como Mario en las oleadas y encaja el doble. Se ajusta su daño, no el de los demás. `tests/panoPelea.test.ts`.
+- Una región nueva es datos: su archivo en `level/`, su entrada en `LEVELS` y `REGION_IDS`, en `REGION_LOOKS` y en `REGION_SCORES`. Menú, guardado, HUD y viaje salen de ahí. `Save.last` recuerda dónde se jugó.
+- Una región se abre al terminar la anterior y no se vuelve a cerrar: repetir un duelo o borrar La Caída no quita La Colmena.
+- `Goal.roads` son caminos alternativos completos: el destino sigue el que quede más cerca y se salta los hechos. `loose` dice que la región no tiene orden: cada punto de reunión cura la primera vez que se pisa.
+- Los puntos de reunión de La Colmena cuentan desde más lejos (`r`): corriendo se pasaban de largo y recargar devolvía al muelle.
+- `BossDef.seals`: la puerta del jefe no se abre hasta que suenan esas campanas. Los tres cierres dibujados no bastan: con dos quitados se pasaba por debajo del tercero.
+- Los tiros de aire (`Region.vents`) suben a quien entra y a quien salta desde arriba le devuelven el salto; uno puede estar apagado hasta que suene su campana (`chime`).
+- Un sólido `bare` choca pero no se dibuja: lo pinta un adorno. Las medidas del adorno `cirio` son las de sus muros en `colmena.ts`; si cambian unas, cambian las otras.
+- La Madre es `aloof` (tras pegar de cerca salta atrás y tira) y `waxen` (la cera devuelta le gasta la guardia sin rebaja): sin lo primero, quien jugaba bien casi nunca veía su cera. Machacarla gana, pero tarda el doble.
+- Un duelista que dispara adelanta el destello si estás tan cerca que la cera llegaría antes de 360 ms. El Goterón queda como siempre.
+- El goterón que cae destella solo para quien está debajo a los 360 ms; quien se mete después no recibe daño: no se le pudo avisar.
+- Al arrodillarse la Madre se apaga todo lo suyo (`hush`): Pábilos, ondas, gotas y charcos.
+- Los charcos frenan por el radio que se ve en cada momento (`WaxField.size`), también mientras se extienden o cuajan.
+- Un muro corrible tiene que empezar antes del borde desde el que se salta: el enganche mira en diagonal y, si el muro empieza después, la carrera se suelta al instante. `tests/colmena.test.ts` lo prueba con las ocho armas.

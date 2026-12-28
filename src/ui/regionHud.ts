@@ -68,7 +68,7 @@ export class RegionHud {
     if (text && this.goal.textContent !== text) this.goal.textContent = text;
     this.goal.style.opacity = text ? '1' : '0';
 
-    const tip = boss.stage === 'rendido' ? 'Termina con él: {light}' : (run.lesson?.own?.[run.sim.character.id] ?? run.lesson?.text ?? '');
+    const tip = boss.stage === 'rendido' ? boss.def.mercy : (run.lesson?.own?.[run.sim.character.id] ?? run.lesson?.text ?? '');
     if (tip) this.write(tip, device);
     this.tip.style.opacity = tip && this.echoLeft <= 0 ? '1' : '0';
 

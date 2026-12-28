@@ -161,9 +161,11 @@ export class Pilot {
           }
         }
         if (sim.repique.charge >= 1 && this.skill !== 'machaca') press.push('burst');
-      } else if (this.run.fight && distXZ(p.pos, this.run.fight.def.entry) > 1.5) {
-        // Se ha alejado y los Mudos se han dormido: hay que volver a por ellos.
-        this.aim(this.run.fight.def.entry);
+      } else if (this.run.fight) {
+        // Se ha alejado y los Mudos se han dormido: hay que volver a por ellos, y entrar.
+        const { entry, zone } = this.run.fight.def;
+        const back = this.run.fight.asleep && Math.abs(p.pos.y - zone.y) < 3.5 ? zone : entry;
+        if (distXZ(p.pos, back) > 1.5) this.aim(back);
       }
       if (this.skill !== 'machaca') {
         for (const e of sim.events) {

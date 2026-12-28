@@ -3,13 +3,15 @@ import { distXZ, v3, type Vec3 } from '../core/math';
 import { ticks } from '../core/time';
 import { BossRun } from './boss';
 import type { HostileId, Squad } from './enemies/defs';
-import type { Encounter, Goal, Lesson, Mover, Progress, RegionDef, Spot, Zone } from './level/types';
+import type { Encounter, Goal, Lesson, Mover, Progress, RegionDef, Spot, Vent, Zone } from './level/types';
 import type { Simulation } from './sim';
 
 const FIRST = ticks(450);
 const PAUSE = ticks(900);
 /** Lejos del encuentro durante este rato, los Mudos se apagan y esperan a que vuelvas. */
 const GIVE_UP = ticks(3500);
+/** Empuje de un tiro de aire: con qué velocidad sale y a cuál llega. */
+const DRAFT = { start: 8, rise: 15, accel: 1.6 } as const;
 
 export const newProgress = (r: RegionDef): Progress => ({
   checkpoint: r.checkpoints[0]!.id, cleared: [], rung: [], echoes: [], learned: [], boss: 0, done: false, time: 0, deaths: 0,
@@ -59,6 +61,8 @@ interface Fight {
 export class RegionRun {
   readonly progress: Progress;
   readonly movers: readonly MoverState[];
+  /** Puntos de reunión pisados en esta visita. */
+  private readonly met = new Set<string>();
   readonly boss: BossRun;
   fight: Fight | null = null;
   lesson: Lesson | null = null;
@@ -81,6 +85,7 @@ export class RegionRun {
       return { def: m, col: sim.physics.addSolid(m.solid), k: goal, prev: goal, goal };
     });
     for (const m of this.movers) this.place(m);
+    this.met.add(this.checkpoint.id);
     for (const c of def.chimes) sim.spawn('campanilla', c, c.yaw, null, false, sim.home, c.id);
     const at = this.checkpoint;
     sim.player.respawnAt(at.x, at.y, at.z, at.yaw);
@@ -105,7 +110,10 @@ export class RegionRun {
     const { sim, progress } = this;
     if (!progress.done) progress.time += 1 / 60;
     this.moveMovers();
-    if (sim.player.alive) this.walk();
+    if (sim.player.alive) {
+      this.walk();
+      this.blow();
+    }
     this.tickFight();
     this.boss.tick();
     this.learn();
@@ -120,8 +128,9 @@ export class RegionRun {
     if (p.grounded && sim.tick % 6 === 0) this.rememberGround();
     if (!this.busy) {
       for (const c of def.checkpoints) {
-        if (c.id === progress.checkpoint || distXZ(c, p.pos) > 3.2 || Math.abs(c.y - p.pos.y) > 2.5) continue;
-        const first = def.checkpoints.indexOf(c) > def.checkpoints.indexOf(this.checkpoint);
+        if (c.id === progress.checkpoint || distXZ(c, p.pos) > (c.r ?? 3.2) || Math.abs(c.y - p.pos.y) > 2.5) continue;
+        const first = def.loose ? !this.met.has(c.id) : def.checkpoints.indexOf(c) > def.checkpoints.indexOf(this.checkpoint);
+        this.met.add(c.id);
         progress.checkpoint = c.id;
         if (first) p.hp = p.maxHp;
         sim.emit({ type: 'checkpoint', pos: v3(c.x, c.y, c.z), name: c.name, first });
@@ -134,6 +143,23 @@ export class RegionRun {
       progress.echoes.push(e.id);
       sim.emit({ type: 'echoHeard', id: e.id, text: e.text, pos: v3(e.x, e.y, e.z) });
       sim.emit({ type: 'progress' });
+    }
+  }
+  /** Un tiro sin campana arde siempre; los demás, cuando suene la suya. */
+  lit(v: Vent): boolean {
+    return v.chime === undefined || this.progress.rung.includes(v.chime);
+  }
+  private blow(): void {
+    const { sim, def } = this;
+    const p = sim.player;
+    if (p.state !== 'suelo' && p.state !== 'aire') return;
+    for (const v of def.vents ?? []) {
+      if (!this.lit(v) || distXZ(v, p.pos) > v.r || p.pos.y < v.y - 0.6 || p.pos.y > v.top) continue;
+      if (p.grounded || p.vel.y < DRAFT.start) {
+        if (p.vel.y < 1) sim.emit({ type: 'draft', pos: v3(v.x, v.y, v.z) });
+        p.soar(DRAFT.start);
+      }
+      p.vel.y = Math.min(DRAFT.rise, p.vel.y + DRAFT.accel);
     }
   }
   private within(z: Zone, r: number): boolean {
@@ -171,9 +197,10 @@ export class RegionRun {
     const { checkpoints, encounters, chimes } = this.def;
     const next = checkpoints[Math.min(checkpoints.length - 1, checkpoints.indexOf(this.checkpoint as (typeof checkpoints)[number]) + 1)]!;
     if (this.fight || this.boss.active) return;
+    const last = next === checkpoints.at(-1);
     const add = (list: string[], id: string): void => void (list.includes(id) || list.push(id));
-    for (const e of encounters) if (e.wake !== undefined && e.zone.z - e.zone.r > next.z) add(this.progress.cleared, e.id);
-    for (const c of chimes) if (!c.wakes && c.z > next.z) add(this.progress.rung, c.id);
+    for (const e of encounters) if (e.wake !== undefined && (last || e.zone.z - e.zone.r > next.z)) add(this.progress.cleared, e.id);
+    for (const c of chimes) if (!c.wakes && (last || c.z > next.z)) add(this.progress.rung, c.id);
     this.progress.checkpoint = next.id;
     this.retreat();
   }
@@ -243,7 +270,7 @@ export class RegionRun {
   /** Sitio de cada pieza según lo conseguido: no se guarda, se deduce. */
   private wanted(m: Mover): 0 | 1 {
     const { progress, def } = this;
-    if (this.fight?.def.gates.includes(m.id) || (this.boss?.active && def.boss.gates.includes(m.id))) return 1;
+    if (this.fight?.def.gates.includes(m.id) || (def.boss.gates.includes(m.id) && (this.boss?.active || def.boss.seals?.some((c) => !this.progress.rung.includes(c))))) return 1;
     const moved =
       (progress.done && def.boss.moves.includes(m.id)) ||
       def.encounters.some((e) => e.moves.includes(m.id) && progress.cleared.includes(e.id)) ||
@@ -289,10 +316,12 @@ export class RegionRun {
     const far = (a: Vec3): number => Math.hypot(a.x - pos.x, (a.y - pos.y) * 1.5, a.z - pos.z);
     const nearest = (p: readonly Vec3[]): number => p.reduce((best, a, i) => (far(a) < far(p[best]!) ? i : best), 0);
     // Metros de histéresis: a medio camino entre los dos, la marca no baila.
-    const other = this.route === next.alt ? next.path : next.alt;
-    const swap = next === this.goalDef && other !== undefined && far(other[nearest(other)]!) < far(this.route[nearest(this.route)]!) - 4;
-    if (next !== this.goalDef || swap) {
-      this.route = next === this.goalDef && other ? other : next.path;
+    const roads = next.roads?.filter((r) => !r.done(this.progress)).map((r) => r.path) ?? (next.alt ? [next.path, next.alt] : [next.path]);
+    const reach = (r: readonly Vec3[]): number => far(r[nearest(r)]!);
+    const best = roads.reduce((a, b) => (reach(b) < reach(a) ? b : a));
+    const stale = next !== this.goalDef || !roads.includes(this.route);
+    if (stale || (best !== this.route && reach(best) < reach(this.route) - 4)) {
+      this.route = stale && !next.roads ? next.path : best;
       this.goalDef = next;
       this.leg = nearest(this.route);
     }

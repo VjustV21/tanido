@@ -284,6 +284,61 @@ const fullRegion = (id) => async ({ page, shot, errors }) => {
   console.log(`    ${id}: ${seconds} s de juego, ${caida.deaths} muertes, caídas: ${fell.join(', ') || 'ninguna'}`);
   assert.deepEqual(errors, []);
 };
+/** La Colmena entera, desde el final de La Caída y con una recarga a mitad. */
+const HIVE_TOURS = [
+  [['muelle', 'mechas', 'oeste', 'celda'], ['pared', 'obrador', 'atajoNorte', 'puerta', 'esteDesdeElPie', 'atajoEste', 'puerta', 'jefa']],
+  [['muelle', 'este'], ['gancho', 'obrador', 'atajoNorte', 'puerta', 'oesteDesdeElPie', 'atajoOeste', 'puerta', 'jefa']],
+];
+const fullHive = (id, tour) => async ({ page, shot, errors }) => {
+  const caida = { checkpoint: 'cima', cleared: ['patio', 'plaza', 'cera', 'telas', 'atrio'], rung: ['gradas', 'oeste', 'este'], echoes: [], learned: [], boss: 3, done: true, time: 700, deaths: 0 };
+  await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), { chosen: id, games: { [id]: { weapon: { tanedora: 'badajo', yugen: 'meridiana', mario: 'barra', pano: 'pala' }[id], regions: { caida } } } });
+  const load = async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await manual(page);
+    await page.addScriptTag({ content: await pilotCode, type: 'module' });
+    await page.waitForFunction(() => window.leg);
+  };
+  const play = async (name) => {
+    const r = await page.evaluate((n) => { const r = window.leg(window.tanido, n); window.tanido.draw(); return r; }, name);
+    await shot(`colmena-${id}-${name}`);
+    return r;
+  };
+  await load();
+  assert.match(await page.locator('.fila.activa').textContent(), /Continuar.*La Caída, terminada/);
+  await pick(page, /Viajar/);
+  await shot(`colmena-${id}-viajar`);
+  await pick(page, /La Colmena/);
+  await advance(page, 30);
+  assert.deepEqual(await st(page, '[g.level, g.menu.open, g.sim.region.checkpoint.id]'), ['colmena', false, 'postigo']);
+  const [first, rest] = HIVE_TOURS[tour];
+  let seconds = 0;
+  const fell = [];
+  const run = async (legs) => {
+    for (const name of legs) {
+      const r = await play(name);
+      seconds += r.seconds;
+      fell.push(...r.fell);
+    }
+  };
+  await run(first);
+  const before = await saveOf(page, id);
+  assert.equal(before.last, 'colmena');
+  assert.deepEqual(before.regions.caida, caida, 'La Caída queda como estaba');
+  await load();
+  assert.match(await page.locator('.fila.activa').textContent(), /Continuar.*La Colmena/);
+  await pick(page, /Continuar/);
+  await advance(page, 5);
+  assert.deepEqual(await st(page, '[...g.sim.region.progress.cleared].sort()'), [...before.regions.colmena.cleared].sort(), 'lo vencido no vuelve');
+  await run(rest);
+  await until(page, `g.menu.open`, 1200);
+  assert.equal(await st(page, 'g.menu.page'), 'final');
+  await shot(`colmena-${id}-final`);
+  const { colmena } = (await saveOf(page, id)).regions;
+  assert.deepEqual([colmena.done, colmena.boss, ['velas', 'panal', 'obrador'].every((c) => colmena.rung.includes(c))], [true, 3, true]);
+  console.log(`    ${id}: ${seconds} s de juego, ${colmena.deaths} muertes, caídas: ${fell.join(', ') || 'ninguna'}`);
+  assert.deepEqual(errors, []);
+};
 const pilotCode = build({ configFile: false, logLevel: 'error', build: { write: false, target: 'es2022', minify: false, lib: { entry: new URL('./pilot.ts', import.meta.url).pathname, formats: ['es'] } } }).then((r) => `${[r].flat()[0].output[0].code}\nwindow.leg = leg;`);
 
 const cases = {
@@ -291,6 +346,56 @@ const cases = {
   regionYugen: fullRegion('yugen'),
   regionMario: fullRegion('mario'),
   regionPano: fullRegion('pano'),
+
+  colmenaTanedora: fullHive('tanedora', 0),
+  colmenaYugen: fullHive('yugen', 1),
+  colmenaMario: fullHive('mario', 0),
+  colmenaPano: fullHive('pano', 1),
+
+  async viaje({ page, shot, errors }) {
+    // Terminar La Caída ofrece la siguiente; se va y se vuelve, y borrar una no toca la otra.
+    const base = { echoes: [], learned: [], deaths: 0 };
+    const caida = { ...base, checkpoint: 'cima', cleared: ['patio', 'plaza', 'cera', 'telas', 'atrio'], rung: ['gradas', 'oeste', 'este'], boss: 0, done: false, time: 700 };
+    await page.evaluate((v) => localStorage.setItem('tanido.partidas.v2', JSON.stringify(v)), { chosen: 'tanedora', games: { tanedora: { weapon: 'badajo', regions: { caida } } } });
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await manual(page);
+    const labels = () => page.locator('.fila').allTextContents();
+    assert.ok(!(await labels()).some((l) => /Viajar/.test(l)), 'con una sola región no hay viaje');
+    await pick(page, /Continuar/);
+    await advance(page, 5);
+    await page.addScriptTag({ content: await pilotCode, type: 'module' });
+    await page.waitForFunction(() => window.leg);
+    await page.evaluate(() => void window.leg(window.tanido, 'jefe'));
+    await until(page, 'g.menu.open', 1500);
+    assert.equal(await st(page, 'g.menu.page'), 'final');
+    await shot('viaje-final-caida');
+    await pick(page, /Ir a La Colmena/);
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 30);
+    assert.deepEqual(await st(page, '[g.level, g.sim.region.def.id, g.menu.open]'), ['colmena', 'colmena', false]);
+    await pause(page);
+    await advance(page, 2);
+    await pick(page, /Viajar/);
+    await pick(page, /La Caída/);
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 10);
+    assert.equal(await st(page, 'g.level'), 'caida');
+    let s = await saveOf(page, 'tanedora');
+    assert.deepEqual([s.last, s.regions.caida.done, s.regions.colmena.checkpoint], ['caida', true, 'postigo']);
+    await pause(page);
+    await pick(page, /Salir al inicio/);
+    await advance(page, 5);
+    await pick(page, /Empezar de nuevo/);
+    await pick(page, /Sí, borrar/);
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 5);
+    s = await saveOf(page, 'tanedora');
+    assert.deepEqual([s.regions.caida.done, s.regions.colmena.checkpoint], [false, 'postigo'], 'solo se borra una');
+    await pause(page);
+    assert.ok((await labels()).some((l) => /Viajar/.test(l)), 'La Colmena, ya pisada, sigue abierta');
+    assert.deepEqual(errors, []);
+  },
 
   async regionMenus({ page, shot, errors }) {
     // Con mando: empezar, pausar, volver a reunirse, salir, continuar, sala y borrar.
@@ -381,7 +486,7 @@ const cases = {
     // Entrar y salir no deja nada en la gráfica ni en la escena.
     await manual(page);
     const cycle = async () => {
-      for (const where of ['caida', 'sala']) {
+      for (const where of ['caida', 'colmena', 'sala']) {
         await page.evaluate(async (w) => { const g = window.tanido; if (!g.menu.open) { g.manual = false; g.pause(); g.manual = true; } await g.go(w); await g.ready; g.advance(12); }, where);
       }
       return page.evaluate(() => { const g = window.tanido; const { memory, programs } = g.view.renderer.info; return { geometries: memory.geometries, textures: memory.textures, programs: programs.length, children: g.view.scene.children.length, nodes: document.querySelectorAll('*').length }; });

@@ -3,6 +3,7 @@ import type { InputFrame } from '../src/input/actions';
 import type { Game } from '../src/game';
 import { Driver } from '../tests/helpers';
 import { LEGS, Pilot, leave } from '../tests/pilot';
+import { LEGS as HIVE } from '../tests/pilotColmena';
 
 class GameDriver extends Driver {
   constructor(private readonly game: Game) {
@@ -26,7 +27,7 @@ export function leg(game: Game, name: string): { fell: string[]; seconds: number
   if (pilot?.d.sim !== game.sim) pilot = new Pilot(new GameDriver(game));
   const from = game.sim.tick;
   if (name === 'salida') leave(pilot);
-  else LEGS[name]!(pilot);
+  else (game.sim.region!.def.id === 'colmena' ? HIVE : LEGS)[name]!(pilot);
   Reflect.deleteProperty(game.input, 'frame');
   return { fell: pilot.fell, seconds: Math.round((game.sim.tick - from) / 60) };
 }

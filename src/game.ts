@@ -13,6 +13,7 @@ import { EnemyRigs } from './render/enemyRig';
 import { focus } from './render/materials';
 import { Performer } from './render/performer';
 import { GroundRings } from './render/fx/groundRings';
+import { WaxPools } from './render/fx/waxPools';
 import { RegionScenery } from './render/regionScenery';
 import { Scenery, type Stage } from './render/scenery';
 import { Foyer } from './render/showroom/foyer';
@@ -21,9 +22,9 @@ import { View } from './render/view';
 import { CHARACTER_IDS, measured, type CharacterId } from './sim/characters';
 import { RANKS } from './sim/combat/resonance';
 import type { WeaponId } from './sim/combat/types';
-import { LEVELS, type LevelId } from './sim/level';
+import { LEVELS, REGION_IDS, isOpen, isRegion, regionOf, type LevelId, type RegionId } from './sim/level';
 import type { SimEvent } from './sim/events';
-import type { Progress } from './sim/level/types';
+import type { Progress, RegionDef } from './sim/level/types';
 import { newProgress, type RegionRun } from './sim/region';
 import { Simulation } from './sim/sim';
 import { DebugPanel } from './ui/debugPanel';
@@ -32,6 +33,14 @@ import { Hud } from './ui/hud';
 import { Menu, type Journey } from './ui/menu';
 import { Selector } from './ui/selector';
 
+function journeyOf(r: RegionDef, p: Progress | undefined): Journey | null {
+  if (!p) return null;
+  return {
+    place: r.checkpoints.find((c) => c.id === p.checkpoint)!.name, seconds: p.time, deaths: p.deaths, done: p.done,
+    echoes: [r.echoes.filter((e) => p.echoes.includes(e.id)).length, r.echoes.length],
+    fights: [r.encounters.filter((e) => p.cleared.includes(e.id)).length, r.encounters.length],
+  };
+}
 const MAX_STEPS = 5;
 /** Une simulación (60 Hz fijos) y presentación (a la frecuencia de la pantalla). */
 export class Game {
@@ -48,6 +57,7 @@ export class Game {
   private readonly enemies: EnemyRigs;
   private scenery: Stage;
   private readonly rings: GroundRings;
+  private readonly wax: WaxPools;
   private readonly curtain = document.createElement('div');
   /** Dónde se juega. */
   level: LevelId = 'sala';
@@ -103,6 +113,7 @@ export class Game {
     this.hud = new Hud(host, this.settings);
     this.scenery = new Scenery(scene, sim.level);
     this.rings = new GroundRings(scene);
+    this.wax = new WaxPools(scene);
     this.performer = this.stageCharacter();
     this.enemies = new EnemyRigs(scene);
     this.debugDraw = new DebugDraw(scene);
@@ -121,13 +132,14 @@ export class Game {
     this.menu.onRematch = () => {
       const p = this.sim.region?.progress;
       if (!p) return;
-      this.store({ ...p, boss: 0, done: false, checkpoint: this.sim.level.region!.checkpoints.at(-1)!.id });
-      this.ready = this.go('caida');
+      const { here } = this;
+      this.store({ ...p, boss: 0, done: false, checkpoint: regionOf(here).checkpoints.at(-1)!.id }, here);
+      this.ready = this.go(here);
     };
     this.menu.onErase = () => {
       const { save } = this;
       if (!save?.regions) return;
-      const { caida: _, ...regions } = save.regions;
+      const { [this.here]: _, ...regions } = save.regions;
       this.write({ ...save, regions });
     };
     addEventListener('pagehide', () => this.sim.region && this.foyer === null && this.store(this.sim.region.progress));
@@ -146,7 +158,7 @@ export class Game {
       this.audio.setCombat(0, false, false);
       this.audio.setSlow(false);
       if (this.sim.region) this.store(this.sim.region.progress);
-      this.menu.journey = this.journey;
+      this.chart();
       this.ready = this.restart('sala').then(() => this.openFoyer());
     };
     this.menu.onChange = () => this.applySettings();
@@ -203,7 +215,7 @@ export class Game {
     this.input.release();
     this.input.unlock();
     if (this.sim.region) this.store(this.sim.region.progress);
-    this.menu.journey = this.journey;
+    this.chart();
     this.menu.show('pausa');
   }
 
@@ -231,15 +243,18 @@ export class Game {
     this.menu.level = where;
     // El sonido y el puntero solo se conceden dentro del gesto: van antes de montar nada.
     this.menu.onPlay();
-    if (where === 'caida' && !this.progress) this.store(newProgress(LEVELS.caida.region!));
+    if (isRegion(where)) {
+      this.keep(this.save!.weapon, where);
+      if (!this.progress) this.store(newProgress(regionOf(where)), where);
+    }
     if (where !== this.level || this.sim.tick > 0) {
       this.curtain.classList.add('puesta');
       await this.restart(where);
     }
     this.hud.region.clear();
-    this.audio.setScene(where === 'sala' ? 'sala' : 'paseo');
+    this.audio.setScene(where === 'sala' ? 'sala' : 'paseo', where);
     if (where === 'sala') this.hud.say('Golpea las campanas para llamar a los Mudos', 6);
-    else if (this.progress!.time < 1) this.hud.region.present('La Caída', 'el barrio de los campaneros, detenido a medio derrumbe', 5);
+    else if (this.progress!.time < 1) this.hud.region.present(LEVELS[where].name, regionOf(where).intro, 5);
     this.curtain.classList.remove('puesta');
   }
 
@@ -247,7 +262,7 @@ export class Game {
   private async restart(where: LevelId = this.level): Promise<void> {
     const invincible = this.sim.debug.invincible;
     const build = ++this.builds;
-    const sim = await Simulation.create(LEVELS[where], (Date.now() & 0xffff) + 1, this.saves.chosen, where === 'caida' ? this.progress : undefined);
+    const sim = await Simulation.create(LEVELS[where], (Date.now() & 0xffff) + 1, this.saves.chosen, isRegion(where) ? this.save?.regions?.[where] : undefined);
     // Se ha pedido otra mientras se montaba: esta ya no hace falta.
     if (build !== this.builds) return sim.physics.dispose();
     this.sim.physics.dispose();
@@ -274,31 +289,31 @@ export class Game {
   // --- Pantalla de Equipo ---------------------------------------------------
 
   /** Guarda en la partida del elegido. Las demás no se tocan. */
-  private keep(weapon: WeaponId): void {
-    this.write({ ...this.save, weapon });
+  private keep(weapon: WeaponId, last = this.save?.last): void {
+    this.write({ ...this.save, weapon, ...(last === undefined ? {} : { last }) });
   }
   private write(game: SaveGame): void {
     this.saves.games[this.saves.chosen] = game;
     writeSave(this.saves);
     this.menu.saved = true;
-    this.menu.journey = this.journey;
+    this.chart();
   }
-  /** Lo hecho en la región por quien juega. */
+  /** La región que cuenta ahora: la última en la que ha jugado quien está elegido, si sigue abierta. */
+  private get here(): RegionId {
+    const { last, regions = {} } = this.save ?? {};
+    return REGION_IDS.find((id) => id === last && isOpen(id, regions)) ?? REGION_IDS[0]!;
+  }
+  /** Lo hecho en ella. */
   private get progress(): Progress | undefined {
-    return this.save?.regions?.['caida'];
+    return this.save?.regions?.[this.here];
   }
-  private store(p: Progress): void {
-    this.write({ ...this.save!, regions: { ...this.save!.regions, caida: structuredClone(p) } });
+  private store(p: Progress, id: string = this.sim.region!.def.id): void {
+    this.write({ ...this.save!, regions: { ...this.save!.regions, [id]: structuredClone(p) } });
   }
-  private get journey(): Journey | null {
-    const p = this.progress;
-    const r = LEVELS.caida.region!;
-    if (!p) return null;
-    return {
-      place: r.checkpoints.find((c) => c.id === p.checkpoint)!.name, seconds: p.time, deaths: p.deaths, done: p.done,
-      echoes: [r.echoes.filter((e) => p.echoes.includes(e.id)).length, r.echoes.length],
-      fights: [r.encounters.filter((e) => p.cleared.includes(e.id)).length, r.encounters.length],
-    };
+  /** Le cuenta al menú qué regiones hay abiertas y cómo van. */
+  private chart(): void {
+    const done = this.save?.regions ?? {};
+    this.menu.travel(this.here, REGION_IDS.filter((id) => isOpen(id, done)).map((id) => ({ id, def: regionOf(id), journey: journeyOf(regionOf(id), done[id]) })));
   }
 
   // --- Inicio y selector ----------------------------------------------------
@@ -337,14 +352,14 @@ export class Game {
     writeSave(this.saves);
     this.menu.character = this.who;
     this.menu.saved = this.save !== null;
-    this.menu.journey = this.journey;
+    this.chart();
     this.ready = this.restart();
   }
 
   private wireEquipment(): void {
     const { equipment, menu, audio } = this;
     menu.saved = this.save !== null;
-    menu.journey = this.journey;
+    this.chart();
     menu.onEquipment = () => {
       this.input.release();
       this.audio.setSlow(false);
@@ -494,8 +509,10 @@ export class Game {
     else if (e.type === 'encounter' && !e.on) hud.say('Los Mudos callan', 2);
     else if (e.type === 'bossEnter') hud.region.present(run.boss.def.name, run.boss.def.title, 3.4);
     else if (e.type === 'regionDone') {
+      // Antes de contar el camino: terminar esta puede abrir la siguiente.
+      this.store(run.progress);
       this.pause();
-      this.menu.journey = this.journey;
+      this.chart();
       this.menu.show('final');
     }
   }
@@ -510,17 +527,18 @@ export class Game {
     focus.value.copy(rig.root).setY(rig.root.y + 1.2);
     this.audio.setCombat(rank, sim.hostiles > 0, ringing);
     const boss = sim.region?.boss;
-    if (sim.region) this.audio.setScene(boss?.active && boss.stage !== 'remate' ? 'jefe' : 'paseo');
+    if (sim.region) this.audio.setScene(boss?.active && boss.stage !== 'remate' ? 'jefe' : 'paseo', sim.region.def.id);
     this.performer.update(p, { alpha, dt, sdt, rank, ringing, enemies: sim.enemies, drawn: this.enemies.drawn });
     const { clock } = this.performer;
     this.enemies.update(sim.enemies, sim.debris, sim.projectiles.items, alpha, sdt, slowed, clock);
     if (sdt > 0) for (const d of sim.projectiles.items) this.fx.dropTrail(this.tmp.set(d.pos.x, d.pos.y, d.pos.z), d.friendly);
     this.rings.update(sim.rings.items, alpha, clock);
+    this.wax.update(sim.wax, alpha);
     // Al entrar y al caer el jefe, la cámara lo encuadra sin que haya que fijarlo.
     const star = p.lock ?? (boss?.stage === 'entrada' || boss?.stage === 'remate' ? boss.enemy : null);
     let lock = star ? (this.enemies.drawn.get(star.id) ?? null) : null;
-    // En el remate se mira también a la campana que tiene encima.
-    if (lock && boss?.stage === 'remate') lock = this.high.copy(lock).setY(lock.y + 5.5);
+    // En el remate se mira también a lo que tiene encima.
+    if (lock && boss?.stage === 'remate') lock = this.high.copy(lock).setY(lock.y + boss.def.crown);
     const foe = p.target;
     const air = foe?.alive && !p.grounded && foe.sinceHit < 45 ? (this.enemies.drawn.get(foe.id) ?? null) : null;
     let crowd = 0;

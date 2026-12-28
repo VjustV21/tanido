@@ -287,6 +287,94 @@ function recipes(batch: number) {
       }
       return q;
     },
+    // --- La Madre de Cera: una falda de velas fundidas, un talle fino y una cara lisa que nadie terminó. Corona de llamas.
+    madRobe: () => {
+      const q = g();
+      q.shell([[0.17, 1.2], [0.23, 1.02], [0.33, 0.82], [0.44, 0.56], [0.58, 0.28], [0.76, 0.07], [0.9, 0.01]], 30, PAL.wax, { folds: 9, depth: 0.12, dent: 0.03 }, { vary: 0.05 });
+      q.shell([[0.18, 1.22], [0.27, 1.02], [0.38, 0.84], [0.47, 0.66]], 28, PAL.waxDark, { drip: 0.42, dent: 0.03 }, { vary: 0.06 });
+      q.shell([[0.4, 0.72], [0.53, 0.5], [0.64, 0.34]], 32, PAL.wax, { drip: 0.26, dent: 0.03 }, { vary: 0.05 });
+      // Velas que la falda se fue tragando: unas arden todavía.
+      for (let i = 0; i < 13; i++) {
+        const a = i * 2.4 + 0.4;
+        const [r, y, h] = [0.5 + (i % 4) * 0.1, 0.5 - (i % 4) * 0.12, 0.22 + ((i * 5) % 4) * 0.05];
+        const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
+        q.cyl(0.03, 0.042, h, 8, i % 3 ? PAL.wax : PAL.waxDark, { at: [x, y + h / 2 - 0.04, z], rot: [Math.cos(a) * 0.2, 0, -Math.sin(a) * 0.2], vary: 0.1 });
+        if (i % 2) q.ico(0.026, 1, PAL.gold, { at: [x * 1.06, y + h - 0.01, z * 1.06], scale: [1, 1.9, 1], glow: 2.6 });
+      }
+      // Cordel de encender a la cintura, con medidas de niño anudadas.
+      for (const [y, r] of [[1.06, 0.245], [1.02, 0.262]] as const) q.torus(r, 0.018, 20, PAL.straw, { at: [0, y, 0], rot: [Math.PI / 2 + 0.04, 0, 0], vary: 0.2 });
+      for (let i = 0; i < 4; i++) q.shell([[0.012, 0.02], [0.018, 0], [0.013, -0.16 - i * 0.05], [0.026, -0.24 - i * 0.05], [0.008, -0.28 - i * 0.05]], 7, PAL.straw, { dent: 0.12 }, { at: [0.2 - i * 0.12, 1.02, 0.24 + (i % 2) * 0.03], rot: [-0.34, 0, 0], vary: 0.2 });
+      return q;
+    },
+    madTorso: () => {
+      const q = g();
+      q.shell([[0.075, 0.46], [0.13, 0.4], [0.2, 0.31], [0.205, 0.2], [0.165, 0.06], [0.175, -0.08]], 22, PAL.wax, { dent: 0.025 }, { scale: [1.08, 1, 0.8], vary: 0.05 });
+      // Brasa en el pecho, tras una reja de cera.
+      q.ico(0.085, 2, PAL.coral, { at: [0, 0.2, 0.115], scale: [0.8, 1.3, 0.6], glow: 2 });
+      for (const x of [-0.055, 0, 0.055]) q.add(rib([[x * 1.4, 0.33, 0.13], [x * 1.1, 0.21, 0.2], [x * 0.6, 0.07, 0.15]], 0.016, 6), PAL.waxDark, { vary: 0.06 });
+      // Toquilla de cera derramada sobre los hombros.
+      q.shell([[0.1, 0.47], [0.22, 0.42], [0.35, 0.33], [0.39, 0.2]], 30, PAL.wax, { drip: 0.34, dent: 0.03 }, { scale: [1.05, 1, 0.86], vary: 0.06 });
+      q.shell([[0.12, 0.49], [0.26, 0.43], [0.33, 0.35]], 24, PAL.waxDark, { drip: 0.16, dent: 0.03 }, { scale: [1.03, 1, 0.84], vary: 0.06 });
+      for (const s of [1, -1]) for (let i = 0; i < 4; i++) {
+        const [x, y, z, h] = [s * (0.24 + i * 0.04), 0.4 - i * 0.03, -0.1 + ((i * 7) % 4) * 0.06, 0.14 + ((i * 3 + (s > 0 ? 1 : 0)) % 4) * 0.055];
+        q.cyl(0.026, 0.036, h, 8, i % 2 ? PAL.wax : PAL.waxDark, { at: [x, y + h / 2 - 0.02, z], rot: [0, 0, -s * 0.16 * i], vary: 0.1 });
+        q.ico(0.022, 1, PAL.gold, { at: [x + s * h * 0.12 * i, y + h + 0.01, z], scale: [1, 2, 1], glow: 2.8 });
+      }
+      return q;
+    },
+    madMask: () => {
+      const q = g();
+      // Cara de cera sin rasgos: dos huecos apenas hundidos y una gota que nunca acabó de caer.
+      q.shell([[0.02, 0.24], [0.1, 0.215], [0.145, 0.13], [0.148, 0.03], [0.115, -0.09], [0.055, -0.17], [0.01, -0.19]], 24, PAL.wax, { dent: 0.015 }, { scale: [0.94, 1.05, 0.96], vary: 0.03 });
+      for (const s of [1, -1]) {
+        q.shell([[0.004, 0.016], [0.026, 0.01], [0.034, -0.006]], 12, PAL.waxDark, {}, { at: [s * 0.055, 0.045, 0.124], rot: [Math.PI / 2 - 0.12, 0, -s * 0.42], scale: [1.15, 0.5, 0.5], vary: 0.03 });
+        q.add(talon(0.12 + (s > 0 ? 0.05 : 0)), PAL.wax, { at: [s * 0.056, 0.036, 0.127], rot: [0.24, 0, 0], scale: [0.42, 1, 0.42], vary: 0.04 });
+      }
+      q.add(talon(0.2), PAL.wax, { at: [0.012, -0.13, 0.08], scale: [0.7, 1, 0.7], vary: 0.05 });
+      // Velo de cera que cae por detrás.
+      q.shell([[0.05, 0.27], [0.16, 0.2], [0.2, 0.06], [0.24, -0.14], [0.31, -0.36]], 22, PAL.waxDark, { folds: 7, depth: 0.12, drip: 0.24 }, { at: [0, 0.01, -0.075], scale: [1, 1, 0.72], vary: 0.06 });
+      // Corona: un aro de palmatorias, la de en medio más alta.
+      q.torus(0.205, 0.02, 22, PAL.bronze, { at: [0, 0.235, -0.03], rot: [Math.PI / 2 - 0.16, 0, 0], vary: 0.14 });
+      q.torus(0.2, 0.01, 22, PAL.gold, { at: [0, 0.262, -0.032], rot: [Math.PI / 2 - 0.16, 0, 0], vary: 0.1 });
+      for (let i = 0; i < 9; i++) {
+        const a = ((i - 4) / 9) * Math.PI * 1.86;
+        const h = 0.3 - Math.abs(i - 4) * 0.045;
+        const [x, z, y] = [Math.sin(a) * 0.205, Math.cos(a) * 0.205 - 0.03, 0.235 + Math.cos(a) * 0.032];
+        q.shell([[0.02, 0.012], [0.044, 0.02], [0.034, -0.01], [0.012, -0.03]], 10, PAL.bronze, {}, { at: [x, y + 0.015, z], vary: 0.1 });
+        q.cyl(0.02, 0.029, h, 9, PAL.wax, { at: [x, y + 0.02 + h / 2, z], rot: [z * 0.3, 0, -x * 0.5], vary: 0.06 });
+        q.ico(0.022, 1, PAL.gold, { at: [x * (1 + h * 0.5), y + h + 0.055, z], scale: [1, 2.3, 1], glow: 3 });
+      }
+      return q;
+    },
+    // Mano de cera: dedos largos, derretidos en punta.
+    madHand: () => {
+      const q = g();
+      q.shell([[0.036, 0], [0.05, -0.08], [0.044, -0.24], [0.034, -ARM * 0.86], [0.046, -ARM * 0.96], [0.03, -ARM - 0.05]], 14, PAL.wax, { dent: 0.04 }, { vary: 0.05 });
+      q.shell([[0.04, 0.01], [0.075, -0.1], [0.085, -0.2]], 16, PAL.waxDark, { drip: 0.22 }, { vary: 0.06 });
+      for (let i = 0; i < 4; i++) q.add(talon(0.24 + (i === 1 || i === 2 ? 0.06 : 0)), PAL.wax, { at: [0.036 - i * 0.024, -ARM - 0.02, 0.012 + (i % 2) * 0.006], rot: [0, 0, 0.2 - i * 0.13], scale: [0.62, 1, 0.62], vary: 0.05 });
+      return q.add(talon(0.17), PAL.wax, { at: [0.045, -ARM * 0.93, 0.025], rot: [-0.4, 0, 0.6], scale: [0.62, 1, 0.62], vary: 0.05 });
+    },
+    // Cazo de cerero: mango largo de madera y cuenco de bronce lleno.
+    ladle: () => {
+      const q = g();
+      q.shell([[0.012, 0.8], [0.03, 0.78], [0.026, 0.4], [0.031, 0], [0.027, -0.5], [0.032, -1.1]], 10, PAL.wood, { dent: 0.06 }, { vary: 0.1 });
+      for (let i = 0; i < 9; i++) q.torus(0.033, 0.008, 9, i % 3 ? PAL.straw : PAL.clothLight, { at: [0, -0.1 + i * 0.028, 0], rot: [Math.PI / 2 + (i % 2 ? 0.1 : -0.08), 0, 0], vary: 0.16 });
+      q.shell([[0.032, 0.05], [0.052, 0.03], [0.05, -0.12], [0.036, -0.16]], 12, PAL.bronze, { dent: 0.04 }, { at: [0, -1.05, 0], vary: 0.12 });
+      q.torus(0.055, 0.016, 12, PAL.bronzeDark, { at: [0, 0.84, 0], vary: 0.12 });
+      // El cuenco mira hacia delante: de ahí sale todo.
+      const tilt = 1.1;
+      const [cy, cz] = [-1.4, -0.03];
+      const o = { at: [0, cy, cz] as const, rot: [tilt, 0, 0] as const };
+      q.shell([[0.24, 0.1], [0.27, 0.085], [0.265, 0.02], [0.225, -0.1], [0.13, -0.19], [0.02, -0.215]], 22, PAL.bronze, { dent: 0.035 }, { ...o, vary: 0.12 });
+      q.torus(0.255, 0.024, 22, PAL.gold, { at: [0, cy + 0.09 * Math.cos(tilt), cz + 0.09 * Math.sin(tilt)], rot: [tilt - Math.PI / 2, 0, 0], vary: 0.1 });
+      q.shell([[0.01, 0.1], [0.12, 0.095], [0.24, 0.07]], 16, PAL.gold, { dent: 0.03 }, { ...o, glow: 1.5, vary: 0.1 });
+      // Rebosa por el borde de fuera.
+      for (let i = 0; i < 5; i++) {
+        const a = (i - 2) * 0.42;
+        q.add(talon(0.12 + (i % 3) * 0.07), PAL.wax, { at: [Math.sin(a) * 0.265, cy + 0.07 * Math.cos(tilt) - Math.cos(a) * 0.265 * Math.sin(tilt), cz + 0.07 * Math.sin(tilt) + Math.cos(a) * 0.265 * Math.cos(tilt)], vary: 0.06 });
+      }
+      return q;
+    },
     // Pértiga de tocar: madera larga con una campana rajada en la punta.
     pole: () => {
       const q = g();

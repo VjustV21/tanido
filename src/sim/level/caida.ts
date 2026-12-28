@@ -1,24 +1,11 @@
-import type { BoxSolid, Encounter, LevelDef, Mover, Progress, Prop, Solid, Spot, Surface, Zone } from './types';
+import { E, N, W, box, bulk, chunk, deck, door, has, post, pt, spot, wall, zone } from './build';
+import type { Encounter, LevelDef, Mover, Prop, Solid } from './types';
 
 /**
  * La Caída: el barrio de los campaneros, detenido en el instante en que se venía abajo.
  * Se entra por el sur y se sube hacia el norte: calle, patio, plaza con dos alas en cualquier orden,
  * atrio, y el campanario por fuera hasta la cima.
  */
-type V = readonly [number, number, number];
-const N = Math.PI;
-const E = Math.PI / 2;
-const W = -Math.PI / 2;
-
-const box = (c: V, h: V, surface: Surface, extra: Partial<BoxSolid> = {}): BoxSolid => ({ kind: 'box', c, h, surface, ...extra });
-/** Plataforma por su cara de arriba. */
-const deck = (x: number, top: number, z: number, hx: number, hz: number, surface: Surface = 'losa', hy = 1.5): BoxSolid => box([x, top - hy, z], [hx, hy, hz], surface);
-/** Pared por su base. */
-const wall = (x: number, y: number, z: number, hx: number, height: number, hz: number, extra: Partial<BoxSolid> = {}): BoxSolid => box([x, y + height / 2, z], [hx, height / 2, hz], 'muro', extra);
-const post = (x: number, y: number, z: number, r: number, height: number): Solid => ({ kind: 'cyl', c: [x, y + height / 2, z], r, hh: height / 2, surface: 'columna' });
-const spot = (x: number, y: number, z: number, yaw = N): Spot => ({ x, y: y + 0.05, z, yaw });
-const zone = (x: number, y: number, z: number, r: number): Zone => ({ x, y, z, r });
-
 const PLAZA = { x: 0, y: 8, z: -116, r: 24 } as const;
 const TOWER = { x: 0, z: -212, top: 34, low: 20 } as const;
 
@@ -93,11 +80,6 @@ for (let i = 0; i < 32; i++) {
   solids.push(box([PLAZA.x + Math.sin(a) * 23.5, PLAZA.y + 0.5, PLAZA.z + Math.cos(a) * 23.5], [2.32, 0.5 + (i % 3) * 0.1, 0.35], 'muro', { ry: a }));
 }
 
-/** Puerta que se hunde en el suelo. */
-const door = (id: string, c: V, h: V, placed: boolean): Mover => ({ id, solid: box(c, h, 'bronce'), away: [0, -h[1] * 2 - 0.4, 0], ms: placed ? 1300 : 320, placed, look: 'puerta' });
-/** Trozo de barrio detenido en el aire. */
-const chunk = (id: string, x: number, top: number, z: number, hx: number, hz: number, away: V, ms = 1500): Mover => ({ id, solid: deck(x, top, z, hx, hz, 'losa', 0.45), away, ms, look: 'escombro' });
-
 const movers: Mover[] = [
   door('patio_sur', [0, 4.5, -34.5], [3, 2.5, 0.35], false),
   door('patio_norte', [0, 4.5, -63.5], [3, 2.5, 0.35], true),
@@ -130,8 +112,6 @@ const encounters: Encounter[] = [
   },
 ];
 
-const has = (list: keyof Pick<Progress, 'cleared' | 'rung'>, ...ids: string[]) => (p: Progress): boolean => ids.every((i) => p[list].includes(i));
-const pt = (x: number, y: number, z: number) => ({ x, y, z });
 const WEST = [pt(-20, 8, -116), pt(-29, 8, -117), pt(-50, 8, -116), pt(-73, 8.3, -116)];
 const EAST = [pt(20, 8, -116), pt(29, 8, -116), pt(58, 14, -118), pt(81, 14.3, -120)];
 
@@ -201,12 +181,7 @@ const props: Prop[] = [
   { kind: 'velas', x: 12.6, y: 20, z: -199.6, yaw: 1, s: 1.3 },
 ];
 
-// Los adornos con los que se puede chocar son sólidos; el dibujo es suyo.
-const BULK: Partial<Record<Prop['kind'], readonly [r: number, height: number]>> = { farol: [0.2, 3], cuba: [1.5, 1.7] };
-for (const p of props) {
-  const b = BULK[p.kind];
-  if (b) solids.push({ kind: 'cyl', c: [p.x, p.y + b[1] / 2, p.z], r: b[0] * (p.s ?? 1), hh: b[1] / 2, surface: 'bronce', bare: true });
-}
+solids.push(...bulk(props));
 
 export const CAIDA: LevelDef = {
   name: 'La Caída',
@@ -228,6 +203,8 @@ export const CAIDA: LevelDef = {
   region: {
     id: 'caida',
     title: 'La Caída',
+    intro: 'el barrio de los campaneros, detenido a medio derrumbe',
+    ending: { title: 'La Caída ha terminado de caer', text: 'La última campanada se oyó en todo el barrio.', rest: 'Seguir por el barrio', rematch: 'Vuelves a la cima, con el Campanero otra vez en pie.' },
     checkpoints: [
       { id: 'descansillo', name: 'El descansillo', ...spot(0, 0, 3) },
       { id: 'calle', name: 'Calle de los Fundidores', ...spot(0, 3, -26) },
@@ -283,6 +260,11 @@ export const CAIDA: LevelDef = {
       },
       { text: 'Haz callar al Campanero Hueco', done: (p) => p.done, path: [pt(-20.5, 34, -211), pt(0, 34, -212)] },
     ],
+    // Grieta coral por el camino: siempre lleva a la siguiente cosa que hacer.
+    clues: [
+      [0, 0, 0.5, 0.5, -6.8], [0.4, 0, -10.7, -0.4, -20.8], [0, 3, -21.2, 0, -29.8], [0, 2, -35.4, 0, -62], [0, 2, -64.4, -1.6, -69], [0, 8, -93, 0, -111.5],
+      [-4, 8, -116, -22, -116], [4, 8, -116, 22, -116], [0, 8, -120.5, 0, -146.6], [0, 10, -153.4, 0, -184], [-49, 8, -116, -70, -116], [57, 14, -119, 78, -120], [-17, 34, -211, -24, -211],
+    ],
     boss: {
       id: 'campanero',
       name: 'El Campanero Hueco',
@@ -291,6 +273,8 @@ export const CAIDA: LevelDef = {
       entries: [spot(-12.4, TOWER.top, -211, E), spot(-11, TOWER.low, -211, E)],
       gates: ['cima'],
       moves: ['salida'],
+      mercy: 'Termina con él: {light}',
+      crown: 5.5,
       floor: [box([TOWER.x, TOWER.top - 0.5, TOWER.z], [15, 0.5, 15], 'losa')],
     },
     props,

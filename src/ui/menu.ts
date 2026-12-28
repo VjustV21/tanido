@@ -4,7 +4,8 @@ import type { InputManager, MenuInput } from '../input/input';
 import { DIFFICULTY, type Difficulty } from '../sim/combat/damage';
 import { el } from './dom';
 import type { Character } from '../characters';
-import type { LevelId } from '../sim/level';
+import { REGION_IDS, regionOf, type LevelId, type RegionId } from '../sim/level';
+import type { RegionDef } from '../sim/level/types';
 import { moveList } from './moves';
 
 interface Row {
@@ -17,8 +18,14 @@ interface Row {
   shift?: (dir: 1 | -1) => void;
   waiting?: () => boolean;
 }
-type Page = 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes' | 'creditos' | 'borrar' | 'final';
-/** Lo que el menú cuenta de la región. */
+type Page = 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes' | 'creditos' | 'borrar' | 'final' | 'viaje';
+/** Una región abierta, y cómo va; sin `journey`, por empezar. */
+export interface Trip {
+  id: RegionId;
+  def: RegionDef;
+  journey: Journey | null;
+}
+/** Lo que el menú cuenta de una región. */
 export interface Journey {
   place: string;
   seconds: number;
@@ -28,6 +35,8 @@ export interface Journey {
   fights: readonly [won: number, total: number];
   done: boolean;
 }
+/** Cómo va, en pocas palabras. */
+const status = (j: Journey): string => (j.done ? `terminada en ${clock(j.seconds)}` : `${j.place} · ${clock(j.seconds)}`);
 export const clock = (s: number): string => {
   const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)];
   return h ? `${h} h ${m} min` : m ? `${m} min` : 'menos de un minuto';
@@ -85,15 +94,14 @@ export class Menu {
     if (this.open && this.page === 'inicio') this.render();
   }
   private hasSave = false;
-  /** Cómo va la región; `null` si está sin empezar. */
-  get journey(): Journey | null {
-    return this.trip;
-  }
-  set journey(j: Journey | null) {
-    this.trip = j;
+  /** Las regiones abiertas y la que toca: donde se está jugando o donde se jugó por última vez. */
+  travel(here: RegionId, trips: readonly Trip[]): void {
+    this.trips = trips;
+    this.here = trips.find((t) => t.id === here) ?? trips[0]!;
     if (this.open && this.page === 'inicio') this.render();
   }
-  private trip: Journey | null = null;
+  private trips: readonly Trip[] = [];
+  private here: Trip = { id: REGION_IDS[0]!, def: regionOf(REGION_IDS[0]!), journey: null };
   /** Dónde se está jugando: cambia lo que ofrece la pausa. */
   level: LevelId = 'sala';
 
@@ -166,11 +174,12 @@ export class Menu {
     // Tiene pantalla propia: el menú se aparta, pero la partida sigue en pausa.
     const away = (label: string, f: () => void, value?: () => string): Row => ({ label, value, ok: () => { this.root.hidden = true; f(); } });
     const equipment = away('Equipo', () => this.onEquipment());
-    const trip = this.trip;
-    const { level } = this;
+    const { level, here, trips } = this;
+    const { journey: trip, def: region } = here;
+    const name = region.title;
     const leave = (note: string): Row => ({ label: 'Salir al inicio', note, ok: () => { this.started = false; this.onLeave(); this.show('inicio'); } });
     const resume = (label: string, note: string, f: () => void): Row => ({ label, note, ok: () => { f(); this.play(); } });
-    const rematch = resume('Repetir el duelo', 'Vuelves a la cima, con el Campanero otra vez en pie.', () => this.onRematch());
+    const rematch = resume('Repetir el duelo', region.ending.rematch, () => this.onRematch());
     const tally = (j: Journey): string => [`Encuentros ${j.fights[0]} de ${j.fights[1]}`, `ecos ${j.echoes[0]} de ${j.echoes[1]}`, clock(j.seconds), `muertes: ${j.deaths}`].map((x) => x.replaceAll(' ', '\u00a0')).join(' · ');
     switch (this.page) {
       case 'inicio':
@@ -179,8 +188,9 @@ export class Menu {
           text: this.who.text.intro,
           rows: [
             trip
-              ? { label: 'Continuar', note: trip.done ? `La Caída, terminada en ${clock(trip.seconds)}` : `La Caída, ${trip.place} · ${clock(trip.seconds)}`, ok: () => this.enter('caida') }
-              : { label: 'Empezar', note: 'La Caída, el barrio de los campaneros', ok: () => this.enter('caida') },
+              ? { label: 'Continuar', note: `${name}, ${status(trip)}`, ok: () => this.enter(here.id) }
+              : { label: 'Empezar', note: `${name}, ${region.intro.split(',')[0]}`, ok: () => this.enter(here.id) },
+            ...(trips.length > 1 ? [go('Viajar', 'viaje')] : []),
             away('Personajes', () => this.onCharacters(), () => this.who.def.name), ...(this.saved ? [equipment] : []),
             { label: 'Sala de pruebas', note: 'Muñecos, oleadas y todos los Mudos, sin historia.', ok: () => this.enter('sala') },
             go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones'),
@@ -192,7 +202,7 @@ export class Menu {
       case 'pausa':
         return {
           title: 'En suspenso',
-          text: level === 'caida' && trip ? tally(trip) : undefined,
+          text: level !== 'sala' && trip ? tally(trip) : undefined,
           rows: [
             { label: 'Continuar', ok: () => this.play() },
             equipment,
@@ -202,23 +212,39 @@ export class Menu {
               : [
                   resume('Volver al punto de reunión', `${trip?.place ?? ''}. No pierdes nada.`, () => this.onRetreat()),
                   ...(trip?.done ? [rematch] : []),
+                  ...(trips.length > 1 ? [go('Viajar', 'viaje')] : []),
                   leave('Todo queda guardado.'),
                 ]),
           ],
           foot: nav,
         };
-      case 'final':
+      case 'final': {
+        const next = trips[trips.indexOf(here) + 1];
         return {
-          title: 'La Caída ha terminado de caer',
-          text: `La última campanada se oyó en todo el barrio. ${trip ? `${tally(trip)}.` : ''} Hasta aquí llega, por ahora, el camino: las otras regiones y sus jefes aún no existen.`,
-          rows: [{ label: 'Seguir por el barrio', note: trip && trip.echoes[0] < trip.echoes[1] ? 'Quedan ecos por oír.' : '', ok: () => this.play() }, rematch, go('Créditos', 'creditos'), leave('Todo queda guardado.')],
+          title: region.ending.title,
+          text: `${region.ending.text} ${trip ? `${tally(trip)}.` : ''} ${next ? `El camino sigue: ${next.def.title}, ${next.def.intro}.` : 'Hasta aquí llega, por ahora, el camino: la última región aún no existe.'}`,
+          rows: [
+            ...(next && !next.journey?.done ? [{ label: `Ir a ${next.def.title}`, ok: () => this.enter(next.id) }] : []),
+            { label: region.ending.rest, note: trip && trip.echoes[0] < trip.echoes[1] ? 'Quedan ecos por oír.' : '', ok: () => this.play() }, rematch, go('Créditos', 'creditos'), leave('Todo queda guardado.'),
+          ],
+          foot: nav,
+        };
+      }
+      case 'viaje':
+        return {
+          title: 'Viajar',
+          text: 'Cada región guarda por su cuenta lo que llevas hecho.',
+          rows: [
+            ...trips.map((t): Row => ({ label: t.def.title, note: t.journey ? status(t.journey) : t.def.intro, ok: () => (t.id === level ? this.play() : this.enter(t.id)) })),
+            { label: 'Volver', ok: () => this.back() },
+          ],
           foot: nav,
         };
       case 'borrar':
         return {
-          title: '¿Empezar La Caída de nuevo?',
+          title: `¿Empezar ${name} de nuevo?`,
           text: `Se borra lo que ${this.who.def.name} lleva hecho en la región. Su arma y la partida de los demás no se tocan.`,
-          rows: [{ label: 'No, volver', ok: () => this.show('inicio', 'Empezar de nuevo') }, { label: 'Sí, borrar y empezar', ok: () => { this.onErase(); this.enter('caida'); } }],
+          rows: [{ label: 'No, volver', ok: () => this.show('inicio', 'Empezar de nuevo') }, { label: 'Sí, borrar y empezar', ok: () => { this.onErase(); this.enter(here.id); } }],
           foot: nav,
         };
       case 'creditos':
@@ -239,7 +265,7 @@ export class Menu {
             { label: 'Campo de visión', value: () => `${s.fov}°`, bar: () => (s.fov - 50) / 40, shift: (d) => (s.fov = Math.min(90, Math.max(50, s.fov + d * 2))) },
             { label: 'Calidad', note: 'Alta: resplandor y suavizado. Media: resplandor. Baja: sin efectos de imagen.', value: () => ({ alta: 'Alta', media: 'Media', baja: 'Baja' })[s.quality], shift: (d) => (s.quality = cycle<Quality>(['baja', 'media', 'alta'], s.quality, d)) },
             { label: 'Resolución adaptativa', note: 'Reduce la resolución si el equipo no llega a 60 fps.', value: () => (s.adaptive ? 'Sí' : 'No'), shift: () => (s.adaptive = !s.adaptive) },
-            { label: 'Ayuda de controles en pantalla', note: 'En la sala de pruebas. En La Caída, pulsa H para verla.', value: () => (s.hints ? 'Sí' : 'No'), shift: () => (s.hints = !s.hints) },
+            { label: 'Ayuda de controles en pantalla', note: 'En la sala de pruebas. En las regiones, pulsa H para verla.', value: () => (s.hints ? 'Sí' : 'No'), shift: () => (s.hints = !s.hints) },
           ],
           foot: 'Izquierda y derecha cambian el valor. Se guarda solo.',
         };

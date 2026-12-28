@@ -32,13 +32,15 @@ export class ProjectileField {
   private next = 1;
   constructor(private readonly sim: Simulation) {}
 
-  fire(owner: Enemy, from: Vec3, at: Vec3, speed: number, radius: number, damage: number, push: number): void {
+  fire(owner: Enemy, from: Vec3, at: Vec3, speed: number, radius: number, damage: number, push: number, turn = 0, warned = false): void {
     const d = Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z) || 1;
     const k = speed / d;
+    const [dx, dz] = [at.x - from.x, at.z - from.z];
+    const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
     this.items.push({
       id: this.next++, pos: v3(from.x, from.y, from.z), prev: v3(from.x, from.y, from.z),
-      vel: v3((at.x - from.x) * k, (at.y - from.y) * k, (at.z - from.z) * k),
-      radius, damage, push, friendly: false, owner, life: ticks(2600), glinted: false, passed: false,
+      vel: v3((dx * cos + dz * sin) * k, (at.y - from.y) * k, (dz * cos - dx * sin) * k),
+      radius, damage, push, friendly: false, owner, life: ticks(2600), glinted: warned, passed: false,
     });
     this.sim.emit({ type: 'shot', pos: v3(from.x, from.y, from.z) });
   }

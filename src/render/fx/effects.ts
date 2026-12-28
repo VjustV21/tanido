@@ -281,6 +281,16 @@ export class Effects {
         fx.sparks(p, 0, 14, 7, 6.28, CORAL, 0.06, 0.6);
         fx.puffs(p, 4, 0.1, 1.4, PAL.wax, 0.4, 0.3);
         break;
+      case 'pour':
+        p.set(e.pos.x, e.pos.y + 0.12, e.pos.z);
+        fx.sparks(p, 0, 12, 5, 6.28, EMBER, 0.06, 0.5);
+        fx.puffs(p, 6, e.radius * 0.5, e.radius * 0.8, PAL.wax, 0.5, 0.3);
+        break;
+      case 'draft':
+        p.set(e.pos.x, e.pos.y + 0.2, e.pos.z);
+        fx.add('ring', p, { color: gold, size: 3.4, max: 0.5, alpha: 0.5 });
+        fx.puffs(p, 8, 1, 2, DUST, 0.7, 0.3);
+        break;
       case 'hop':
         p.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
         fx.puffs(p, 8, 0.4, 2.4, DUST, 0.6, 0.32);

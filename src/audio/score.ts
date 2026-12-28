@@ -153,3 +153,61 @@ export const BOSS: Score = {
     return out;
   },
 };
+
+/** Paseo por La Colmena: una nana de tres por cuatro a 58, que se queda siempre sin la última nota. */
+const HIVE_CHORDS: readonly (readonly number[])[] = [[0, 3, 7], [-4, 0, 3], [-2, 2, 5], [0, 3, 7]];
+const HIVE_BELL: readonly [bar: number, step: number, degree: number, octave: number][] = [[0, 0, 2, 1], [0, 8, 1, 1], [1, 0, 2, 1], [1, 4, 1, 1], [1, 8, 0, 1], [2, 0, 2, 1], [2, 8, 1, 1]];
+const hiveChord = (step: number): readonly number[] => HIVE_CHORDS[Math.floor(wrap(step, 48) / 12)]!;
+export const HIVE: Score = {
+  stepSeconds: 60 / 58 / 4,
+  chordAt: hiveChord,
+  hitNote: climb(hiveChord),
+  notesAt: (step) => {
+    const s = wrap(step, 48);
+    const [bar, i, chord] = [Math.floor(s / 12), s % 12, hiveChord(step)];
+    const out: Note[] = [];
+    if (i === 0) for (const n of chord) out.push({ layer: 0, voice: 'coro', semi: n + 12, gain: 0.34 });
+    if (i === 0) out.push({ layer: 0, voice: 'bajo', semi: chord[0]!, gain: 0.32 });
+    if (i === 4 || i === 8) out.push({ layer: 0, voice: 'cuerda', semi: chord[i / 4]! + 12, gain: 0.38 });
+    for (const [b, st, d, o] of HIVE_BELL) if (b === bar && st === i) out.push({ layer: 0, voice: 'campana', semi: chord[d]! + 12 * o, gain: 0.36 });
+    return out;
+  },
+};
+
+/** La Madre de Cera: la misma nana, a 138 y sin dejar dormir a nadie. Tres por cuatro con el segundo tiempo empujado. */
+const MOTHER_BAR = 12;
+const MOTHER_CHORDS: readonly (readonly number[])[] = [[0, 3, 7], [-4, 0, 3], [-2, 2, 5], [0, 3, 7], [-7, -4, 0], [-4, 0, 3], [1, 5, 8], [-5, -1, 2]];
+const MOTHER_STEPS = MOTHER_BAR * MOTHER_CHORDS.length;
+const MOTHER_LEAD: readonly [bar: number, step: number, degree: number, octave: number][] = [
+  [0, 0, 2, 1], [0, 8, 1, 1], [1, 0, 2, 1], [1, 4, 1, 1], [1, 8, 0, 1], [2, 0, 2, 1], [2, 8, 1, 1], [3, 0, 0, 2], [3, 6, 2, 1],
+  [4, 0, 2, 1], [4, 8, 1, 1], [5, 0, 2, 1], [5, 4, 1, 1], [5, 8, 0, 1], [6, 0, 2, 1], [6, 6, 1, 1], [6, 10, 0, 1], [7, 0, 1, 1], [7, 8, 2, 1],
+];
+const motherChord = (step: number): readonly number[] => MOTHER_CHORDS[Math.floor(wrap(step, MOTHER_STEPS) / MOTHER_BAR)]!;
+export const MOTHER: Score = {
+  stepSeconds: 60 / 138 / 4,
+  chordAt: motherChord,
+  hitNote: climb(motherChord),
+  notesAt: (step) => {
+    const s = wrap(step, MOTHER_STEPS);
+    const [bar, i, chord] = [Math.floor(s / MOTHER_BAR), s % MOTHER_BAR, motherChord(step)];
+    const out: Note[] = [];
+    const add = (layer: number, voice: Voice, semi: number, gain: number): void => void out.push({ layer, voice, semi, gain });
+    if (i === 0) add(0, 'bombo', 0, 1);
+    if (i === 7) add(0, 'bombo', 0, 0.5);
+    if (i === 4 || i === 8) add(0, 'cuerda', chord[i / 4]! + 12, 0.6);
+    if ([0, 3, 7, 10].includes(i)) add(1, 'bajo', chord[0]!, i ? 0.66 : 1);
+    if (i === 4 || i === 8) add(2, 'parche', i === 8 ? -5 : 0, i === 8 ? 0.55 : 0.85);
+    if (bar === 7 && i > 8) add(2, 'parche', i - 9, 0.5);
+    add(3, 'cuerda', chord[[0, 1, 2, 1][i % 4]!]! + 24, i % 4 === 0 ? 0.55 : 0.34);
+    if (i % 2 === 0) add(3, 'chapa', 0, i % 4 === 2 ? 0.55 : 0.3);
+    if (i === 0) for (const n of chord) add(4, 'coro', n + 12, 0.7);
+    if (i === 2 || i === 6) add(4, 'bombo', 0, 0.32);
+    for (const [b, st, d, o] of MOTHER_LEAD) if (b === bar && st === i) add(5, 'campana', chord[d]! + 12 * o, 0.8);
+    if (i === 0 || i === 8) add(6, 'toque', chord[0]! + (i ? 12 : 0), i ? 0.5 : 1);
+    if (i % 2 === 1) add(6, 'cuerda', chord[(i + bar) % 3]! + 24, 0.45);
+    return out;
+  },
+};
+
+/** Lo que suena en cada región al pasear y en su duelo. */
+export const REGION_SCORES: Record<string, { walk: Score; duel: Score }> = { caida: { walk: WALK, duel: BOSS }, colmena: { walk: HIVE, duel: MOTHER } };

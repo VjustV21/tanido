@@ -28,6 +28,8 @@ interface Body {
   size: number;
   /** Lo que empuña la derecha. */
   tool?: PartKey;
+  /** Mano libre, si no es la garra de todos. */
+  hand?: PartKey;
   /** Con las dos manos. */
   both?: boolean;
   /** Altura de la llama respecto a la cabeza; por defecto, encima. */
@@ -39,6 +41,7 @@ const BODIES: Partial<Record<EnemyId, Body>> = {
   goteron: { robe: 'gotRobe', torso: 'gotTorso', mask: 'gotMask', waist: 1.2, neck: 0.4, size: 1 },
   sacristan: { robe: 'sacRobe', torso: 'sacTorso', mask: 'sacMask', waist: 0.98, neck: 0.44, size: 1.5, tool: 'mace' },
   campanero: { robe: 'camRobe', torso: 'camTorso', mask: 'camMask', waist: 1.02, neck: 0.56, size: 1.42, tool: 'pole', both: true, light: -0.1 },
+  madre: { robe: 'madRobe', torso: 'madTorso', mask: 'madMask', waist: 1.12, neck: 0.5, size: 1.5, tool: 'ladle', hand: 'madHand', both: true, light: 0.5 },
 };
 
 type Hand = readonly [number, number, number];
@@ -120,7 +123,29 @@ const STOMP: Act = {
   hit: { pitch: 38, sink: 0.34, r: [-0.1, 0.55, 0.55], l: [0, 1, 0] },
   end: { pitch: 42, sink: 0.4, r: [-0.1, 0.45, 0.55], l: [0, 1, 0] },
 };
+/** La cera sale del cazo de un latigazo, de abajo arriba. */
+const FLING: Act = {
+  wind: { pitch: -4, twist: -40, sink: 0.06, r: [-0.7, 0.85, -0.35], l: [0, 1, 0] },
+  coil: { pitch: 6, twist: -66, sink: 0.16, r: [-0.62, 0.7, -0.6], l: [0, 1, 0] },
+  hit: { pitch: -8, twist: 14, r: [-0.2, 1.35, 0.85], l: [0, 1, 0] },
+  end: { pitch: -14, twist: 34, r: [0.12, 1.8, 0.6], l: [0, 1, 0] },
+};
+/** Abre los brazos y se echa encima. */
+const EMBRACE: Act = {
+  wind: { pitch: -10, sink: 0.06, r: [-0.95, 1.25, 0.1], l: [0.95, 1.25, 0.1] },
+  coil: { pitch: -18, sink: 0.2, r: [-1, 1.35, -0.25], l: [1, 1.35, -0.25] },
+  hit: { pitch: 34, sink: 0.14, r: [-0.4, 1.05, 0.95], l: [0.4, 1.05, 0.95] },
+  end: { pitch: 40, sink: 0.2, r: [-0.05, 0.95, 0.75], l: [0.05, 0.95, 0.75] },
+};
+/** El cazo en alto: llama a lo que cuelga arriba. */
+const CALL: Act = {
+  wind: { pitch: -16, r: [-0.3, 1.9, 0.2], l: [0, 1, 0] },
+  coil: { pitch: -26, sink: -0.14, r: [-0.2, 2.15, 0.05], l: [0, 1, 0] },
+  hit: { pitch: -20, sink: -0.1, r: [-0.2, 2.1, 0.1], l: [0, 1, 0] },
+  end: { pitch: -10, r: [-0.4, 1.8, 0.3], l: [0, 1, 0] },
+};
 const DUEL: Record<string, readonly Act[]> = {
+  cucharon: [CROSS, BACK], hervor: [CROSS, BACK, CROSS, FALL], goteo: [FLING, FLING, FLING], abanico: [FLING, FLING], vertido: [FALL], derrame: [STOMP], abrazo: [EMBRACE], lluvia: [CALL],
   maitines: [FALL], vaiven: [CROSS, BACK, FALL], cuerda: [THRUST], rebato: [STOMP], ras: [STOMP],
   quebrado: [CROSS, BACK, FALL], arrebato: [CROSS, BACK, CROSS, BACK, FALL], doble_ras: [STOMP, STOMP],
 };
@@ -358,7 +383,7 @@ export class EnemyRigs {
         if (act) {
           const s = a.strikes[n]!;
           const from = ticks(s.from);
-          const tense = clamp((t - ticks(a.shot ? s.from - 360 : glintAt(a, n))) / 8, 0, 1);
+          const tense = clamp((t - ticks(a.shot || a.rain ? s.from - 360 : glintAt(a, n))) / 8, 0, 1);
           const k = clamp((t - from) / Math.max(1, ticks(s.to) - from), 0, 1);
           const [x, y, m] = t <= from ? [act.wind, act.coil, tense] : [act.hit, act.end, k];
           pitch = lerp(x.pitch, y.pitch, m);
@@ -609,7 +634,7 @@ export class EnemyRigs {
       this.push('shield', this.m2);
     }
     // La gota crece en la mano hasta que sale: el anuncio dice qué viene.
-    const shot = e.state === 'ataque' && e.attack?.shot ? ticks(e.attack.strikes[0]!.from) : 0;
+    const shot = e.state === 'ataque' && e.attack?.shot && !body.both ? ticks(e.attack.strikes[0]!.from) : 0;
     if (shot && t <= shot) {
       const k = clamp(t / shot, 0, 1);
       this.m.compose(this.v[3]!.copy(hR).setY(hR.y + 0.24), this.q.identity(), this.v[4]!.setScalar(0.3 + k * 0.95));
@@ -621,8 +646,8 @@ export class EnemyRigs {
     const [hR, hL] = l.hand;
     const grip = this.arm(-1, hR, body.tool);
     // La izquierda agarra la pértiga más adelante, salvo cuando ya no puede.
-    if (body.both && e.state !== 'aturdido' && e.state !== 'rendido') hL.lerp(grip.multiplyScalar(0.42 / ARM).add(hR), 0.7);
-    this.arm(1, hL);
+    if (body.both && e.state !== 'aturdido' && e.state !== 'rendido' && !(e.state === 'ataque' && e.attack!.id === 'abrazo')) hL.lerp(grip.multiplyScalar(0.42 / ARM).add(hR), 0.7);
+    this.arm(1, hL, undefined, body.hand);
   }
 
   private moth(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number, now: number): void {
@@ -727,7 +752,7 @@ export class EnemyRigs {
   }
 
   /** Devuelve hacia dónde apunta el antebrazo. */
-  private arm(side: 1 | -1, hand: Vector3, tool?: PartKey): Vector3 {
+  private arm(side: 1 | -1, hand: Vector3, tool?: PartKey, own: PartKey = 'claw'): Vector3 {
     const sh = this.v[3]!.set(side * 0.26, 0.3, 0).applyMatrix4(this.torso);
     const end = this.v[4]!.copy(hand);
     const mid = this.v[5]!;
@@ -735,7 +760,7 @@ export class EnemyRigs {
     solveTwoBone(sh, end, ARM, ARM, pole, mid);
     this.push('limb', boneMatrix(sh, mid, pole, this.m2));
     if (!tool) {
-      this.push('claw', boneMatrix(mid, end, pole.set(0, 0.2, 1), this.m2));
+      this.push(own, boneMatrix(mid, end, pole.set(0, 0.2, 1), this.m2));
       return pole;
     }
     this.push('limb', boneMatrix(mid, end, pole.set(0, 0.2, 1), this.m2));

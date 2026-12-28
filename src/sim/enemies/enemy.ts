@@ -9,7 +9,7 @@ import type { CharacterBody } from '../physics';
 import type { Simulation } from '../sim';
 import type { Zone } from '../level/types';
 import { DuelMind, HOP } from './duel';
-import { ENEMIES, enemyAttackLength, glintAt, type EnemyAttackDef, type EnemyDef, type EnemyId, type Squad } from './defs';
+import { ENEMIES, GLINT_MS, enemyAttackLength, glintAt, type EnemyAttackDef, type EnemyDef, type EnemyId, type Squad } from './defs';
 
 export type EnemyState =
   | 'aparecer'
@@ -73,6 +73,8 @@ export class Enemy implements Hurtbox {
   /** Índice del golpe del ataque en curso que aún no ha impactado. */
   private strikeDone = 0;
   private glinted = 0;
+  /** Disparo (contando desde uno) cuyo destello ya ha salido de quien lo lanza. */
+  private early = 0;
   private stun = 0;
   /** Sellos de Vigilia, de 0 a 3. Se borran si nadie los renueva. */
   seals = 0;
@@ -296,7 +298,7 @@ export class Enemy implements Hurtbox {
 
   /** Recibe un golpe de la Tañedora. `yaw` es la dirección del empuje. */
   takeHit(raw: HitWindow, yaw: number, mod: HitModifiers): HitResult {
-    const k = this.def.stubborn;
+    const k = this.def.waxen && mod.source === 'devuelto' ? undefined : this.def.stubborn;
     const hit = k === undefined ? raw : { ...raw, guardDamage: raw.guardDamage * k };
     const held = this.state === 'agarrado';
     const buried = this.state === 'enterrado';
@@ -505,6 +507,7 @@ export class Enemy implements Hurtbox {
 
   /** Suelta el turno de ataque y olvida el golpe en curso. */
   interrupt(): void {
+    this.early = 0;
     // Quien ha llegado a atacar descansa más que quien ha sido interrumpido: el grupo no se apaga.
     const rested = this.state === 'ataque' && this.attack !== null && this.fsm.t > ticks(this.attack.windup);
     this.attack = null;
@@ -720,7 +723,7 @@ export class Enemy implements Hurtbox {
     if (t < ticks(atk.trackUntil)) this.face(yawTo(this.pos, p.pos), 10, scale);
 
     const next = atk.strikes[this.glinted];
-    if (next && !atk.shot && t >= ticks(glintAt(atk, this.glinted))) {
+    if (next && !atk.shot && !atk.rain && t >= ticks(glintAt(atk, this.glinted))) {
       this.glinted++;
       this.sim.emit({
         type: 'glint',
@@ -728,6 +731,16 @@ export class Enemy implements Hurtbox {
         pos: v3(this.pos.x, this.pos.y + this.height * 0.85, this.pos.z),
         parryable: atk.parryable,
       });
+    }
+
+    // De cerca, la gota tarda menos en llegar que el aviso: el destello sale de quien la lanza, antes de soltarla.
+    if (next && atk.shot && this.duel) {
+      const fly = Math.max(0, Math.hypot(distXZ(this.pos, p.pos) - 0.6, this.height * 0.5) - 0.8) / atk.shot.speed;
+      if (fly * 1000 < GLINT_MS && t >= ticks(next.from - GLINT_MS + fly * 1000)) {
+        this.glinted++;
+        this.early = this.glinted;
+        this.sim.emit({ type: 'glint', enemyId: this.id, pos: v3(this.pos.x, this.pos.y + this.height * 0.85, this.pos.z), parryable: true });
+      } else if (t > ticks(next.from)) this.glinted++;
     }
 
     const l = atk.lunge;
@@ -750,10 +763,13 @@ export class Enemy implements Hurtbox {
         if (atk.ring) this.sim.rings.cast(this, atk.ring.speed, atk.ring.max, atk.ring.damage);
         if (atk.shot) {
           const at = v3(p.pos.x, p.pos.y + 1.05, p.pos.z);
-          this.sim.projectiles.fire(this, this.muzzle(), at, atk.shot.speed, atk.shot.radius, s.damage, s.push);
+          const { fan = 1, spread = 0 } = atk.shot;
+          for (let k = 0; k < fan; k++) this.sim.projectiles.fire(this, this.muzzle(), at, atk.shot.speed, atk.shot.radius, s.damage, s.push, ((k - (fan - 1) / 2) * spread * Math.PI) / 180, this.early === i + 1);
         }
+        if (atk.pool) this.sim.wax.pour(v3(this.pos.x + Math.sin(this.yaw) * atk.pool.ahead, this.pos.y, this.pos.z + Math.cos(this.yaw) * atk.pool.ahead), atk.pool.r);
+        if (atk.rain) this.rain(atk.rain);
       }
-      if (atk.shot) {
+      if (atk.shot || atk.rain) {
         this.strikeDone = i + 1;
         break;
       }
@@ -777,6 +793,20 @@ export class Enemy implements Hurtbox {
       this.interrupt();
       if (this.def.brain === 'metronomo') this.cooldown = ticks(500);
       this.fsm.go('acoso');
+    }
+  }
+
+  /** El primero, donde está quien juega; los demás, alrededor y sin salirse de la zona. */
+  private rain(r: NonNullable<EnemyAttackDef['rain']>): void {
+    const { player: p, rng, wax } = this.sim;
+    const turn = rng.range(0, Math.PI * 2);
+    for (let i = 0; i < r.n; i++) {
+      const a = turn + i * 2.4;
+      const d = i ? r.spread * Math.sqrt(i / (r.n - 1)) : 0;
+      const at = v3(p.pos.x + Math.sin(a) * d, this.zone.y, p.pos.z + Math.cos(a) * d);
+      const out = distXZ(at, this.zone);
+      if (out > this.zone.r - 0.5) (at.x = this.zone.x + ((at.x - this.zone.x) * (this.zone.r - 0.5)) / out), (at.z = this.zone.z + ((at.z - this.zone.z) * (this.zone.r - 0.5)) / out);
+      wax.drop(this, at, r.radius, ticks(r.delay + i * r.every), r.damage);
     }
   }
 

@@ -75,7 +75,57 @@ export const ZONES: readonly [WorldZone, ...WorldZone[]] = [
   // Campanario: sillares oscuros y mucho bronce caído.
   { id: 'torre', area: [-ALL, -ALL, ALL, ALL], look: vary(20, 97, { tint: { stone: c('#dcd8f6'), bronze: c('#ffcf9c') }, density: { rocks: 0.6, bronze: 0.3 }, mist: { density: 0.01 } }) },
 ];
-export const zoneAt = (x: number, z: number): WorldZone => ZONES.find(({ area: [x0, z0, x1, z1] }) => x >= x0 && x <= x1 && z >= z0 && z <= z1) ?? ZONES[0];
+/** La Colmena: piedra tibia y, donde en otros barrios hay tierra, cera derramada. */
+const hive = (base: number, seed: number, o: Parameters<typeof vary>[2] = {}): WorldLook => vary(base, seed, {
+  ...o,
+  tint: { stone: c('#ffe0a4'), earth: new Color(5.8, 4.9, 2.3), bronze: c('#ffd29a'), wood: c('#ffcfa8'), ...o.tint },
+  earth: { amount: 0.72, height: 2.4, slope: 0.7, ...o.earth },
+  env: { sky: c('#4a3a66'), horizon: c('#8a5a58'), glow: c('#ffb061'), ground: c('#4a2a20'), ...o.env },
+  mist: { density: 0.012, ...o.mist },
+  density: { rocks: 0.4, ruins: 0.12, bronze: 0.08, ...o.density },
+});
+const HIVE: readonly [WorldZone, ...WorldZone[]] = [
+  { id: 'postigo', area: [-14, -11.9, 14, ALL], look: hive(4, 111, { earth: { amount: 0.4 } }) },
+  { id: 'cirio', area: [-26, -118, 26, -44], look: hive(2, 122, { tint: { stone: c('#ffeab8') }, shape: { damage: 0.15 } }) },
+  { id: 'muelle', area: [-19, -44, 19, -11.9], look: hive(2, 133) },
+  // Pozo de las mechas: hundido, tiznado.
+  { id: 'pozo', area: [19, -48, ALL, ALL], look: hive(0, 144, { tint: { stone: c('#c4a488') }, earth: { amount: 0.5 }, density: { rocks: 0.9 } }) },
+  // El panal: alto y dorado.
+  { id: 'panal', area: [26, -100, ALL, -48], look: hive(10, 155, { tint: { stone: c('#ffd27c') }, shape: { damage: 0.18 } }) },
+  { id: 'velas', area: [-ALL, -86.5, -19, ALL], look: hive(6, 166, { tint: { stone: c('#ffe4b4') }, earth: { amount: 0.8 } }) },
+  { id: 'celda', area: [-ALL, -112, -47, -86.5], look: hive(14, 177, { tint: { stone: c('#ecd2ff') }, earth: { amount: 0.45 } }) },
+  { id: 'obrador', area: [-ALL, -ALL, ALL, ALL], look: hive(4, 188, { tint: { stone: c('#ecc08c'), bronze: c('#ffc27e') }, density: { rocks: 0.6, bronze: 0.24 } }) },
+];
+
+interface Air {
+  far: Color;
+  low: Color;
+  glow: Color;
+}
+/** Lo que distingue una región entera de otra. */
+export interface RegionLook {
+  zones: readonly [WorldZone, ...WorldZone[]];
+  /** Niebla y cielo mientras el instante está detenido, y cuando vuelve a correr. */
+  still?: Air;
+  freed: Air;
+  /** Luz principal; sin ella, la fría de siempre. */
+  sun?: Color;
+  /** La gran campana del horizonte. */
+  bell: boolean;
+  /** Lago de cera, por su altura. */
+  lake?: number;
+}
+export const REGION_LOOKS: Record<string, RegionLook> = {
+  caida: { zones: ZONES, freed: { far: c('#6d6fb4'), low: c('#2b2f6b'), glow: c('#ff9a72').multiplyScalar(0.8) }, bell: true },
+  colmena: {
+    zones: HIVE,
+    still: { far: c('#744a42'), low: c('#1f1730'), glow: c('#ff9d52').multiplyScalar(0.55) },
+    // Al apagarse la Madre, el ámbar se va y queda un alba fría.
+    freed: { far: c('#7f8dbb'), low: c('#33406f'), glow: c('#ffd9b0').multiplyScalar(0.6) },
+    sun: c('#ffdcae'), bell: false, lake: -6,
+  },
+};
+export const zoneAt = (x: number, z: number, zones: RegionLook['zones'] = ZONES): WorldZone => zones.find(({ area: [x0, z0, x1, z1] }) => x >= x0 && x <= x1 && z >= z0 && z <= z1) ?? zones[0];
 
 export const ROOM = vary(0, 7, { density: { ruins: 0.15 } });
 /** Piezas que se mueven: sin tierra ni niebla propia. La textura va pegada a ellas. */

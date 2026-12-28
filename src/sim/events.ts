@@ -92,6 +92,10 @@ export type SimEvent =
   | { type: 'bell'; pos: Vec3; calls: number }
   /** Onda por el suelo. */
   | { type: 'ring'; pos: Vec3; max: number }
+  /** Un charco de cera se extiende por el suelo. */
+  | { type: 'pour'; pos: Vec3; radius: number }
+  /** Un tiro de aire caliente levanta a quien juega. */
+  | { type: 'draft'; pos: Vec3 }
   // --- Región
   | { type: 'checkpoint'; pos: Vec3; name: string; first: boolean }
   | { type: 'chime'; id: string; pos: Vec3 }

@@ -1,4 +1,4 @@
-import { type Box3, Color, Euler, Group, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry, type DirectionalLight, type MeshStandardMaterial, type Object3D, type PointLight } from 'three';
+import { type Box3, Euler, Group, Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry, type DirectionalLight, type MeshStandardMaterial, type Object3D, type PointLight } from 'three';
 import { clamp, damp } from '../core/math';
 import { Rng } from '../core/rng';
 import type { SimEvent } from '../sim/events';
@@ -10,10 +10,12 @@ import { disposeScene } from './dispose';
 import { Geo } from './geo';
 import { fogUniforms } from './materials';
 import { FAR, WorldKit } from './world/kit';
-import { FINISH, HORIZON, LOOSE, ZONES, zoneAt } from './world/looks';
+import { FINISH, HORIZON, LOOSE, REGION_LOOKS, zoneAt, type RegionLook } from './world/looks';
 import { worldMaterial } from './world/material';
 import { PAL } from './palette';
 import { drawProp } from './props';
+import { WaxLake } from './world/lake';
+import { Drafts } from './fx/drafts';
 import { followSun, greatBell, hookRing, lighting, rockGeos, skyDome, spire, type Stage } from './scenery';
 
 /** Lado de los trozos en que se parte lo estático: lo que queda fuera de plano no se dibuja. */
@@ -55,8 +57,12 @@ export class RegionScenery implements Stage {
   /** Cada trozo, con y sin rebajes. */
   private readonly lods: { mesh: Mesh; box: Box3; near: BufferGeometry; far: BufferGeometry }[] = [];
   private readonly kits: WorldKit[] = [];
-  private readonly bell: Mesh;
-  private readonly bellTop: number;
+  /** Solo donde el duelo es bajo una campana. */
+  private readonly bell: Mesh | null = null;
+  private readonly bellTop: number = 0;
+  private readonly look: RegionLook;
+  private readonly lake: WaxLake | null;
+  private readonly drafts: Drafts;
   /** Cuánto ha bajado, 0..1, y cuánto se balancea. */
   private bellK = 0;
   private swing = 0;
@@ -68,7 +74,8 @@ export class RegionScenery implements Stage {
   private freed = -1;
   private dawn = 0;
   private readonly fog = { far: fogUniforms.uFogFar.value.clone(), low: fogUniforms.uFogLow.value.clone(), glow: fogUniforms.uFogGlow.value.clone() };
-  private readonly tones = { far: new Color('#6d6fb4'), low: new Color('#2b2f6b'), glow: new Color('#ff9a72').multiplyScalar(0.8) };
+  /** Lo que había antes de entrar: se devuelve al salir. */
+  private readonly prior = { far: this.fog.far.clone(), low: this.fog.low.clone(), glow: this.fog.glow.clone() };
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
   private readonly v = new Vector3();
@@ -78,20 +85,23 @@ export class RegionScenery implements Stage {
   constructor(parent: Object3D, level: LevelDef, private readonly def: RegionDef, sim: Simulation) {
     const { root } = this;
     parent.add(root);
+    const look = (this.look = REGION_LOOKS[def.id]!);
+    const { zones } = look;
+    if (look.still) (this.fog.far.copy(look.still.far), this.fog.low.copy(look.still.low), this.fog.glow.copy(look.still.glow));
     const rng = new Rng(77);
 
     // --- Lo que no se mueve, por trozos.
     const cells = new Map<string, Geo>();
     const cell = (x: number, z: number): Geo => {
-      const key = `${zoneAt(x, z).id}:${Math.round(x / CELL)},${Math.round(z / CELL)}`;
+      const key = `${zoneAt(x, z, zones).id}:${Math.round(x / CELL)},${Math.round(z / CELL)}`;
       const g = cells.get(key) ?? new Geo({ ...FINISH, lod: true, seed: cells.size + 1 });
       cells.set(key, g);
       return g;
     };
     // Cada zona, su aspecto: mismo código para todas, solo cambian sus datos.
-    const worlds = new Map(ZONES.map((z) => [z.id, { mat: worldMaterial(z.look), kit: new WorldKit(z.look) }]));
-    const worldAt = (x: number, z: number) => worlds.get(zoneAt(x, z).id)!;
-    const walk = def.goals.flatMap((g) => [...g.path, ...(g.alt ?? [])]);
+    const worlds = new Map(zones.map((z) => [z.id, { mat: worldMaterial(z.look), kit: new WorldKit(z.look) }]));
+    const worldAt = (x: number, z: number) => worlds.get(zoneAt(x, z, zones).id)!;
+    const walk = def.goals.flatMap((g) => [...g.path, ...(g.alt ?? []), ...(g.roads ?? []).flatMap((r) => r.path)]);
     const clear = (x: number, y: number, z: number): boolean => !walk.some((q) => Math.abs(q.y - y) < 3 && Math.hypot(q.x - x, q.z - z) < 4.5) && !def.movers.some(({ solid: m }) => Math.abs(m.c[0] - x) < m.h[0] + 1.5 && Math.abs(m.c[2] - z) < m.h[2] + 2.5);
     for (const s of level.solids) this.solid(cell(s.c[0], s.c[2]), s, rng, worldAt(s.c[0], s.c[2]).kit, clear);
     for (const p of def.props) if (p.kind !== 'campana') drawProp(cell(p.x, p.z), p, rng);
@@ -125,27 +135,31 @@ export class RegionScenery implements Stage {
     this.floor = this.mesh(f, summit.mat);
 
     // La última campana cuelga sobre el duelo: baja con el suelo y se rompe con él.
-    const last = def.props.find((p) => p.kind === 'campana')!;
-    const b = new Geo(FINISH);
-    drawProp(b, { ...last, x: 0, y: 0, z: 0 }, rng);
-    this.bell = this.mesh(b, summit.mat);
-    this.bell.position.set(last.x, last.y, last.z);
-    this.bellTop = last.y;
+    const last = def.props.find((p) => p.kind === 'campana');
+    if (last) {
+      const b = new Geo(FINISH);
+      drawProp(b, { ...last, x: 0, y: 0, z: 0 }, rng);
+      this.bell = this.mesh(b, summit.mat);
+      this.bell.position.set(last.x, last.y, last.z);
+      this.bellTop = last.y;
+    }
 
     // --- Horizonte: acompaña un poco a quien juega, y así la campana crece despacio al acercarse.
     const h = new Geo();
-    greatBell(h, rng);
+    if (look.bell) greatBell(h, rng);
     for (let i = 0; i < 54; i++) {
       const a = rng.range(0, Math.PI * 2);
       const r = rng.range(78, 170);
       const x = Math.sin(a) * r;
       const z = Math.cos(a) * r - 40;
-      if (z < -80 && Math.abs(x) < 58) continue;
+      if (look.bell && z < -80 && Math.abs(x) < 58) continue;
       spire(h, rng, x, z);
     }
     this.far = new Mesh(h.build(true), worldMaterial(HORIZON, { rim: 0.05, haze: 0.2 }));
     this.far.frustumCulled = false;
     root.add(this.far, skyDome());
+    this.lake = look.lake === undefined ? null : new WaxLake(root, look.lake);
+    this.drafts = new Drafts(root, def.vents ?? []);
 
     // --- Cascotes detenidos a los lados del camino.
     this.parts = new Batches(
@@ -162,7 +176,7 @@ export class RegionScenery implements Stage {
       worldMaterial(LOOSE, { instanced: true, rim: 0.3, local: true }),
       200,
     );
-    const path = def.goals.flatMap((g) => g.path);
+    const path = def.goals.flatMap((g) => [...g.path, ...(g.roads ?? []).flatMap((r) => r.path)]);
     for (let i = 0; i < 170; i++) {
       const at = path[i % path.length]!;
       const a = rng.range(0, Math.PI * 2);
@@ -178,17 +192,19 @@ export class RegionScenery implements Stage {
 
     const { sun, back, glow } = lighting(root);
     this.sun = sun;
+    if (look.sun) sun.color.copy(look.sun);
     this.back = back;
     this.glow = glow;
-    this.lamps = def.props.filter((p) => p.kind === 'farol' || p.kind === 'velas' || p.kind === 'cuba').map((p) => new Vector3(p.x, p.y + (p.kind === 'farol' ? 3 : 2.4), p.z));
+    this.lamps = def.props.filter((p) => p.kind === 'farol' || p.kind === 'velas' || p.kind === 'cuba' || p.kind === 'velon').map((p) => new Vector3(p.x, p.y + (p.kind === 'farol' ? 3 : p.kind === 'velon' ? 4 * (p.s ?? 1) : 2.4), p.z));
     // Bajo la última campana la luz viene de su grieta.
     for (const z of def.boss.zones) this.lamps.push(new Vector3(z.x, z.y + 7, z.z));
     this.lamp = this.lamps[0]!;
 
     const run = sim.region!;
     this.floor.visible = run.floor.length > 0;
+    const { bell } = this;
     this.bellK = this.floor.visible ? 0 : 1;
-    this.bell.visible = !run.progress.done;
+    if (bell) bell.visible = !run.progress.done;
     if (run.progress.done) {
       this.freed = 99;
       this.dawn = 1;
@@ -209,8 +225,8 @@ export class RegionScenery implements Stage {
   }
 
   private solid(g: Geo, s: Solid, rng: Rng, kit: WorldKit, clear: (x: number, y: number, z: number) => boolean): void {
+    if (s.bare) return;
     if (s.kind === 'cyl') {
-      if (s.bare) return;
       if (s.r > 10) return plaza(g, s.c[0], s.c[1] + s.hh, s.c[2], s.r, rng, kit);
       kit.pillar(g, s);
       if (s.hh > 1) return;
@@ -234,10 +250,10 @@ export class RegionScenery implements Stage {
     kit.wall(g, s);
   }
 
-  /** Grieta coral por el camino: siempre lleva a la siguiente cosa que hacer. */
+  /** Grieta coral por el camino, según `clues`. */
   private clues(cell: (x: number, z: number) => Geo): void {
     const rng = new Rng(5);
-    const line = (x0: number, y: number, z0: number, x1: number, z1: number): void => {
+    const line = ([x0, y, z0, x1, z1]: RegionDef['clues'][number]): void => {
       const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.4);
       let [px, pz] = [x0, z0];
       for (let i = 1; i <= n; i++) {
@@ -249,19 +265,7 @@ export class RegionScenery implements Stage {
         [px, pz] = [nx, nz];
       }
     };
-    line(0, 0, 0.5, 0.5, -6.8);
-    line(0.4, 0, -10.7, -0.4, -20.8);
-    line(0, 3, -21.2, 0, -29.8);
-    line(0, 2, -35.4, 0, -62);
-    line(0, 2, -64.4, -1.6, -69);
-    line(0, 8, -93, 0, -111.5);
-    line(-4, 8, -116, -22, -116);
-    line(4, 8, -116, 22, -116);
-    line(0, 8, -120.5, 0, -146.6);
-    line(0, 10, -153.4, 0, -184);
-    line(-49, 8, -116, -70, -116);
-    line(57, 14, -119, 78, -120);
-    line(-17, 34, -211, -24, -211);
+    for (const c of this.def.clues) line(c);
   }
 
   /** Punto de reunión: un cuenco de bronce en el suelo con un trozo de campana. */
@@ -275,13 +279,15 @@ export class RegionScenery implements Stage {
   }
 
   dispose(): void {
+    this.lake?.dispose();
+    this.drafts.dispose();
     for (const l of this.lods) (l.near.dispose(), l.far.dispose());
     for (const k of this.kits) k.dispose();
     disposeScene(this.root);
     this.root.removeFromParent();
-    fogUniforms.uFogFar.value.copy(this.fog.far);
-    fogUniforms.uFogLow.value.copy(this.fog.low);
-    fogUniforms.uFogGlow.value.copy(this.fog.glow);
+    fogUniforms.uFogFar.value.copy(this.prior.far);
+    fogUniforms.uFogLow.value.copy(this.prior.low);
+    fogUniforms.uFogGlow.value.copy(this.prior.glow);
   }
 
   onEvent(e: SimEvent): void {
@@ -300,7 +306,7 @@ export class RegionScenery implements Stage {
       this.freed = 0;
       this.swing = 1.6;
     }
-    if (e.type === 'death' && e.kind === this.def.boss.id && this.bell.visible) {
+    if (e.type === 'death' && e.kind === this.def.boss.id && this.bell?.visible) {
       this.bell.visible = false;
       this.crumble = 0;
       const at = this.bell.position;
@@ -355,9 +361,9 @@ export class RegionScenery implements Stage {
       this.dawn = damp(this.dawn, 1, 0.5, dt);
     }
     const u = fogUniforms;
-    u.uFogFar.value.copy(this.fog.far).lerp(this.tones.far, this.dawn);
-    u.uFogLow.value.copy(this.fog.low).lerp(this.tones.low, this.dawn);
-    u.uFogGlow.value.copy(this.fog.glow).lerp(this.tones.glow, this.dawn);
+    u.uFogFar.value.copy(this.fog.far).lerp(this.look.freed.far, this.dawn);
+    u.uFogLow.value.copy(this.fog.low).lerp(this.look.freed.low, this.dawn);
+    u.uFogGlow.value.copy(this.fog.glow).lerp(this.look.freed.glow, this.dawn);
     for (const r of this.rocks) {
       const t = this.freed < 0 ? 0 : Math.max(0, this.freed - r.delay);
       if (t > 4) continue;
@@ -366,7 +372,9 @@ export class RegionScenery implements Stage {
       parts.push(r.k, m.compose(v, q, one.setScalar(r.s)));
     }
 
-    if (this.bell.visible) {
+    this.lake?.update(focus, now, this.dawn);
+    this.drafts.update(run, now);
+    if (this.bell?.visible) {
       // Con el suelo cae un tramo de cadena y se frena de golpe.
       const to = this.floor.visible ? 0 : 1;
       this.bellK = to ? Math.min(1, this.bellK + dt * (0.35 + this.bellK * 2.4)) : 0;
@@ -377,7 +385,7 @@ export class RegionScenery implements Stage {
     }
     if (this.crumble >= 0) {
       this.crumble += dt;
-      const low = this.def.boss.zones[1]!.y;
+      const low = this.def.boss.zones.at(-1)!.y;
       for (const s of this.shards) {
         if (s.rest < 0) {
           s.v.y -= 24 * dt;

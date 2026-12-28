@@ -47,7 +47,7 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
 - **Audio**: música de paseo, de combate y del duelo; sonidos de puertas, campanas, ecos y derrumbe.
 - **Guardado**: progreso de la región por personaje. Las partidas anteriores siguen valiendo.
 - Medido con un piloto automático, no con personas: la región son unos 5 min sabiendo el camino; el duelo, de 50 a 70 s sabiendo parar y de 65 a 110 s fallando casi la mitad.
-- Queda para la fase 4: nodo central, las otras dos regiones, sus jefes, habilidades y reliquias. Nada de eso aparece como disponible.
+- Fase 4: La Colmena y la Madre de Cera, hechas (bloque B). Quedan la tercera región, su jefe, habilidades y reliquias; nada de eso aparece como disponible.
 
 ## Reparto de lo que el encargo no asigna a una fase
 

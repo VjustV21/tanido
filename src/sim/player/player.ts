@@ -179,11 +179,12 @@ export class Player implements Hurtbox {
 
   get handling(): Handling {
     const h = handlingOf(this.sim.character, this.weapon);
-    return this.sim.bear.on ? { ...h, speed: h.speed * OSO.speed } : h;
+    const k = this.drag;
+    return k === 1 ? h : { ...h, speed: h.speed * k };
   }
-  /** Lo que le frena el oso, en el suelo y en el aire. */
+  /** Lo que le frenan el oso, en el suelo y en el aire, y la cera que pisa. */
   get drag(): number {
-    return this.sim.bear.on ? OSO.speed : 1;
+    return (this.sim.bear.on ? OSO.speed : 1) * (this.grounded ? this.sim.wax.grip(this.pos) : 1);
   }
 
   /** Mientras dura la ventana perfecta también cuenta el sitio desde el que se esquivó. */
@@ -306,6 +307,15 @@ export class Player implements Hurtbox {
   fall(scale = 1): void {
     const g = this.vel.y < 0 ? MOVE.fallGravity : MOVE.gravity;
     this.vel.y = Math.max(this.vel.y - g * scale * DT, -MOVE.maxFall);
+  }
+
+  /** El aire caliente se lo lleva hacia arriba. */
+  soar(speed: number): void {
+    this.grounded = false;
+    this.airT = 999;
+    this.vel.y = speed;
+    this.refreshAir();
+    if (this.state !== 'aire') this.fsm.go('aire');
   }
 
   private stompTarget(): Enemy | null {

@@ -14,6 +14,10 @@ export class DuelMind {
   phase = 1;
   /** Golpes encajados con la guardia en pie desde la última vez que se apartó. */
   pressed = 0;
+  /** Con quien prefiere la distancia: ya ha pegado de cerca y le toca apartarse. */
+  private near = false;
+  /** Acaba de apartarse: lo siguiente es a distancia, esté donde esté. */
+  private hurl = false;
   private last = '';
   private wait = ticks(900);
   private side: 1 | -1 = 1;
@@ -37,10 +41,21 @@ export class DuelMind {
     this.wait -= scale;
     // Lo que no se ve no se puede parar: espera a estar en plano, pero no para siempre.
     const ready = this.wait <= 0 && (e.sim.inView(e.pos) || this.wait < -ticks(1300));
+    if (ready && this.near && d < 5) {
+      this.near = false;
+      this.hop(e);
+      this.hurl = true;
+      this.wait = 0;
+      return;
+    }
     if (ready && Math.abs(p.pos.y - e.pos.y) < 2.8) {
       const atk = this.choose(e, d);
-      if (atk) {
+      // Con compañía, sus golpes también respetan el hueco de los demás.
+      const fly = atk?.shot ? (d / atk.shot.speed) * 1000 : 0;
+      if (atk && (!e.sim.region || e.sim.director.reserve(e.id, atk.strikes.map((s) => ({ from: s.from + fly }))))) {
         this.last = atk.id;
+        this.hurl = false;
+        this.near = e.def.aloof === true && !atk.shot && !atk.rain;
         return e.beginAttack(atk);
       }
       return e.steer(yawTo(e.pos, p.pos), e.def.run, scale);
@@ -66,6 +81,7 @@ export class DuelMind {
     const { rng } = e.sim;
     const known = e.def.attacks.filter((a) => {
       const [from, to] = a.phase ?? [1, 9];
+      if (this.hurl) return (a.shot !== undefined || a.rain !== undefined) && this.phase >= from && this.phase <= to;
       return this.phase >= from && this.phase <= to && d <= a.range && d >= (a.minRange ?? 0) && a.id !== this.last;
     });
     if (!known.length) return null;

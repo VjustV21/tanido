@@ -7,8 +7,8 @@ Lista viva: se actualiza al cerrar cada bloque. Cada bloque se cierra con un com
 | | Hay | Falta |
 | --- | --- | --- |
 | Personajes | La Tañedora, Yugen, Mario y Pano, con dos armas cada uno | — |
-| Regiones | La Caída (seis encuentros, siete ecos, cuatro campanas) y la sala de pruebas | Dos regiones y cómo se viaja entre ellas |
-| Jefes | El Campanero Hueco | La Madre de Cera y El Último Eco |
+| Regiones | La Caída, La Colmena (seis encuentros, ocho ecos, cinco campanas), el viaje entre ellas y la sala de pruebas | La tercera |
+| Jefes | El Campanero Hueco y la Madre de Cera | El Último Eco |
 | Habilidades | Ninguna. `Move.locked` está listo para bloquear movimientos en Equipo | Todo lo demás |
 | Reliquias | Ninguna | Todo |
 
@@ -17,15 +17,16 @@ Lista viva: se actualiza al cerrar cada bloque. Cada bloque se cierra con un com
 - [x] 1. Modelo quieto con la Pala, aprobado un 15 % más pequeño (`PANO_BUILD.size`)
 - [x] 2. Movimiento, la Pala, las manos y el aura de Oso
 - [x] 3. Selector, Equipo, partida propia, textos y sonidos
-- [ ] Tu visto bueno tras probarlo
+- [x] Aprobado (28-12-2026)
 
 Pano no tiene aún habilidades: se hacen en el bloque D, con las de los demás. Su sitio en Equipo (`Move.locked`) es el de todos.
 
 ## Bloque B: segunda región
 
-- [ ] Viaje entre regiones y guardado por región (hoy la partida solo conoce La Caída)
-- [ ] Región semiabierta: hito, atajos, secretos y arenas opcionales
-- [ ] Jefe: la Madre de Cera
+- [x] Viaje entre regiones y guardado por región. La Colmena se abre al terminar La Caída
+- [x] La Colmena: hito (el Cirio Mayor), dos orillas en cualquier orden, tres atajos, ocho ecos y dos arenas opcionales (las Mechas y la Celda)
+- [x] Jefe: la Madre de Cera, tres fases; su propia cera, devuelta, es lo que más le vence la guardia
+- [ ] Tu visto bueno
 
 ## Bloque C: tercera región
 

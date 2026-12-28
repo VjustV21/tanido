@@ -26,7 +26,7 @@ export class BossRun {
   constructor(private readonly run: RegionRun, readonly def: BossDef) {
     if (run.progress.done) this.stage = 'vencido';
     // Se guardó tras el hundimiento: el suelo ya no está.
-    if (run.progress.boss >= 2 || run.progress.done) this.dropFloor(false);
+    if (run.progress.boss >= 2 || run.progress.done) run.collapse();
   }
 
   get phase(): number {
@@ -133,6 +133,7 @@ export class BossRun {
     e.immune = true;
     e.fsm.go('rito');
     this.run.sim.rings.items.length = 0;
+    this.run.sim.wax.drops.length = 0;
     this.run.sim.emit({ type: 'telegraph', enemyId: e.id, pos: v3(e.pos.x, e.pos.y + e.height, e.pos.z) });
   }
 
@@ -149,7 +150,9 @@ export class BossRun {
       sim.emit({ type: 'progress' });
       p.invuln = Math.max(p.invuln, ticks(900));
       sim.slow(0.4, 12);
-      if (this.phase === 2) this.dropFloor(true);
+      if (this.phase === 2 && this.def.floor.length) this.dropFloor();
+      const brood = this.def.brood?.[this.phase - 2];
+      if (brood) sim.summon(brood, this.zone);
     }
     // Espera a que los dos hayan llegado abajo.
     if (this.t >= RITE && e.grounded && Math.abs(e.pos.y - this.zone.y) < 1.5) {
@@ -159,10 +162,10 @@ export class BossRun {
     }
   }
 
-  private dropFloor(loud: boolean): void {
+  private dropFloor(): void {
     this.run.collapse();
     const z = this.def.zones[0]!;
-    if (loud) this.run.sim.emit({ type: 'crumble', pos: v3(z.x, z.y, z.z) });
+    this.run.sim.emit({ type: 'crumble', pos: v3(z.x, z.y, z.z) });
   }
 
   private kneel(e: Enemy): void {
@@ -171,9 +174,17 @@ export class BossRun {
     e.interrupt();
     e.guard = 0;
     e.fsm.go('rendido');
-    sim.rings.items.length = 0;
+    this.hush();
     sim.slow(0.25, 14);
     sim.emit({ type: 'bossKneel', pos: v3(e.pos.x, e.pos.y, e.pos.z) });
+  }
+
+  /** Con él de rodillas, todo lo suyo se apaga. */
+  private hush(): void {
+    const { sim } = this.run;
+    sim.rings.items.length = sim.projectiles.items.length = 0;
+    sim.wax.clear();
+    for (const o of [...sim.enemies]) if (o.foe && o.alive && o !== this.enemy) o.die(yawTo(this.enemy!.pos, o.pos));
   }
 
   /** El golpe de gracia: lo último que oye es su propia campana. */

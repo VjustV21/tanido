@@ -1,6 +1,6 @@
 import { CHARACTERS, MAIN, type CharacterId } from '../sim/characters';
 import type { WeaponId } from '../sim/combat/types';
-import { CAIDA } from '../sim/level/caida';
+import { REGION_IDS, regionOf } from '../sim/level';
 import type { Progress } from '../sim/level/types';
 import { repairProgress } from '../sim/region';
 
@@ -9,6 +9,8 @@ export interface SaveGame {
   weapon: WeaponId;
   /** Sin entrada, esa región está sin empezar. */
   regions?: Record<string, Progress>;
+  /** La última en la que se jugó. */
+  last?: string;
 }
 /** Todo lo guardado: quién está elegido y una partida por personaje. */
 export interface SaveFile {
@@ -37,7 +39,10 @@ function repair(id: CharacterId, raw: unknown): SaveGame | undefined {
   if (regions === undefined) return out;
   if (!regions || typeof regions !== 'object') delete out.regions;
   // Las regiones que esta versión no conoce se quedan como están.
-  else if (regions['caida'] !== undefined) out.regions = { ...regions, caida: repairProgress(CAIDA.region!, regions['caida']) };
+  else {
+    out.regions = { ...regions };
+    for (const r of REGION_IDS) if (regions[r] !== undefined) out.regions[r] = repairProgress(regionOf(r), regions[r]);
+  }
   return out;
 }
 

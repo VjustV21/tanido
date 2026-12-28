@@ -23,6 +23,7 @@ import { Player } from './player/player';
 import { NoteField } from './notes';
 import { ProjectileField } from './projectiles';
 import { RegionRun } from './region';
+import { WaxField } from './wax';
 import { RingField } from './rings';
 import { WaveRunner } from './waves';
 
@@ -85,6 +86,7 @@ export class Simulation {
   /** Por dónde rondan los enemigos si nadie dice otra cosa. */
   readonly home: Zone;
   /** Encuentros, puertas, campanas y jefe, si el nivel es una región. */
+  readonly wax: WaxField;
   readonly region: RegionRun | null;
   private lastRank = 0;
   private readonly echoes: { at: number; target: Enemy; damage: number; yaw: number }[] = [];
@@ -120,6 +122,7 @@ export class Simulation {
     this.bear = new Bear(this);
     this.waves = new WaveRunner(this);
     this.rings = new RingField(this);
+    this.wax = new WaxField(this);
     const { radius, height } = measured(character.build);
     this.player = new Player(this, physics.addCharacter(radius, height), radius, height);
     for (const r of level.residents) this.spawn(r.id, v3(r.x, r.y, r.z), r.yaw, r.calls, r.waves);
@@ -148,6 +151,7 @@ export class Simulation {
     this.rollBowls();
     this.projectiles.step(scale);
     this.rings.step(scale);
+    this.wax.step(scale);
     this.notes.step();
     this.cats.step();
     this.burp.step();
@@ -368,6 +372,7 @@ export class Simulation {
     this.notes.items.length = 0;
     this.cats.dismiss();
     this.rings.items.length = 0;
+    this.wax.clear();
     this.emit({ type: 'respawn', pos: v3(s.x, s.y, s.z), yaw: s.yaw });
   }
 

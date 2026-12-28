@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS, LAYERS, STEPS, STEPS_PER_BAR, chordAt, hitNote, mix, notesAt, WALK } from '../src/audio/score';
+import { REGION_IDS } from '../src/sim/level';
+import { BOSS, HIVE, LAYERS, MOTHER, REGION_SCORES, STEPS, STEPS_PER_BAR, chordAt, hitNote, mix, notesAt, WALK } from '../src/audio/score';
 import { DEFAULT_BINDINGS, mergeBindings } from '../src/input/bindings';
 import { CLIPS, STANCE, sampleClip } from '../src/render/anim/pose';
 import { PLAYED, degree, longNote, phraseOf, ringingPhrase } from '../src/audio/phrases';
@@ -37,11 +38,14 @@ describe('música por capas', () => {
 describe('paseo y duelo', () => {
   const bars = Array.from({ length: 600 }, (_, i) => i);
   it('el duelo usa las siete capas; el paseo, una sola', () => {
-    expect(new Set(bars.flatMap((i) => BOSS.notesAt(i).map((n) => n.layer))).size).toBe(LAYERS);
-    expect(new Set(bars.flatMap((i) => WALK.notesAt(i).map((n) => n.layer)))).toEqual(new Set([0]));
+    for (const id of REGION_IDS) {
+      const { walk, duel } = REGION_SCORES[id]!;
+      expect(new Set(bars.flatMap((i) => duel.notesAt(i).map((n) => n.layer))).size).toBe(LAYERS);
+      expect(new Set(bars.flatMap((i) => walk.notesAt(i).map((n) => n.layer)))).toEqual(new Set([0]));
+    }
   });
   it('se repiten sin fin y afinan los golpes en su propio acorde', () => {
-    for (const score of [BOSS, WALK]) {
+    for (const score of [BOSS, WALK, HIVE, MOTHER]) {
       for (const i of bars) {
         const chord = score.chordAt(i).map((n) => ((n % 12) + 12) % 12);
         for (let n = 0; n < 8; n++) expect(chord).toContain(((score.hitNote(i, n) % 12) + 12) % 12);

@@ -1,7 +1,7 @@
 import type { Rank } from '../combat/eructo';
 import type { HitShape } from '../combat/types';
 
-export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero';
+export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero' | 'madre';
 /** Cuántos de cada. */
 export type Squad = Partial<Record<HostileId, number>>;
 export type EnemyId = HostileId | 'muneco' | 'muneco_blindado' | 'metronomo' | 'campanilla';
@@ -26,7 +26,11 @@ export interface EnemyAttackDef {
   /** `timed`: ajusta la velocidad para llegar siempre en `to`, esté cerca o lejos. */
   lunge?: { from: number; to: number; dist: number; timed?: boolean; dive?: boolean };
   /** Dispara en vez de golpear: el proyectil lleva el daño del primer golpe. */
-  shot?: { speed: number; radius: number };
+  shot?: { speed: number; radius: number; /** Varios a la vez, abiertos `spread` grados entre uno y otro. */ fan?: number; spread?: number };
+  /** Llama a `n` goterones que caen alrededor del jugador a los `delay` ms, uno cada `every`. No golpea por sí mismo. */
+  rain?: { n: number; radius: number; spread: number; delay: number; every: number; damage: number };
+  /** Cada golpe deja un charco, `ahead` metros por delante. */
+  pool?: { r: number; ahead: number };
   /** Onda en el suelo al golpear, con este radio. */
   shock?: number;
   /** `false`: el destello es coral y solo vale esquivar. */
@@ -64,6 +68,10 @@ export interface EnemyDef {
   ring?: readonly [number, number];
   /** Parte del desgaste de guardia que le hacen los golpes. Las paradas no se rebajan. */
   stubborn?: number;
+  /** Su propia cera, devuelta, le gasta la guardia sin rebaja. */
+  waxen?: boolean;
+  /** Prefiere pelear de lejos: tras un ataque de cerca se aparta de un salto y tira. */
+  aloof?: boolean;
   /** Cuánto se queda abierto al perder la guardia, en ms. */
   opening?: number;
   /** Ni despega ni se deja arrastrar: jefes. */
@@ -273,6 +281,65 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
           { from: 1660, to: 1740, shape: { kind: 'arc', radius: 2.4, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 16, push: 9 },
         ],
         recovery: 950, range: 13, weight: 0.9, trackUntil: 1500, shock: 2.4, parryable: false, phase: [3, 3], ring: { speed: 11, max: 15, damage: 14 },
+      },
+    ],
+  },
+  /**
+   * Jefa. Pelea a media distancia: su guardia se vence devolviéndole la cera, y también parando. Lo coral (vertido, derrame,
+   * abrazo, lluvia) solo se esquiva, y deja charcos que agarran los pies: hay que elegir dónde se pelea.
+   */
+  madre: {
+    id: 'madre', name: 'La Madre de Cera', brain: 'duelo', rank: 'jefe', hp: 4700, radius: 0.8, height: 3,
+    anchored: false, immortal: false, guard: 210, mass: 4, steady: 6500, rooted: true, stubborn: 0.24, waxen: true, aloof: true, opening: 2700, ring: [4.6, 7], walk: 2.6, run: 6.4,
+    attacks: [
+      {
+        id: 'cucharon', name: 'Cucharón', windup: 640,
+        strikes: [
+          { from: 640, to: 750, shape: claw(3.6, 85), damage: 11, push: 4 },
+          { from: 1220, to: 1340, shape: claw(3.6, 85), damage: 14, push: 8 },
+        ],
+        recovery: 760, range: 4.4, trackUntil: 1120, lunge: { from: 580, to: 1290, dist: 4.5 }, parryable: true,
+      },
+      {
+        id: 'goteo', name: 'Goteo', windup: 780,
+        strikes: [780, 1300, 1820].map((from) => ({ from, to: from + 60, shape: claw(0, 0), damage: 11, push: 5 })),
+        recovery: 700, range: 18, minRange: 3.6, trackUntil: 1840, shot: { speed: 17, radius: 0.36 }, parryable: true, phase: [1, 2],
+      },
+      {
+        id: 'vertido', name: 'Vertido', windup: 1000,
+        strikes: [{ from: 1000, to: 1100, shape: { kind: 'arc', radius: 3.4, halfAngle: 75, y0: -0.5, y1: 1 }, damage: 19, push: 9 }],
+        recovery: 950, range: 7.5, weight: 0.8, trackUntil: 820, lunge: { from: 620, to: 960, dist: 5 }, shock: 3, parryable: false, pool: { r: 2.4, ahead: 1.8 },
+      },
+      {
+        id: 'abrazo', name: 'Abrazo', windup: 860, glint: 185,
+        strikes: [{ from: 880, to: 1180, shape: claw(2.2, 65), damage: 18, push: 10 }],
+        recovery: 900, range: 13, minRange: 6.4, weight: 0.6, trackUntil: 760, lunge: { from: 860, to: 1140, dist: 9.6, timed: true }, parryable: false,
+      },
+      {
+        id: 'abanico', name: 'Abanico', windup: 860,
+        strikes: [860, 1620].map((from) => ({ from, to: from + 60, shape: claw(0, 0), damage: 13, push: 6 })),
+        recovery: 760, range: 18, minRange: 3, trackUntil: 1640, shot: { speed: 16, radius: 0.36, fan: 5, spread: 17 }, parryable: true, phase: [2, 3],
+      },
+      {
+        id: 'derrame', name: 'Derrame', windup: 940,
+        strikes: [{ from: 940, to: 1020, shape: { kind: 'arc', radius: 2.6, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 16, push: 9 }],
+        recovery: 900, range: 11, weight: 0.7, trackUntil: 760, shock: 2.6, parryable: false, phase: [2, 3], ring: { speed: 10, max: 15, damage: 14 }, pool: { r: 2.8, ahead: 0 },
+      },
+      {
+        id: 'lluvia', name: 'Lluvia de cera', windup: 900,
+        strikes: [{ from: 900, to: 960, shape: claw(0, 0), damage: 0, push: 0 }],
+        recovery: 1500, range: 20, minRange: 3, weight: 0.8, trackUntil: 860, parryable: false, phase: [2, 3], rain: { n: 6, radius: 1.7, spread: 5.5, delay: 950, every: 260, damage: 15 },
+      },
+      {
+        // Tres cortos y uno que se hace esperar, con el cazo lleno.
+        id: 'hervor', name: 'Hervor', windup: 600,
+        strikes: [
+          { from: 600, to: 690, shape: claw(3.6, 85), damage: 9, push: 2 },
+          { from: 1090, to: 1180, shape: claw(3.6, 85), damage: 9, push: 2 },
+          { from: 1580, to: 1670, shape: claw(3.6, 85), damage: 9, push: 2 },
+          { from: 2320, to: 2440, shape: claw(3.9, 100), damage: 19, push: 11 },
+        ],
+        recovery: 1000, range: 4.6, weight: 1.2, trackUntil: 2220, lunge: { from: 540, to: 2380, dist: 8 }, parryable: true, phase: [3, 3],
       },
     ],
   },

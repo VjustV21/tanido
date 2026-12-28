@@ -14,6 +14,8 @@ export interface BoxSolid {
   surface: Surface;
   /** Permite correr por la pared. */
   runnable?: boolean;
+  /** Lo dibuja su adorno, no el sólido. */
+  bare?: boolean;
 }
 export interface CylinderSolid {
   kind: 'cyl';
@@ -101,6 +103,18 @@ export interface Goal {
   path: readonly Vec3[];
   /** Otro camino igual de bueno: se marca el que quede más cerca. */
   alt?: readonly Vec3[];
+  /** Varios caminos en cualquier orden: se marca el más cercano de los que falten. `path` es el primero. */
+  roads?: readonly { done: (p: Progress) => boolean; path: readonly Vec3[] }[];
+}
+
+/** Tiro de aire caliente: sube a quien entre en él. */
+export interface Vent extends Vec3 {
+  id: string;
+  r: number;
+  /** Hasta qué altura empuja. */
+  top: number;
+  /** Campana que lo enciende. Sin ella, arde siempre. */
+  chime?: string;
 }
 
 export interface BossDef {
@@ -110,29 +124,46 @@ export interface BossDef {
   /** Una zona por fase: el suelo se hunde al empezar la segunda. */
   zones: readonly Zone[];
   entries: readonly Spot[];
+  /** Puertas que se cierran mientras dura y, si hay `seals`, hasta que suenen esas campanas. */
   gates: readonly string[];
+  seals?: readonly string[];
   /** Se mueven al vencerlo. */
   moves: readonly string[];
-  /** Sólidos que desaparecen al hundirse el suelo. */
+  /** Sólidos que desaparecen al hundirse el suelo, al empezar la segunda fase. Vacío: no se hunde nada. */
   floor: readonly BoxSolid[];
+  /** A quién llama al empezar la segunda fase y la tercera. */
+  brood?: readonly [Squad, Squad];
+  /** Consejo con él de rodillas. */
+  mercy: string;
+  /** Cuánto por encima de él mira la cámara en el remate. */
+  crown: number;
 }
 
 export interface RegionDef {
   id: string;
   title: string;
-  checkpoints: readonly (Spot & { id: string; name: string })[];
+  /** Se lee al entrar por primera vez. */
+  intro: string;
+  ending: { title: string; text: string; rest: string; rematch: string };
+  /** `r`: desde qué distancia cuenta; si no lo dice, 3,2 m. */
+  checkpoints: readonly (Spot & { id: string; name: string; r?: number })[];
+  /** Se recorre en cualquier orden: cada punto de reunión cura la primera vez, no solo al avanzar. */
+  loose?: boolean;
   movers: readonly Mover[];
   encounters: readonly Encounter[];
   chimes: readonly Chime[];
   echoes: readonly Echo[];
   lessons: readonly Lesson[];
   goals: readonly Goal[];
+  vents?: readonly Vent[];
+  /** Líneas de luz en el suelo: x, y, z de salida; x, z de llegada. */
+  clues: readonly (readonly [number, number, number, number, number])[];
   boss: BossDef;
   /** Adorno sin colisión, para el dibujo. */
   props: readonly Prop[];
 }
 
-export type PropKind = 'casa' | 'arco' | 'farol' | 'estandarte' | 'cuba' | 'campana' | 'reloj' | 'tendedero' | 'cuerdas' | 'velas';
+export type PropKind = 'casa' | 'arco' | 'farol' | 'estandarte' | 'cuba' | 'campana' | 'reloj' | 'tendedero' | 'cuerdas' | 'velas' | 'cirio' | 'panal' | 'velero' | 'velon';
 export interface Prop extends Spot {
   kind: PropKind;
   s?: number;

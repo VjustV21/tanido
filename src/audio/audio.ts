@@ -2,7 +2,7 @@ import { attackById } from '../sim/combat/arsenal';
 import type { WeaponId } from '../sim/combat/types';
 import type { SimEvent } from '../sim/events';
 import { Music } from './music';
-import { BOSS, COMBAT, LAYERS, WALK, mix } from './score';
+import { COMBAT, LAYERS, REGION_SCORES, mix } from './score';
 import { CHORD_OF_SEALS, GREETING_LINE, GREETING_SECONDS, degree, longNote, phraseOf, ringingPhrase } from './phrases';
 import { Sax } from './sax';
 import { SOUNDS, render, type SoundName } from './synth';
@@ -28,8 +28,9 @@ export class AudioEngine {
   private slow = false;
   private filter!: BiquadFilterNode;
   private combat: Music | null = null;
-  private walk: Music | null = null;
-  private duel: Music | null = null;
+  /** Paseo y duelo de cada región. */
+  private readonly places = new Map<string, { walk: Music; duel: Music }>();
+  private place = '';
   private scene: Scene = 'sala';
   /** Solo lo tiene quien lo toca: las muestras se preparan la primera vez que hacen falta. */
   private horn: Sax | null = null;
@@ -86,8 +87,7 @@ export class AudioEngine {
     });
     this.drone(ctx);
     this.combat = new Music(ctx, this.musicBus, this.bank, COMBAT);
-    this.walk = new Music(ctx, this.musicBus, this.bank, WALK);
-    this.duel = new Music(ctx, this.musicBus, this.bank, BOSS);
+    for (const [id, s] of Object.entries(REGION_SCORES)) this.places.set(id, { walk: new Music(ctx, this.musicBus, this.bank, s.walk), duel: new Music(ctx, this.musicBus, this.bank, s.duel) });
     this.setCombat(this.state.rank, this.state.fighting, this.state.repique);
   }
 
@@ -98,16 +98,20 @@ export class AudioEngine {
     const boss = this.scene === 'jefe';
     this.combat?.set(boss ? SILENT : levels);
     // En el duelo, pulso, bajo y parche suenan siempre: el estilo suma encima.
-    this.duel?.set(boss ? levels.map((v, i) => (i < 3 ? 1 : v)) : SILENT);
-    this.walk?.set(SILENT.map((_, i) => (i === 0 && this.scene === 'paseo' && !levels[0] ? 1 : 0)));
+    for (const [id, { walk, duel }] of this.places) {
+      const here = id === this.place;
+      duel.set(here && boss ? levels.map((v, i) => (i < 3 ? 1 : v)) : SILENT);
+      walk.set(SILENT.map((_, i) => (here && i === 0 && this.scene === 'paseo' && !levels[0] ? 1 : 0)));
+    }
   }
-  /** Qué partitura manda. */
-  setScene(scene: Scene): void {
+  /** Qué partitura manda, y de qué región. */
+  setScene(scene: Scene, place = ''): void {
     this.scene = scene;
+    this.place = place;
   }
   /** La que está sonando: afina los golpes y da el acorde al saxofón. */
   private get music(): Music | null {
-    return this.scene === 'jefe' ? this.duel : this.combat;
+    return (this.scene === 'jefe' && this.places.get(this.place)?.duel) || this.combat;
   }
   get layers(): readonly number[] {
     return this.music?.active ?? [];
@@ -512,6 +516,12 @@ export class AudioEngine {
         break;
       case 'hop':
         this.play('gust', { at: e.pos, rate: 1.4 });
+        break;
+      case 'pour':
+        this.play('vertido', { at: e.pos, rate: 1.25 - 0.12 * e.radius });
+        break;
+      case 'draft':
+        this.play('tiro', { at: e.pos });
         break;
       case 'ring':
         this.play('grind', { at: e.pos, gain: 0.8, rate: 1.7 });

@@ -4,9 +4,9 @@ import { Rng } from '../src/core/rng';
 import { Geo } from '../src/render/geo';
 import { bronze, rock, ruin } from '../src/render/world/generators';
 import { WorldKit } from '../src/render/world/kit';
-import { ZONES, zoneAt } from '../src/render/world/looks';
-import { CAIDA } from '../src/sim/level/caida';
-import type { BoxSolid } from '../src/sim/level/types';
+import { REGION_LOOKS, zoneAt } from '../src/render/world/looks';
+import { LEVELS, REGION_IDS, regionOf } from '../src/sim/level';
+import type { BoxSolid, RegionDef } from '../src/sim/level/types';
 
 const points = (g: BufferGeometry): Vector3[] => {
   const a = g.getAttribute('position');
@@ -25,8 +25,7 @@ const make = {
   bronce: (s: number) => bronze(new Rng(s), 0.07, 0.35),
 };
 
-const r = CAIDA.region!;
-const walk = [...r.goals.flatMap((g) => [...g.path, ...(g.alt ?? [])]), ...r.checkpoints, ...r.echoes, ...r.encounters.map((e) => e.entry), ...r.chimes];
+const walkOf = (r: RegionDef) => [...r.goals.flatMap((g) => [...g.path, ...(g.alt ?? []), ...(g.roads ?? []).flatMap((o) => o.path)]), ...r.checkpoints, ...r.echoes, ...r.encounters.map((e) => e.entry), ...r.chimes];
 
 describe('piezas del mundo', () => {
   it.each(Object.entries(make))('%s: cerrada, con las caras hacia fuera, repetible y distinta por semilla', (_, f) => {
@@ -43,10 +42,12 @@ describe('piezas del mundo', () => {
     }
   });
 
-  it('en cada zona, nada estorba: el suelo queda donde se pisa y los muros donde se chocan', () => {
-    for (const zone of ZONES) {
-      for (const s of CAIDA.solids) {
-        if (s.kind !== 'box' || zoneAt(s.c[0], s.c[2]) !== zone || !['losa', 'roca', 'muro'].includes(s.surface)) continue;
+  it.each(REGION_IDS)('%s: en cada zona, nada estorba: el suelo queda donde se pisa y los muros donde se chocan', (id) => {
+    const { zones } = REGION_LOOKS[id]!;
+    const walk = walkOf(regionOf(id));
+    for (const zone of zones) {
+      for (const s of LEVELS[id].solids) {
+        if (s.kind !== 'box' || s.bare || zoneAt(s.c[0], s.c[2], zones) !== zone || !['losa', 'roca', 'muro'].includes(s.surface)) continue;
         const kit = new WorldKit(zone.look);
         const root = new Group();
         const floor = s.surface !== 'muro';

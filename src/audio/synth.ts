@@ -507,6 +507,27 @@ export const SOUNDS = {
       return (Math.tanh(g * 2.2 + chest(0.12, x) * 3) * 0.8 + breath(0.34, x) * 1.3 + Math.sin(TAU * ph * 0.5) * 0.5) * open;
     };
   }),
+  // Cera caliente que cae y se extiende: un golpe blando, un siseo y tres burbujas.
+  vertido: def(0.9, 0.75, 0.12, 0.2, () => {
+    const [body, skin] = [lowNoise(), lowNoise()];
+    return (t, n) => {
+      const x = n();
+      let s = sweep(t, 96, 44, 14) * env(t, 0.006, 0.12) + body(0.16, x) * env(t, 0.012, 0.16) * 2 + skin(0.5, x) * env(t, 0.05, 0.3) * 0.3;
+      for (const [at, f] of [[0.16, 210], [0.27, 160], [0.42, 250]] as const) if (t > at) s += Math.sin(TAU * (f + 900 * (t - at)) * (t - at)) * env(t - at, 0.004, 0.028) * 0.28;
+      return s;
+    };
+  }),
+  // Tiro de aire caliente que te toma en brazos: soplo que sube de tono.
+  tiro: def(1.1, 0.8, 0.05, 0.3, () => {
+    const [a, b] = [lowNoise(), lowNoise()];
+    return (t, n) => {
+      const x = n();
+      const rise = Math.min(1, t / 0.5);
+      const swell = Math.min(1, t / 0.09) * Math.exp(-Math.max(0, t - 0.3) / 0.26);
+      const wind = a(0.05 + 0.3 * rise, x);
+      return (wind - b(0.02 + 0.08 * rise, wind)) * swell * 3.4 + Math.sin(TAU * (70 + 60 * rise) * t) * swell * 0.18;
+    };
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 
