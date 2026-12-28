@@ -56,7 +56,7 @@ await page.evaluate(async (who) => {
     shot({ duo = false, ang = 0, y = 1.13, dist = 7.8, fov = 20, w = 900, h = 1200, dark = false, rank = 0, dx = 0, pose = {}, stowed = false }) {
       place(yug, duo ? 0.62 : solo ? 40 : 0, 'meridiana', { ...calm, ...pose });
       place(tan, duo ? -0.62 : solo ? 0 : 40, mine, stowed && mario ? { ...tan.performer.look.rest[mine], ...{ hx: 0, hr: 0, cr: 0, rhx: -0.07, rhy: -0.6, rhz: 0.1, lhy: -0.6 } } : tan.performer.look.rest[mine]);
-      if (mario) tan.performer.rig.stowed = stowed;
+      if (mario) tan.performer.rig.keep = stowed;
     tan.performer.group.visible = duo || solo;
       yug.performer.group.visible = duo || !solo;
       for (let i = 0; i < 150; i++) for (const a of [tan, yug]) a.sim.step(still), a.performer.update(a.sim.player, { alpha: 1, dt: 1 / 60, sdt: 1 / 60, rank: a === yug ? rank : 0 });

@@ -108,4 +108,22 @@ export const VOICES: Record<WeaponId, WeaponVoice> = {
     },
     cast: { name: 'glass', rate: 0.75, gain: 1.2 },
   },
+  barra: {
+    draw: 'clonc',
+    swing: (play, e) => play(e.power === 'ligero' ? 'whooshL' : 'whooshH', { rate: e.power === 'ligero' ? 1.35 : 1.25 }),
+    // El tubo canta siempre; en los fuertes, más grave, más alto y con cuerpo debajo.
+    hit(play, e) {
+      const at = e.pos;
+      const light = e.power === 'ligero';
+      play('clonc', { at, gain: light ? 0.75 : 1.2, rate: light ? (e.hitstop < 40 ? 1.42 : 1.16) : 0.88 });
+      play('thump', { at, gain: light ? 0.55 : 0.95 });
+      if (light) return;
+      play('boom', { at, gain: 0.55, rate: 1.1 });
+      if (e.power === 'devastador') play('clonc', { at, gain: 1.2, rate: 0.6, delay: 0.05 });
+    },
+    shock(play, at, radius) {
+      play('clonc', { at, gain: 1, rate: 0.72 });
+      play('boom', { at, gain: 0.8, rate: 1.25 - radius * 0.07 });
+    },
+  },
 };

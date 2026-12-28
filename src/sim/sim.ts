@@ -1,4 +1,4 @@
-import { distXZ, v3, yawTo, type Vec3 } from '../core/math';
+import { distXZ, v3, wrapAngle, yawTo, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
 import { ticks } from '../core/time';
 import type { InputFrame } from '../input/actions';
@@ -33,6 +33,16 @@ const OPENING: HitWindow = {
   shape: { kind: 'sphere', radius: 0, offset: [0, 0, 0] }, damage: 22, guardDamage: 40, hitstop: 90, power: 'pesado', push: 9, lift: 8,
 };
 const OPENING_RADIUS = 6.5;
+
+/** Choque de quien sale despedido contra otro. */
+const crashHit = (damage: number): HitWindow => ({
+  shape: { kind: 'sphere', radius: 0, offset: [0, 0, 0] }, damage, guardDamage: damage * 1.5, hitstop: 60, power: 'pesado', push: 9, lift: 3, heft: 4.5,
+});
+/** Más despacio que esto ya no derriba a nadie. */
+const BOWL_SPEED = 5;
+/** Lo que se desvía un batazo para buscar a otro (rad) y desde qué distancia. */
+const BOWL_AIM = 0.7;
+const BOWL_RANGE = 9;
 
 /** Acorde final según los sellos que hubiera: más daño, más radio y, con tres, todo por los aires. */
 export const DETONATION: readonly { radius: number; hit: HitWindow }[] = (
@@ -119,6 +129,7 @@ export class Simulation {
     const scale = this.enemySlow > 0 ? SLOW_SCALE : 1;
     // Copia: un golpe puede añadir enemigos (campana) mientras se recorre la lista.
     for (const e of [...this.enemies]) e.step(scale);
+    this.rollBowls();
     this.projectiles.step(scale);
     this.rings.step(scale);
     this.notes.step();
@@ -186,6 +197,7 @@ export class Simulation {
 
   hitEnemy(e: Enemy, hit: HitWindow, yaw: number, mod: HitModifiers): void {
     if (e.immune) return;
+    if (hit.bowl) yaw = this.aimBowl(e, yaw);
     const mine = mod.source === 'ataque';
     const bell = e.def.brain === 'campana';
     const boost = this.style.damage * (this.repique.active ? 1.2 : 1);
@@ -216,6 +228,7 @@ export class Simulation {
       ...(by && { attack: by.id }),
     });
     if (e.def.brain === 'campana') e.toll();
+    if (hit.bowl && !lethal && !bell) e.bowl = { damage: hit.bowl, done: new Set([e.id]) };
     if (e.state === 'rendido' && mine) this.region?.boss.finish();
     if (hit.power === 'devastador') this.slow(0.3, 9);
     if (lethal) {
@@ -227,6 +240,39 @@ export class Simulation {
     if (weapon.seals === 'detona' && e.seals > 0) this.detonate(e, yaw);
     else if (weapon.seals === 'deja' && !lethal && e.addSeal(by!.serial)) {
       this.emit({ type: 'seal', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z), count: e.seals });
+    }
+  }
+
+  /** El batazo se desvía un poco hacia el Mudo que tenga más a tiro. */
+  private aimBowl(e: Enemy, yaw: number): number {
+    let best = BOWL_AIM;
+    let out = yaw;
+    for (const o of this.enemies) {
+      if (o === e || !o.alive || !o.foe || distXZ(o.pos, e.pos) > BOWL_RANGE) continue;
+      const to = yawTo(e.pos, o.pos);
+      const off = Math.abs(wrapAngle(to - yaw));
+      if (off < best) [best, out] = [off, to];
+    }
+    return out;
+  }
+  /** Los que van despedidos arrollan a quien encuentran. Cada choque los frena. */
+  private rollBowls(): void {
+    for (const e of [...this.enemies]) {
+      const b = e.bowl;
+      if (!b || e.freeze > 0) continue;
+      if (!e.alive || !(e.state === 'aire' || e.state === 'retroceso') || Math.hypot(e.vel.x, e.vel.z) < BOWL_SPEED) {
+        e.bowl = null;
+        continue;
+      }
+      for (const o of [...this.enemies]) {
+        if (b.done.has(o.id) || !o.alive || o.immune || o.def.brain === 'campana') continue;
+        if (distXZ(e.pos, o.pos) > e.radius + o.radius + 0.35 || e.pos.y > o.pos.y + o.height || o.pos.y > e.pos.y + e.height) continue;
+        b.done.add(o.id);
+        this.hitEnemy(o, crashHit(b.damage), yawTo(e.pos, o.pos), { source: 'choque' });
+        this.style.feat('bolos', 12);
+        e.vel.x *= 0.7;
+        e.vel.z *= 0.7;
+      }
     }
   }
 

@@ -13,7 +13,7 @@ export type HitShape =
       offset: readonly [number, number, number];
     };
 
-export type WeaponId = 'badajo' | 'cuerdas' | 'meridiana' | 'vigilia';
+export type WeaponId = 'badajo' | 'cuerdas' | 'meridiana' | 'vigilia' | 'barra';
 export type Power = 'ligero' | 'pesado' | 'devastador';
 
 /** El golpe no nace pegado al cuerpo: viaja como una onda y busca al objetivo con un giro suave. */
@@ -50,6 +50,8 @@ export interface HitWindow {
    * vertical (0 = solo retroceden); los medianos retroceden aunque se cubran; los pesados se tambalean.
    */
   heft?: number;
+  /** Convierte a quien despide en una bola: a los que encuentre por el camino les hace este daño. */
+  bowl?: number;
   /** Estrella contra el suelo a quien esté en el aire. */
   slam?: boolean;
   /** Onda visible y audible en el suelo, con este radio. */

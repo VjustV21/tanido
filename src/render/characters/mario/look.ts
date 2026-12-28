@@ -1,6 +1,6 @@
 import { Color } from 'three';
 import type { Look } from '../../look';
-import { BARRA, MarioRig, TRIGO } from './rig';
+import { MarioRig, TRIGO } from './rig';
 
 const WHEAT = new Color(1, 0.68, 0.18);
 const HOT = new Color(1.15, 0.86, 0.42);
@@ -18,10 +18,10 @@ export const MARIO_LOOK: Look = {
   },
   cloth: [],
   lamp: 14,
-  shows: BARRA,
+  shows: 'barra',
   rest: {
     // Apoyado en la Barra como en la del bar.
-    [BARRA]: {
+    barra: {
       ...SLOUCH, hx: -0.035, hw: -6, hr: 5, cw: 4, cr: -6, kw: 10,
       az: -62, el: -74, two: 0, rhx: -0.13, rhy: -0.43, rhz: 0.27, lhx: 0.09, lhy: -0.585, lhz: 0.09,
       rx: -0.13, rz: 0, fx: 0.17, fz: 0.13,

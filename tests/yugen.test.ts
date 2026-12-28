@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { distXZ } from '../src/core/math';
 import { ticks } from '../src/core/time';
 import type { ActionName } from '../src/input/actions';
-import { CHARACTERS, CHARACTER_IDS, otherWeapon, ownerOf } from '../src/sim/characters';
+import { CHARACTERS, CHARACTER_IDS, otherWeapon, ownerOf, type CharacterId } from '../src/sim/characters';
 import { WEAPONS } from '../src/sim/combat/arsenal';
 import type { WeaponId } from '../src/sim/combat/types';
 import type { Enemy } from '../src/sim/enemies/enemy';
@@ -28,7 +28,7 @@ describe('personajes', () => {
   it('cada uno lleva dos armas distintas y ninguna se comparte', () => {
     const all = CHARACTER_IDS.flatMap((id) => CHARACTERS[id].weapons);
     expect(new Set(all).size).toBe(all.length);
-    expect(all.length).toBe(Object.keys(WEAPONS).length);
+    expect(all.length).toBe((Object.keys(WEAPONS) as WeaponId[]).filter((w) => CHARACTER_IDS.includes(ownerOf(w).id)).length);
     for (const w of all) {
       expect(otherWeapon(otherWeapon(w))).toBe(w);
       expect(ownerOf(w).weapons).toContain(otherWeapon(w));
@@ -360,7 +360,7 @@ describe('Repique y movilidad', () => {
 
 describe('equilibrio entre personajes', () => {
   it('superan las mismas oleadas en tiempos parecidos', async () => {
-    const mean = async (who: 'tanedora' | 'yugen'): Promise<{ time: number; hits: number }> => {
+    const mean = async (who: CharacterId): Promise<{ time: number; hits: number }> => {
       const all = await Promise.all([101, 202, 303].map((s) => campaign('dos armas', 'normal', s, 400, who)));
       expect(all.every((r) => r.done && r.deaths === 0)).toBe(true);
       return { time: all.reduce((a, r) => a + r.time, 0) / 3, hits: all.reduce((a, r) => a + r.hits, 0) / 3 };

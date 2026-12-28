@@ -1,6 +1,6 @@
 import type { WeaponId } from './combat/types';
 
-export type CharacterId = 'tanedora' | 'yugen';
+export type CharacterId = 'tanedora' | 'yugen' | 'mario';
 
 /** Cómo se corre con un arma en las manos. Factores sobre `MOVE`: 1 es la referencia, la Tañedora. */
 export interface Handling {
@@ -53,8 +53,16 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     // Sus golpes detienen más: sin esto, pulsar esquiva o parada en pleno impacto llegaría tarde.
     thaw: { ms: 130, parry: true },
   },
+  mario: {
+    // El Trigo aún no existe: de momento solo tiene la Barra.
+    id: 'mario', name: 'Mario', weapons: ['barra', 'barra'], echo: { delay: 9, share: 0.4 },
+    // Arranca y frena con pereza; esquivar es otra cosa.
+    handling: { barra: { speed: 1, start: 0.8, stop: 0.85, turn: 0.95, load: 0 } },
+    dodge: { ms: 250, dist: 5.1, burst: 1.4 }, thaw: { ms: 60, parry: false },
+  },
 };
-export const CHARACTER_IDS = Object.keys(CHARACTERS) as CharacterId[];
+/** Los que se pueden elegir. A Mario le falta su segunda arma. */
+export const CHARACTER_IDS: readonly CharacterId[] = (Object.keys(CHARACTERS) as CharacterId[]).filter((id) => id !== 'mario');
 /** Con quien se empieza y a quien pertenecen las partidas de antes de que hubiera más. */
 export const MAIN: CharacterId = 'tanedora';
 

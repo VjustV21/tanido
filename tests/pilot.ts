@@ -10,7 +10,7 @@ import type { Progress } from '../src/sim/level/types';
 import { Simulation } from '../src/sim/sim';
 import { Driver } from './helpers';
 
-const REACH: Record<WeaponId, number> = { badajo: 3.6, cuerdas: 5, meridiana: 4, vigilia: 7 };
+const REACH: Record<WeaponId, number> = { badajo: 3.6, cuerdas: 5, meridiana: 4, vigilia: 7, barra: 3.6 };
 const PLAN: ActionName[] = ['light', 'light', 'heavy', 'swap', 'light', 'heavy', 'light', 'light', 'swap', 'light', 'light', 'light', 'heavy', 'heavy', 'launcher', 'light', 'light', 'swap', 'light', 'heavy'];
 
 /** `sabe`: responde a los destellos. `novato`: falla casi la mitad y tarda más. `machaca`: solo pega. */

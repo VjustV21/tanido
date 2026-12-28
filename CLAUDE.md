@@ -12,7 +12,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run build` — comprueba tipos y genera `dist/`
 - `npm run build:single` — un único HTML autocontenido en `dist-single/`
 - `npm run e2e [-- caso...]` — Playwright contra `dist/` (compila antes). Capturas en `e2e/out/`: hay que mirarlas
-- `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas por fases (frente, lado y espaldas) en `e2e/out/<carpeta>/`: las Cuerdas (`cuerdas`), Yugen (`meridiana`, `vigilia`, `y-*`; `y-pared` es la carrera por la pared). Los dos personajes van en llamadas distintas. Con `TANIDO_DIST=<dist>` se compara con otra compilación
+- `npm run golpes -- <carpeta> [lámina... | prefijo*]` — láminas por fases (frente, lado y espaldas) en `e2e/out/<carpeta>/`: las Cuerdas (`cuerdas`), Yugen (`meridiana`, `vigilia`, `y-*`; `y-pared` es la carrera por la pared). Mario: `m-*`, láminas resumen. Cada personaje va en una llamada distinta. Con `TANIDO_DIST=<dist>` se compara con otra compilación
 - `npm run retrato -- <carpeta> [vista...]` — Yugen (o la Tañedora o Mario, con `TANIDO_QUIEN=tanedora` o `mario`) quieto con luz de estudio: frente, perfil, espalda, silueta, rostro, brazo y junto a la Tañedora. Dice su alto y sus triángulos
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
@@ -24,7 +24,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 
 - `src/sim/` — el juego. 60 Hz fijos, determinista, sin Three.js, DOM ni `Math.random` (usa `Rng`).
   - `characters.ts` — personajes jugables: nombre, dos armas, cómo se mueve con cada una (`Handling`) y su esquiva. El orden es el del selector; el primero, el de por defecto.
-  - `combat/badajo.ts`, `cuerdas.ts`, `meridiana.ts`, `vigilia.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
+  - `combat/badajo.ts`, `cuerdas.ts`, `meridiana.ts`, `vigilia.ts`, `barra.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
   - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
   - `notes.ts` — ondas de Vigilia en vuelo. `sim.ts` lleva los sellos y su detonación.
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
@@ -42,7 +42,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe.
   - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en `ZONES`), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común por capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
   - `geo.ts` — une primitivas. `Finish` les da cantos, desgaste y suavizado (`WROUGHT`, armas y enemigos); `cached` guarda las mallas por sesión. `enemyParts.ts` — piezas de los Mudos, tres hornadas por semilla.
-  - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Mario: `mario/body.ts`; su Barra se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. Aún no está en `CAST` ni en `CHARACTERS`: solo es el modelo. `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
+  - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Mario: `mario/body.ts`; su Barra se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. `CHARACTER_IDS` lo oculta del selector hasta que tenga el Trigo. `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
@@ -124,3 +124,5 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - En la región la lista de controles no sale sola (H la enseña): enseñan los consejos, una vez cada uno.
 - En el duelo suenan siempre las tres primeras capas; el estilo suma encima.
 - Un sonido nuevo va al final de `SOUNDS`: su ruido depende del puesto y moverlo cambia el timbre de los demás. La salida tiene un techo suave desde 0,9.
+- `bowl` en un golpe convierte a la víctima en bola: mientras vuela, daña y empuja a cada enemigo que toca (una vez), y el batazo se desvía hasta 40° hacia el que tenga a tiro. Solo la Barra lo usa.
+- La Barra en un giro completo da una vuelta por golpe: si cambia el ritmo de los golpes, cambia `spin` en el clip. `tests/mario.test.ts` mide contacto, pies y chepa.

@@ -1,5 +1,5 @@
 // Láminas de animación: cada golpe de un arma en sus fases, de frente, de lado y de espaldas.
-// Uso: npm run golpes -- <carpeta> [lámina... | arma]   (compila antes). Armas: cuerdas, meridiana, vigilia
+// Uso: npm run golpes -- <carpeta> [lámina... | arma]   (compila antes). Armas: cuerdas, meridiana, vigilia. Mario: `m-*`, láminas resumen
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { OUT, launch, manual } from './lib.mjs';
@@ -15,15 +15,16 @@ const YUGEN = {
 };
 const YUGEN_SCENES = ['y-rostro', 'y-boca', 'y-reposo', 'y-espalda', 'y-carrera', 'y-carrera-saxo', 'y-relevo', 'y-carga', 'y-cancela', 'y-cancela-saxo', 'y-gancho', 'y-gancho-saxo', 'y-sellos', 'y-repique', 'y-repique-saxo', 'y-paso', 'y-paso-saxo', 'y-tambaleo', 'y-caida', 'y-esquiva', 'y-esquiva-saxo', 'y-pared', 'y-pared-saxo'];
 const SCENES = ['reposo', 'carrera', 'saque', 'combo', 'combo-aereo', 'atraccion', 'gancho-trae', 'gancho-va', 'relevo', 'cancelaciones'];
-const all = [...SCENES, ...WHIPS, ...YUGEN_SCENES, ...YUGEN.meridiana, ...YUGEN.vigilia];
+const MARIO = ['m-andares', 'm-tierra', 'm-aire'];
+const all = [...SCENES, ...MARIO, ...WHIPS, ...YUGEN_SCENES, ...YUGEN.meridiana, ...YUGEN.vigilia];
 const wanted = only.length ? all.filter((n) => only.some((o) => n === o || YUGEN[o]?.includes(n) || (o === 'cuerdas' && (SCENES.includes(n) || WHIPS.includes(n))) || (o.endsWith('*') && n.startsWith(o.slice(0, -1))))) : all;
 
 const g = await launch({ width: 960, height: 640 });
 const { page } = g;
 await manual(page);
-const who = wanted.some((n) => SCENES.includes(n) || WHIPS.includes(n)) ? 'tanedora' : 'yugen';
-if (who === 'yugen') {
-  await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'yugen', games: {} })));
+const who = wanted.some((n) => SCENES.includes(n) || WHIPS.includes(n)) ? 'tanedora' : wanted.some((n) => MARIO.includes(n)) ? 'mario' : 'yugen';
+if (who !== 'tanedora') {
+  await page.evaluate((chosen) => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen, games: {} })), who);
   await page.reload();
   await page.waitForFunction(() => window.tanido, null, { timeout: 30000 });
   await manual(page);
@@ -79,7 +80,7 @@ await page.evaluate(() => {
       });
     },
     sheet() {
-      const rows = L.cells.length; const n = L.cells[0].length; const wide = Math.min(5, n); const bands = Math.ceil(n / wide);
+      const rows = L.cells.length; const n = L.cells[0].length; const wide = Math.min(L.wide ?? 5, n); const bands = Math.ceil(n / wide);
       const c = document.createElement('canvas'); c.width = 420 * wide; c.height = (280 * rows + 6) * bands;
       const x = c.getContext('2d');
       L.cells.forEach((r, j) => r.forEach((k, i) => x.drawImage(k, (i % wide) * 420, Math.floor(i / wide) * (280 * rows + 6) + j * 280)));
@@ -172,6 +173,13 @@ for (const id of WHIPS) {
   run[id] = `L.reset({dist:${id.startsWith('ch') || id === 'clh' ? 4.4 : 3},h:${isAir ? 3.2 : 0}${id === 'pesca' ? ',y:0' : ''}}); L.dist=7.4; const p=g.sim.player; p.startAttack('${id}');
   for(const f of [0.3,0.65,0.86,1.02,1.4,1.8,2.2,2.6]){L.until(()=>L.phase()>=f,90); if(L.phase()>=9)break; L.snap('${id} '+f.toFixed(2));} L.until(()=>g.sim.player.state!=='ataque',60); L.step(8); L.snap('después +8');`;
 }
+// Mario: varios golpes por lámina, una sola vista de tres cuartos.
+const sample = (ids, air) => `L.wide=8; L.views=[['',1.15]]; const p=g.sim.player; for(const id of ${JSON.stringify(ids)}){ L.reset({w:'barra',dist:id==='bplunge'?1:2.3,h:${air ? 3.2 : 0},y:id==='bplunge'?0:${air ? 3.2 : 0}}); L.dist=5.2; p.startAttack(id); for(const f of [0.55,1.02,1.5,2.3]){L.until(()=>L.phase()>=f||p.attack?.id!==id,90); L.snap(id+' '+f);} }`;
+run['m-tierra'] = sample(['b1', 'b2', 'b3', 'b4', 'bh1', 'bh2', 'bh3', 'blh', 'bllh', 'blaunch', 'bdodge', 'bcontra'], false);
+run['m-aire'] = sample(['ba1', 'ba2', 'ba3', 'ba4', 'brelift', 'bplunge'], true);
+run['m-andares'] = `L.wide=7; L.views=[['lado',1.4],['espaldas',2.7]]; const p=g.sim.player; const near=()=>{L.dist=4;L.high=0.95;};
+  L.reset({w:'barra',foe:null}); near(); L.step(200); L.snap('quieto'); L.move=[0,-0.35]; L.press(); L.step(40); for(let i=0;i<3;i++){L.step(9);L.snap('anda '+p.speed.toFixed(1));} L.move=[0,-1]; L.step(30); for(let i=0;i<3;i++){L.step(6);L.snap('corre '+p.speed.toFixed(1));}
+  L.reset({w:'barra',dist:-9}); near(); L.step(30); L.snap('en guardia'); L.move=[0,-0.35]; L.press(); L.step(50); L.snap('al hombro'); L.move=[0,-1]; L.press('dodge'); L.step(4); L.snap('esquiva +4'); L.step(5); L.snap('+9'); L.move=[0,0]; L.step(30); L.press('parry'); L.step(4); L.snap('parada'); L.step(40); L.press('jump'); L.step(9); L.snap('salto'); L.step(16); L.snap('caída');`;
 for (const name of wanted) {
   const url = await page.evaluate((src) => {
     const L = window.lam;

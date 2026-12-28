@@ -1,4 +1,5 @@
 import { BADAJO, ROOTS } from './badajo';
+import { BARRA } from './barra';
 import { CUERDAS } from './cuerdas';
 import { MERIDIANA } from './meridiana';
 import type { AttackDef, WeaponId } from './types';
@@ -63,6 +64,16 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     },
     ground: ['v1', 'v2', 'v3', 'v4'], air: ['va1', 'va2', 'va3', 'va3'], finish: ['vh1', 'vlh', 'vllh', 'vh2'],
     close: { id: 'vsoplo', range: 1.9 }, relay: { ground: 'vrel', air: 'varel' }, seals: 'deja',
+  },
+  barra: {
+    id: 'barra', name: 'Barra', style: 'atiza y despeja',
+    about: 'Una barra de metal. Recta, abollada y con óxido. Quien se lleva el batazo sale volando contra los demás.',
+    attacks: BARRA,
+    roots: {
+      light: 'b1', heavy: 'bh1', launcher: 'blaunch', airLight: 'ba1', airHeavy: 'bplunge', airLauncher: 'brelift',
+      dodgeLight: 'bdodge', counter: 'bcontra',
+    },
+    ground: ['b1', 'b2', 'b3', 'b4'], air: ['ba1', 'ba2', 'ba3', 'ba4'], finish: ['bh1', 'blh', 'bllh', 'bh3'],
   },
 };
 

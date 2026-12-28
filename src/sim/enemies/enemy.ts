@@ -74,6 +74,8 @@ export class Enemy implements Hurtbox {
   seals = 0;
   private sealLeft = 0;
   private sealBy = -1;
+  /** Va despedido como una bola: daño que reparte y a quién ha dado ya. */
+  bowl: { damage: number; done: Set<number> } | null = null;
   private slammed = false;
   private readonly dragTo = v3();
   /** Ticks que le quedan sin poder volver a tambalearse. */

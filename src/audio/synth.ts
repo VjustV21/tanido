@@ -360,6 +360,16 @@ export const SOUNDS = {
       return b * Math.sin(f * t) * syll * Math.min(1, t * 3) * Math.min(1, (2.6 - t) * 1.2) * 1.5 + Math.sin(TAU * 440 * t) * 0.05 * Math.exp(-t * 2);
     };
   }),
+  // «¡CLONC!»: un tubo hueco. Los parciales de una barra libre, no los de una campana, y un cuerpo que suena a vacío.
+  clonc: def(0.95, 0.8, 0.045, 0.28, () => {
+    const F = 372;
+    const pipe = [[1, 1, 0.16], [2.756, 0.72, 0.2], [2.79, 0.4, 0.17], [5.404, 0.42, 0.09], [8.933, 0.2, 0.045]] as const;
+    return (t, n) => {
+      let s = 0;
+      for (const [r, a, d] of pipe) s += Math.sin(TAU * F * r * (t - 0.004 * Math.exp(-t * 60))) * a * Math.exp(-t / d);
+      return s * 0.5 * Math.min(1, t * 1600) + sweep(t, 300, 118, 30) * env(t, 0.001, 0.05) * 0.8 + n() * env(t, 0.0004, 0.006) * 0.6;
+    };
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

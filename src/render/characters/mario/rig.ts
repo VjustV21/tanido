@@ -1,19 +1,27 @@
-import { Matrix4, Vector3, type Object3D } from 'three';
-import { clamp } from '../../../core/math';
+import { Color, Matrix4, Vector3, type Object3D } from 'three';
+import { clamp, lerp } from '../../../core/math';
 import type { WeaponId } from '../../../sim/combat/types';
+import type { Player } from '../../../sim/player/player';
 import { boneMatrix } from '../../anim/ik';
+import { attackPhase, type Pose } from '../../anim/pose';
 import { BodyRig, Carried, type ArmFrame } from '../../bodyRig';
 import type { Skin } from '../../clay';
+import type { Effects } from '../../fx/effects';
 import { cached } from '../../geo';
 import { LOOSE, SKELETON, SOLE, backAt, buildSkin } from './body';
+import { BAR_CLIPS, WHEEL } from './clips';
 import { BAR, SPIKE, buildParts } from './parts';
 
-/** Sus armas entran en `WeaponId` con sus ataques: hasta entonces solo existen para el dibujo. */
-export const [BARRA, TRIGO] = ['barra', 'trigo'] as unknown as readonly [WeaponId, WeaponId];
+/** El Trigo entra en `WeaponId` con sus ataques: hasta entonces solo existe para el dibujo. */
+export const TRIGO = 'trigo' as unknown as WeaponId;
 
 let skin: Skin | null = null;
 /** Cuánto se cruza la Barra en la espalda. */
 const TILT = 0.66;
+/** Segundos de calma hasta que la guarda. */
+const CALM = 2.6;
+const SPARK = new Color(1.5, 0.8, 0.3);
+const io = (k: number): number => k * k * (3 - 2 * k);
 
 /** Sitio de la Barra en el pecho: apoyada en la chepa y en los riñones, sin hundirse en ninguna. */
 export function sling(): Matrix4 {
@@ -35,28 +43,45 @@ export function sling(): Matrix4 {
   return new Matrix4().makeBasis(new Vector3().crossVectors(dir, out), dir, out).setPosition(new Vector3(0, 0.26, best.z).addScaledVector(dir, -mid));
 }
 
-/** Mario: encorvado, con la Barra a la espalda y el Trigo en la boca. */
+/** Mario: encorvado, con la Barra a la espalda, al hombro o en las manos, y el Trigo en la boca. */
 export class MarioRig extends BodyRig {
   protected readonly shaft = BAR.top;
-  /** Nada en las manos: la Barra a la espalda y el Trigo entre los dientes. */
+  /** La Barra está a la espalda: sin pelear un rato la guarda, y sale en cuanto ataca. */
   stowed = false;
+  /** Fuerza lo anterior: para retratarlo. */
+  keep: boolean | null = null;
+  private calm = 0;
+  private barT = 1;
+  private barTime = 0.1;
+  /** Andando la lleva al hombro, de 0 a 1. */
+  private shoulderK = 0;
+  private fx: Effects | null = null;
+  private cue: (cue: string) => void = () => {};
+  private rasp = 0;
+  private serial = -1;
   private readonly bar = new Carried();
   private readonly spike = new Carried();
   private readonly m = new Matrix4();
+  /** La Barra en espacio raíz, tal como se dibuja. */
+  readonly barM = new Matrix4();
   private readonly back = sling();
   private readonly bite = MarioRig.teeth();
   private readonly a = new Vector3();
   private readonly b = new Vector3();
   private readonly wrist = new Vector3();
+  private readonly held = new Vector3();
 
   constructor(scene: Object3D) {
     super(
       scene,
       {
-        skeleton: SKELETON, parts: () => cached('mario', buildParts), skin: () => (skin ??= buildSkin()), clips: {}, panels: [], sole: SOLE, loose: LOOSE,
-        ghost: [0.5, 0.36, 0.1], ghostly: [],
+        skeleton: SKELETON, parts: () => cached('mario', buildParts), skin: () => (skin ??= buildSkin()), clips: BAR_CLIPS, panels: [], sole: SOLE, loose: LOOSE,
+        // Pasos largos y sin prisa; las sandalias no patinan.
+        gait: { cycle: [1.22, 0.62], full: 8.2, reach: 0.9, bob: 0.05 },
+        landing: { drop: 0.3, time: 0.34, bow: 20 },
+        ghost: [0.5, 0.36, 0.1], ghostly: ['bplunge', 'blh'],
       },
-      [BARRA, TRIGO],
+      ['barra', TRIGO],
     );
   }
 
@@ -68,19 +93,137 @@ export class MarioRig extends BodyRig {
     return new Matrix4().makeBasis(new Vector3().crossVectors(dir, down), dir, down).scale(new Vector3(k, k, k)).setPosition(new Vector3(0.012, 0.0145, 0.104).addScaledVector(dir, 0.03));
   }
 
+  override connect(fx: Effects, cue: (cue: string) => void): void {
+    this.fx = fx;
+    this.cue = cue;
+  }
+
   get edged(): boolean {
-    return this.weapon === BARRA && !this.stowed;
+    return this.weapon === 'barra' && !this.stowed;
+  }
+  override get scrapes(): boolean {
+    return false;
   }
   protected get free(): boolean {
-    return this.weapon !== BARRA || this.stowed;
+    return this.weapon !== 'barra' || this.stowed;
   }
   protected override get clearance(): number {
-    return this.restK > 0 ? BAR.r : 0.2;
+    return this.restK > 0 || this.serial >= 0 ? BAR.r : 0.1;
+  }
+
+  // --- Posturas -------------------------------------------------------------
+
+  private carry(stowed: boolean, time: number): void {
+    this.stowed = stowed;
+    this.calm = 0;
+    this.barT = 0;
+    this.barTime = time;
+    this.bar.lift();
+    this.regrip();
+  }
+  private sheathe(p: Player, dt: number): void {
+    if (this.keep !== null) {
+      this.stowed = this.keep;
+      return;
+    }
+    const busy = !['suelo', 'aire', 'pared'].includes(p.state) || p.sim.hostiles > 0 || this.rest !== null || this.weapon !== 'barra';
+    this.calm = busy ? 0 : this.calm + dt;
+    if (busy && this.stowed) this.carry(false, p.state === 'ataque' || p.state === 'parada' ? 0.06 : 0.16);
+    else if (!this.stowed && this.calm > CALM) this.carry(true, 0.36);
+  }
+
+  protected override adorn(p: Player, t: number, dt: number, o: Pose): void {
+    this.sheathe(p, dt);
+    const resting = p.state === 'suelo' && this.edged && this.rest === null;
+    this.shoulderK += clamp((resting ? 1 : 0) - this.shoulderK, -dt / 0.05, dt / 0.16);
+    this.serial = p.state === 'ataque' ? p.attackSerial : -1;
+    if (p.state === 'suelo') this.stroll(p, o);
+    else if (p.state !== 'ataque') this.dangle(p, o);
+    if (p.state === 'ataque' && p.attack!.id === 'bh1') this.drag(p, t, dt);
+    else this.rasp = 0;
+  }
+
+  /** Andar de recién levantado: chepa, caderas sueltas y brazos que cuelgan. Corriendo solo se inclina más. */
+  private stroll(p: Player, o: Pose): void {
+    const run = io(clamp(p.speed / 8.5, 0, 1));
+    const go = clamp(p.speed / 1.5, 0, 1);
+    const [s, c] = [Math.sin(this.stride), Math.cos(this.stride)];
+    const over = Math.cos(this.stride - 3.4);
+    o.hp -= lerp(12, 7, run);
+    o.cp += lerp(17, 12, run);
+    o.kp += lerp(8, 6, run);
+    o.hz += 0.04 * (1 - run);
+    o.hy += lerp(0.055, 0.035, go) * (1 - run);
+    o.hw *= lerp(0.35, 1, go);
+    o.cw *= lerp(0.2, 0.8, go);
+    o.kw *= 0.15;
+    // La cadera cae hacia el pie libre y el tronco la compensa: nada va rígido.
+    o.hr += over * 4 * go * (1 - run * 0.4);
+    o.cr -= over * 4.5 * go * (1 - run * 0.3);
+    o.hx += -over * 0.022 * go;
+    o.kp += Math.abs(s) * 3 * go;
+    if (go < 1) {
+      o.rz = lerp(-0.07, o.rz, go);
+      o.fz = lerp(0.09, o.fz, go);
+      o.rx = lerp(-0.13, o.rx, go);
+      o.fx = lerp(0.14, o.fx, go);
+    }
+    const swing = lerp(0.17, 0.34, run) * go;
+    Object.assign(o, {
+      rhx: -0.05 - 0.03 * run, rhy: -0.6 + run * 0.12 + Math.max(0, -s) * 0.1 * run, rhz: 0.09 - s * swing,
+      lhx: 0.05 + 0.03 * run, lhy: -0.6 + run * 0.12 + Math.max(0, s) * 0.1 * run, lhz: 0.09 + s * swing,
+      // Barra al hombro.
+      az: -170 + s * 3 * go, el: 46 + Math.abs(c) * 4 * go, two: 0,
+      lx: 0.23, ly: -0.56 + run * 0.12, lz: 0.08 + s * swing,
+    });
+  }
+
+  /** Fuera del suelo y de los ataques: brazos de trapo. */
+  private dangle(p: Player, o: Pose): void {
+    const arms = (x: number, y: number, z: number, dy = 0): void => {
+      Object.assign(o, { rhx: -x, rhy: y, rhz: z, lhx: x, lhy: y + dy, lhz: z });
+    };
+    const up = clamp(p.vel.y / 10, -1, 1);
+    if (p.state === 'aire') {
+      arms(0.36, 0.02 - up * 0.34, -0.06, 0.08);
+      o.cp += 8;
+      if (this.edged) Object.assign(o, { az: -140, el: 20 - up * 30, reach: 0.42, gx: -0.14, gy: -0.16 });
+    } else if (p.state === 'esquiva') {
+      // Se deja caer hacia donde esquiva y resbala casi tumbado.
+      const back = o.hp < 0 ? -1 : 1;
+      arms(0.24, -0.26, -0.34 * back);
+      Object.assign(o, { hy: -0.42, hr: -16, cr: -8, cw: 18 * back });
+    } else if (p.state === 'pared') {
+      arms(0.3, -0.2 + 0.2 * Math.sin(this.stride), 0.05);
+      o.cp += 8;
+    } else if (p.state === 'gancho') arms(0.06, 0.08, 0.5, -0.1);
+    else if (p.state === 'muerta') arms(0.05, -0.56, 0.22);
+    else if (p.state === 'herida') arms(0.34, 0, 0.2);
+  }
+
+  /** A rastras: chispas y chirrido mientras la punta va por el suelo. */
+  private drag(p: Player, t: number, dt: number): void {
+    const down = p.grounded && attackPhase(p.attack!, t) < 0.95;
+    if (!down || dt === 0) return;
+    if ((this.rasp -= dt) <= 0) {
+      this.rasp = 0.17;
+      this.cue('roce');
+    }
+    this.fx?.particles.sparks(this.tip, this.yaw + Math.PI, 2 + Math.round(p.charge * 4), 7 + p.charge * 5, 1.1, SPARK, 0.036, 0.7);
+  }
+
+  // --- Armas ----------------------------------------------------------------
+
+  protected override guide(hand: Vector3, side: 0 | 1): void {
+    if (side || this.shoulderK <= 0) return;
+    // La mano delante del hombro, para que la Barra descanse encima.
+    this.a.set(-SKELETON.shoulderR - 0.02, SKELETON.shoulder - 0.17, 0.3).applyMatrix4(this.mChest);
+    hand.lerp(this.a, io(this.shoulderK));
   }
 
   /** Lleva algo en esa mano. */
   private grips(side: 0 | 1): boolean {
-    return !this.stowed && (side === 0 || (this.weapon === BARRA && this.pose.two > 0.5));
+    return !this.stowed && (side === 0 || (this.weapon === 'barra' && this.pose.two > 0.5));
   }
   /** Las manos giran para que lo que agarran pase entre los dedos y la palma. */
   private fists(dir: Vector3): void {
@@ -96,9 +239,23 @@ export class MarioRig extends BodyRig {
   }
   protected override onDraw(): void {
     this.bar.lift();
+    this.barT = 0;
+    this.barTime = this.drawTime;
     this.spike.lift();
   }
-  protected emitWeapons({ hand, dir }: ArmFrame): void {
+
+  /** Vueltas entre los dedos: la Barra gira en vertical, por fuera del hombro. */
+  private wheel(p: Player, t: number, dir: Vector3): void {
+    const turns = p.attack ? WHEEL[p.attack.id] : undefined;
+    if (!turns) return;
+    const ph = attackPhase(p.attack!, t);
+    const n = ph < 1 ? 0 : ph < 2 ? turns * (ph - 1) : lerp(turns, Math.ceil(turns), io(clamp((ph - 2) / 0.4, 0, 1)));
+    const [s, c] = [Math.sin(n * Math.PI * 2), Math.cos(n * Math.PI * 2)];
+    dir.set(dir.x, dir.y * c - dir.z * s, dir.y * s + dir.z * c);
+  }
+
+  protected emitWeapons({ hand, dir, p, t, dt }: ArmFrame): void {
+    this.wheel(p, t, dir);
     this.fists(dir);
     if (this.free) this.m.multiplyMatrices(this.mChest, this.back);
     else {
@@ -107,11 +264,17 @@ export class MarioRig extends BodyRig {
       this.a.copy(hand).addScaledVector(dir, slip);
       boneMatrix(this.a, this.b.copy(this.a).addScaledVector(dir, -1), this.wrist.set(0, 0.3, 1), this.m);
     }
-    this.bar.settle(this.m, this.armBlend, this.mix);
+    this.barT = Math.min(1, this.barT + dt / this.barTime);
+    this.bar.settle(this.m, this.barT, this.mix);
+    this.barM.copy(this.m);
     this.emit('barra', this.m);
+    if (!this.free) {
+      this.tip.set(0, BAR.top, 0).applyMatrix4(this.m).applyMatrix4(this.mRoot);
+      this.neck.set(0, BAR.top * 0.5, 0).applyMatrix4(this.m).applyMatrix4(this.mRoot);
+    }
     if (this.weapon === TRIGO && !this.stowed) {
       // En la mano derecha, hacia arriba y hacia delante.
-      const up = this.a.set(0.1, 0.8, 0.6).normalize();
+      const up = this.held.set(0.1, 0.8, 0.6).normalize();
       boneMatrix(hand, this.b.copy(hand).addScaledVector(up, -1), this.wrist.set(0, -0.4, 1), this.m);
     } else this.m.multiplyMatrices(this.mHead, this.bite);
     this.spike.settle(this.m, this.armBlend, this.mix);

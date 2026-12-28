@@ -710,6 +710,11 @@ export abstract class BodyRig {
   private readonly tmpV = new Vector3();
   private readonly mBoot = new Matrix4();
 
+  /** Las manos van a su nuevo sitio sin saltar: para quien saca o guarda algo sin cambiar de arma. */
+  protected regrip(): void {
+    this.armBlend = 0;
+    this.handFrom.forEach((h, i) => h.copy(this.handNow[i]!));
+  }
   /** Suaviza el salto de postura de los brazos al cambiar de arma. */
   private shift(hand: Vector3, side: 0 | 1): void {
     if (this.armBlend < 1) hand.lerpVectors(this.handFrom[side], hand, this.armBlend * (2 - this.armBlend));

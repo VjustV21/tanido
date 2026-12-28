@@ -105,6 +105,19 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('vrel'), ...keys(['light', 'light', 'swap', 'light']), from: 'meridiana', note: 'Relevo desde Meridiana: cinco ondas que sellan a todo el grupo.' },
     { name: nm('varel'), ...keys(['light', 'swap', 'light'], { air: true }), from: 'meridiana', note: 'El mismo relevo en pleno vuelo: sella a quien vuele contigo.' },
   ],
+  barra: [
+    { name: 'Cadena de cuatro', ...keys(['light', 'light', 'light', 'light']), note: `${nm('b1')}, ${nm('b2')}, ${nm('b3')} y ${nm('b4')}. El último manda al rival volando contra los demás.` },
+    { name: nm('blh'), ...keys(['light', 'heavy']), note: 'Empujón de punta. También convierte al rival en bola.' },
+    { name: nm('bllh'), ...keys(['light', 'light', 'heavy']), note: 'Cuatro vueltas que atraen al grupo y lo dispersan.' },
+    { name: 'Cadena pesada', ...keys(['heavy', 'heavy', 'heavy']), note: `${nm('bh1')}, ${nm('bh2')} y ${nm('bh3')}. Rompe guardias.` },
+    { name: `${nm('bh1')}, cargado`, ...keys(['heavy'], { hold: true }), note: 'Arrastra la Barra soltando chispas y golpea hacia arriba. Hasta 2,2 veces más daño.' },
+    { name: nm('blaunch'), ...keys(['launcher']), note: 'Lanza al aire. Mantén el botón para subir, o salta al conectar.' },
+    { name: 'Cadena aérea', ...keys(['light', 'light', 'light', 'light'], { air: true }), note: `${nm('ba1')}, ${nm('ba2')}, ${nm('ba3')} y ${nm('ba4')}, que estrella contra el suelo.` },
+    { name: nm('brelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
+    { name: nm('bplunge'), ...keys(['heavy'], { air: true }), note: 'Caída en picado con onda de choque.' },
+    { name: nm('bdodge'), ...keys(['dodge', 'light']), note: 'Barrido largo al salir de la esquiva.' },
+    { name: nm('bcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
+  ],
 };
 
 const RESONANCE: readonly Move[] = [
