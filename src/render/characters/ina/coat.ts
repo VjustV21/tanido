@@ -1,4 +1,4 @@
-import { SphereGeometry, type BufferGeometry } from 'three';
+import { CatmullRomCurve3, SphereGeometry, TubeGeometry, Vector3, type BufferGeometry } from 'three';
 import { cord, rows, trunk, type Lump, type Mass, type Slice } from '../../clay';
 import { Geo } from '../../geo';
 import { SEWN, baggy, type P3 } from '../yugen/body';
@@ -63,10 +63,10 @@ const lined = (deep: (x: number, y: number, z: number) => number) => (x: number,
 /** Del cuello al bajo, una sola pieza: maciza sobre el talle, donde la llena el cuerpo, y hueca y con forro en el vuelo. */
 function body(): Mass {
   const top = trunk('chest', cuts(FOLD + 0.03, 0.69, UP), lined((x, y, z) => coatDepth(x, y + UP, z)), { square: SQUARE, puff: (y, a) => fall(y + UP, a), k: 0.003 });
-  const low = trunk('pelvis', cuts(HEM, FOLD + 0.11, 0), lined(coatDepth), { square: SQUARE, puff: fall, k: 0.003 });
+  const low = trunk('pelvis', cuts(HEM, FOLD + 0.11, 0), lined((x, y, z) => (y < HEM + 0.018 ? 0 : coatDepth(x, y, z))), { square: SQUARE, puff: fall, k: 0.003 });
   const inner = trunk('pelvis', cuts(-0.25, FOLD + 0.08, 0, WALL), TONE.violet, { square: SQUARE, puff: fall });
   return {
-    cell: 0.0142, blend: 0.045, grip: 0.034,
+    cell: 0.0126, blend: 0.003, grip: 0.034,
     lumps: [
       top,
       { ...low, d: (x, y, z) => Math.max(low.d(x, y, z), FOLD - 0.02 - y) },
@@ -96,36 +96,41 @@ const collarMass = (): Mass => ({
     { bone: 'chest', min: [-0.12, 0.5, 0], max: [0.12, 0.76, 0.2], k: 0.004, d: (x, y, z) => Math.max(Math.abs(x) - curve(GAP, y + UP), -z) },
   ],
 });
-/** El ribete también da la vuelta al cuello por arriba y se une a los de delante. */
-function collarEdge(): Lump {
-  const at = (y: number, k: 'rx' | 'rz' | 'z'): number => curve(COLLAR.map((q) => [q.y, q[k] ?? 0] as const), y);
-  const N = 44;
-  const front = Math.asin(curve(GAP, UP + rim(0.115)) / at(rim(0.115), 'rx'));
-  return cord('chest', Array.from({ length: N + 1 }, (_, i) => {
-    const a = front + (i / N) * (Math.PI * 2 - front * 2);
-    let y = 0.6;
-    for (let n = 0; n < 8; n++) y = rim(at(y, 'z') + Math.cos(a) * at(y, 'rz'));
-    return [Math.sin(a) * (at(y, 'rx') - WALL / 2), y - 0.002, at(y, 'z') + Math.cos(a) * (at(y, 'rz') - WALL / 2), 0.0108] as const;
-  }), TONE.brown);
+/** Punto del borde de la abertura a una altura de la pelvis, y su reflejo. */
+function edge(y: number): readonly [number, number, number] {
+  const c = curve(GAP, y) + 0.002;
+  const high = y - UP > 0.56;
+  const at = (k: 'rx' | 'rz' | 'z'): number => (high ? curve(COLLAR.map((q) => [q.y, q[k] ?? 0] as const), y - UP) : curve(k === 'rx' ? RX : k === 'rz' ? RZ : RC, y));
+  const pow = high ? 2 : 2 / SQUARE;
+  return [c, y, at('z') + (at('rz') + (high ? 0 : fall(y, Math.atan2(c, 0.18)))) * (1 - (c / at('rx')) ** pow) ** (1 / pow) - 0.006];
 }
-/** Un ribete recorre los dos bordes, del bajo al cuello, y remata el canto. */
+/** Hasta dónde llega el ribete que se mueve con el talle; de ahí al cuello va prendido al pecho. */
+const HAND_OVER = FOLD + 0.1;
+/** Ribete del vuelo y del talle. */
 function piping(): Mass {
-  const edge = (y: number): readonly [number, number, number] => {
-    const c = curve(GAP, y) + 0.002;
-    const high = y - UP > 0.56;
-    const at = (k: 'rx' | 'rz' | 'z'): number => (high ? curve(COLLAR.map((q) => [q.y, q[k] ?? 0] as const), y - UP) : curve(k === 'rx' ? RX : k === 'rz' ? RZ : RC, y));
-    const pow = high ? 2 : 2 / SQUARE;
-    const a = Math.atan2(c, 0.18);
-    return [c, y, at('z') + (at('rz') + (high ? 0 : fall(y, a))) * (1 - (c / at('rx')) ** pow) ** (1 / pow) - 0.006];
-  };
-  const run = (bone: string, s: number, from: number, to: number, base: number): Lump => {
+  const run = (bone: string, s: number, from: number, to: number): Lump => {
     const n = Math.ceil((to - from) / 0.035);
     return cord(bone, Array.from({ length: n + 1 }, (_, i) => {
       const [x, y, z] = edge(from + ((to - from) * i) / n);
-      return [s * x, y - base, z, 0.0115] as const;
+      return [s * x, y, z, 0.0115] as const;
     }), TONE.brown);
   };
-  return { cell: 0.0112, blend: 0.003, grip: 0.028, lumps: [collarEdge(), ...BOTH.flatMap((s) => [run('chest', s, FOLD + 0.05, UP + rim(0.115), UP), run('pelvis', s, FOLD - 0.015, FOLD + 0.08, 0), run(s < 0 ? 'vuelo0' : 'vuelo1', s, HEM + 0.008, FOLD, 0)])] };
+  return { cell: 0.0095, blend: 0.003, grip: 0.028, lumps: BOTH.flatMap((s) => [run('pelvis', s, FOLD - 0.015, HAND_OVER + 0.02), run(s < 0 ? 'vuelo0' : 'vuelo1', s, HEM + 0.008, FOLD)]) };
+}
+/** Un solo ribete liso sube por un lado, da la vuelta al cuello y baja por el otro. En el pecho. */
+export function collarPiping(): BufferGeometry {
+  const at = (y: number, k: 'rx' | 'rz' | 'z'): number => curve(COLLAR.map((q) => [q.y, q[k] ?? 0] as const), y);
+  const top = UP + rim(0.115);
+  const front = Math.asin(curve(GAP, top) / at(top - UP, 'rx'));
+  const side = Array.from({ length: 17 }, (_, i) => edge(HAND_OVER + ((top - 0.012 - HAND_OVER) * i) / 16));
+  const round = Array.from({ length: 41 }, (_, i) => {
+    const a = front + 0.07 + (i / 40) * (Math.PI * 2 - front * 2 - 0.14);
+    let y = 0.6;
+    for (let n = 0; n < 8; n++) y = rim(at(y, 'z') + Math.cos(a) * at(y, 'rz'));
+    return new Vector3(Math.sin(a) * (at(y, 'rx') - WALL / 2), y - 0.001, at(y, 'z') + Math.cos(a) * (at(y, 'rz') - WALL / 2));
+  });
+  const path = new CatmullRomCurve3([...side.map(([x, y, z]) => new Vector3(x, y - UP, z)), ...round, ...side.reverse().map(([x, y, z]) => new Vector3(-x, y - UP, z))], false, 'centripetal');
+  return new Geo(SEWN).add(new TubeGeometry(path, 190, 0.0118, 9, false), TONE.brown, { vary: 0 }).build(true);
 }
 export const coatMasses = (): Mass[] => [body(), forearms(), collarMass(), piping()];
 /** Rótula de tela en el codo: tapa por dentro el doblez, se doble lo que se doble. */

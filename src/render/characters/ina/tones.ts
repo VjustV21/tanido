@@ -13,6 +13,8 @@ export const TONE = {
   violet: c('#6b3fc4'),
   violetHot: c('#a884ff'),
   silver: c('#a4a9b9'),
+  /** Remates de plata mate: el acero deslumbra en piezas tan pequeñas. */
+  fitting: c('#858a9a'),
   silverDark: c('#7b8090'),
   white: c('#d3d1d8'),
   navy: c('#1a2a63'),

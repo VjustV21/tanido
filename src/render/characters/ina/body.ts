@@ -4,7 +4,7 @@ import { sculptPose, type Skeleton } from '../../bodyRig';
 import { Clay, cord, rows, trunk, type Lump, type Mass, type Skin } from '../../clay';
 import { Geo } from '../../geo';
 import { SEWN, drape, tube, type P3 } from '../yugen/body';
-import { FLOW, coatMasses, cuff, elbow } from './coat';
+import { FLOW, coatMasses, collarPiping, cuff, elbow } from './coat';
 import { palms } from './hands';
 import { headMasses, headTrim, sheet } from './head';
 import { TONE } from './tones';
@@ -98,7 +98,7 @@ export function buildSkin(): Skin {
   const clay = new Clay(bind);
   for (const m of [shirtMass(), ...coatMasses(), bootMass(), ...headMasses(), ...palms(1, FORE), ...palms(-1, FORE)]) clay.add(m);
   const neck = drape(new Geo(SEWN), tube([[0.592, 0.058], [0.618, 0.0555], [0.634, 0.0555]]), TONE.blackSoft, { seg: 14, thick: 0.007, vary: 0 });
-  clay.pin('head', headTrim().build(true)).pin('chest', neck.build(true)).pin('pelvis', beltTrim().build(true)).pin('farmR', cuff()).pin('farmL', cuff()).pin('farmR', elbow()).pin('farmL', elbow());
+  clay.pin('head', headTrim().build(true)).pin('chest', neck.build(true)).pin('chest', collarPiping()).pin('pelvis', beltTrim().build(true)).pin('farmR', cuff()).pin('farmL', cuff()).pin('farmR', elbow()).pin('farmL', elbow());
   const base: BufferGeometry = sole().build(true);
   for (const t of ['', ':1']) clay.pin(`boot${t}`, base);
   return clay.build();

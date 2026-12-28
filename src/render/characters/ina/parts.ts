@@ -53,7 +53,7 @@ function katana(): BufferGeometry {
     const wave = w * 0.12 * Math.sin(y * 70) + w * 0.06 * Math.sin(y * 163);
     const low = Math.min(top - 0.0008, top - w * 0.62 + wave);
     return [[0.0024, low], [0, top + 0.0006], [-0.0024, low]];
-  }), TONE.white, { vary: 0.02, glow: 0.05 });
+  }), TONE.white, { vary: 0.02 });
   g.box(0.013, 0.02, 0.031, TONE.bronze, { at: [0, blade - 0.001, 0] });
   // Guarda: una campana partida, con la boca hacia la hoja.
   const wall = [[0.013, 0], [0.024, 0.004], [0.03, 0.017], [0.034, 0.03], [0.044, 0.041], [0.0405, 0.044], [0.03, 0.033], [0.025, 0.019], [0.019, 0.009], [0.013, 0.007]] as const;
@@ -62,7 +62,7 @@ function katana(): BufferGeometry {
   g.add(new LatheGeometry([...wall, wall[0]].map(([r, y]) => new Vector2(r, y)), 26, from, sweepBy), TONE.bronze, { at: [0, guard - 0.006, 0], vary: 0.05 });
   const cut = new Shape(wall.map(([r, y]) => new Vector2(r, y)));
   for (const a of [from, from + sweepBy]) g.add(new ShapeGeometry(cut), TONE.bronzeDark, { at: [0, guard - 0.006, 0], rot: [0, a - Math.PI / 2, 0] });
-  g.torus(0.0315, 0.0022, 22, TONE.silver, { at: [0, guard + 0.018, 0], rot: [Math.PI / 2, 0, 0] });
+  g.torus(0.0315, 0.0022, 22, TONE.fitting, { at: [0, guard + 0.018, 0], rot: [Math.PI / 2, 0, 0] });
   // Empuñadura: trenzado azul sobre piel blanca.
   const handle = [guard - 0.004, end + 0.012] as const;
   g.add(sweep(steps(handle[1], handle[0], 8), () => oval(0.0125, 0.0172)), TONE.white, { vary: 0.03 });
@@ -77,8 +77,8 @@ function katana(): BufferGeometry {
       g.add(new TubeGeometry(new CatmullRomCurve3(pts.slice(0, 8), true), 16, 0.0039, 6, true), TONE.navy, { vary: 0.03 });
     }
   }
-  g.cyl(0.0175, 0.015, 0.02, 12, TONE.silver, { at: [0, end + 0.006, 0], scale: [0.86, 1, 1.16] });
-  g.cyl(0.0165, 0.0165, 0.012, 12, TONE.silver, { at: [0, handle[0] - 0.002, 0], scale: [0.86, 1, 1.16] });
+  g.cyl(0.0175, 0.015, 0.02, 12, TONE.fitting, { at: [0, end + 0.006, 0], scale: [0.86, 1, 1.16] });
+  g.cyl(0.0165, 0.0165, 0.012, 12, TONE.fitting, { at: [0, handle[0] - 0.002, 0], scale: [0.86, 1, 1.16] });
   return g.build(true);
 }
 
@@ -111,9 +111,9 @@ function vaina(): BufferGeometry {
   }
   for (const y of [0.4, 0.875]) g.add(sweep([y, y + 0.007], () => oval(size(y)[0] + 0.0008, size(y)[1] + 0.0008, 20)), TONE.navy);
   // Boca y contera.
-  g.add(sweep(steps(y0 - 0.002, y0 + 0.022, 2), () => oval(0.0182, 0.0262, 20)), TONE.silver, { vary: 0.03 });
+  g.add(sweep(steps(y0 - 0.002, y0 + 0.022, 2), () => oval(0.0182, 0.0262, 20)), TONE.fitting, { vary: 0.03 });
   const cap = [[0.0155, 0.0218], [0.0152, 0.0215], [0.012, 0.0165], [0.004, 0.006]] as const;
-  g.add(sweep([y1 - 0.052, y1 - 0.03, y1 - 0.008, y1 + 0.004], (_, i) => oval(cap[i]![0], cap[i]![1], 20)), TONE.silver, { vary: 0.03 });
+  g.add(sweep([y1 - 0.052, y1 - 0.03, y1 - 0.008, y1 + 0.004], (_, i) => oval(cap[i]![0], cap[i]![1], 20)), TONE.fitting, { vary: 0.03 });
   // Cordón: siete vueltas, el nudo y dos cabos que cuelgan.
   for (let i = 0; i < 7; i++) {
     const y = KNOT - 0.028 + i * 0.0088;
@@ -125,7 +125,7 @@ function vaina(): BufferGeometry {
     const pts = [new Vector3(0.025, KNOT + dy, 0), new Vector3(0.034, KNOT + 0.002 + dy * 1.6, -0.035), new Vector3(0.032, KNOT + 0.012 + dy * 2.4, -l * 0.7), new Vector3(0.03, KNOT + 0.012 + dy * 3, -l)];
     g.add(new TubeGeometry(new CatmullRomCurve3(pts), 12, 0.0034, 6, false), TONE.navy, { vary: 0.03 });
     g.cone(0.0085, 0.036, 8, TONE.navy, { at: [0.03, KNOT + 0.012 + dy * 3, -l - 0.012], rot: [Math.PI / 2, 0, 0], vary: 0.04 });
-    g.torus(0.0048, 0.0018, 8, TONE.silver, { at: [0.03, KNOT + 0.012 + dy * 3, -l + 0.004] });
+    g.torus(0.0048, 0.0018, 8, TONE.fitting, { at: [0.03, KNOT + 0.012 + dy * 3, -l + 0.004] });
   }
   return g.build(true);
 }
