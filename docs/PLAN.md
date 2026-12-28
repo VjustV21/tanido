@@ -1,6 +1,6 @@
 # TAÑIDO — plan por fases
 
-Estado: **fase 3 construida y verificada en navegador, pendiente de que una persona juzgue la sensación**. La fase 4 no ha empezado.
+Estado: **fase 3 terminada; fase 4 en marcha**. Lo pendiente de la fase 4 está en `FASE4.md`.
 
 La regla: si hay que recortar, se recorta contenido, nunca la sensación de combate.
 
