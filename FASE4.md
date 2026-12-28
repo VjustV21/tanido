@@ -27,7 +27,7 @@ Pano no tiene aún habilidades: se hacen en el bloque D, con las de los demás. 
 - [x] 2. Penúltima, Última y movilidad
 - [x] 3. Frenetismo: el Oni de cuatro brazos
 - [x] 4. Selector, Equipo, color, partida propia, tambor en pantalla y sonidos
-- [ ] Tu visto bueno
+- [x] Aprobado (28-12-2026)
 
 El Último Eco aún no existe: cuando se haga, debe imitar también a Ina. Sus habilidades, como las de los demás, son del bloque D.
 
