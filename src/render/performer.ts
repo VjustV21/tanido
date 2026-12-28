@@ -93,7 +93,7 @@ export class Performer {
       const { physics } = p.sim;
       const solid = (x: number, z: number): boolean => physics.raycast(x, e.pos.y + 0.5, z, 0, -1, 0, 0.8) !== null;
       const mine = e.type === 'shock';
-      rubble.smash(e.pos, e.radius * (mine ? 1 : 0.7), this.rig.yaw, mine && (e.power === 'devastador' || p.weapon === 'meridiana'), mine ? 1 : 0.5, solid);
+      rubble.smash(e.pos, e.radius * (mine ? 1 : 0.7), this.rig.yaw, mine && (e.power === 'devastador' || p.weapon === 'meridiana' || p.weapon === 'pala'), mine ? 1 : 0.5, solid);
     } else if (e.type === 'hit' && e.attack && p.grounded && attackById(e.attack).weapon === 'trigo') {
       // Los gatos se llevan por delante también las losas.
       if (Math.abs(e.pos.y - p.pos.y) < 1.7) rubble.claw(this.tmp.set(e.pos.x, p.pos.y, e.pos.z), e.yaw + (Math.random() - 0.5) * 0.9, 0.5 + Math.random() * 0.25);

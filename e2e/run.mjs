@@ -142,10 +142,10 @@ const hands = async (page, usePad) => {
 };
 /** Una partida entera: elegir, combatir, cambiar de arma, Equipo, morir, guardar, recargar y continuar. */
 const fullGame = (id, usePad) => async ({ page, shot, errors }) => {
-  const [first, second] = { tanedora: ['badajo', 'cuerdas'], yugen: ['meridiana', 'vigilia'], mario: ['barra', 'trigo'] }[id];
+  const [first, second] = { tanedora: ['badajo', 'cuerdas'], yugen: ['meridiana', 'vigilia'], mario: ['barra', 'trigo'], pano: ['pala', 'manos'] }[id];
   // Está justo a la izquierda en el selector, que da la vuelta.
-  const other = { tanedora: 'mario', yugen: 'tanedora', mario: 'yugen' }[id];
-  const saved = { chosen: other, games: { [other]: { weapon: { tanedora: 'cuerdas', yugen: 'vigilia', mario: 'trigo' }[other] } } };
+  const other = { tanedora: 'pano', yugen: 'tanedora', mario: 'yugen', pano: 'mario' }[id];
+  const saved = { chosen: other, games: { [other]: { weapon: { tanedora: 'cuerdas', yugen: 'vigilia', mario: 'trigo', pano: 'manos' }[other] } } };
   await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), saved);
   await page.reload();
   await page.waitForFunction(() => window.tanido);
@@ -290,6 +290,7 @@ const cases = {
   regionTanedora: fullRegion('tanedora'),
   regionYugen: fullRegion('yugen'),
   regionMario: fullRegion('mario'),
+  regionPano: fullRegion('pano'),
 
   async regionMenus({ page, shot, errors }) {
     // Con mando: empezar, pausar, volver a reunirse, salir, continuar, sala y borrar.
@@ -399,6 +400,40 @@ const cases = {
   partidaYugenMando: fullGame('yugen', true),
   partidaMario: fullGame('mario', false),
   partidaMarioMando: fullGame('mario', true),
+  partidaPano: fullGame('pano', false),
+  partidaPanoMando: fullGame('pano', true),
+
+  async oso({ page, shot }) {
+    // El aura de Pano con teclado: rugido, oso, pausa, despedirlo y reaparecer.
+    await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'pano', games: {} })));
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await enter(page, 'g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 4, Math.PI); g.sim.summon({ pabilo: 12, celador: 3, goteron: 3, polilla: 2 }); g.sim.repique.charge = 1;');
+    await advance(page, 50);
+    await page.keyboard.press('KeyV');
+    await advance(page, 1);
+    assert.equal(await st(page, 'g.sim.player.state'), 'rugido');
+    await until(page, 'g.sim.bear.on', 70);
+    await advance(page, 20);
+    assert.equal(await st(page, 'g.performer.flair.bear.k'), 1);
+    await page.mouse.click(640, 360);
+    await advance(page, 12);
+    await shot('33-oso');
+    const left = () => st(page, 'JSON.stringify([g.sim.bear.left, g.sim.repique.charge])');
+    await pause(page);
+    await advance(page, 5);
+    const before = await left();
+    await advance(page, 90);
+    assert.equal(await left(), before, 'la pausa lo para');
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    await until(page, `g.sim.player.state === 'suelo'`, 120);
+    await page.keyboard.press('KeyV');
+    await advance(page, 2);
+    assert.equal(await st(page, 'g.sim.bear.on'), false, 'otra pulsación lo despide');
+    assert.equal(await st(page, 'g.sim.repique.charge'), 0);
+    await advance(page, 40);
+    assert.equal(await st(page, 'g.performer.flair.bear.k'), 0);
+  },
 
   async eructo({ page }) {
     // El Repique de Mario con teclado y con mando: gesto, veneno, vibración, pausa y Equipo.

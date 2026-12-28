@@ -30,6 +30,7 @@ import {
   type Incoming,
 } from '../combat/defense';
 import { ERUCTO } from '../combat/eructo';
+import { OSO } from '../combat/oso';
 import { overlaps, type Hurtbox } from '../combat/shapes';
 import { attackLength, type AttackDef, type HitWindow, type WeaponId } from '../combat/types';
 import type { Enemy } from '../enemies/enemy';
@@ -37,7 +38,7 @@ import type { CharacterBody } from '../physics';
 import type { Simulation } from '../sim';
 import { LOCK_BREAK, cycleTarget, hookCandidate, lockCandidate, softTarget } from './targeting';
 
-export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'eructo' | 'muerta';
+export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'eructo' | 'rugido' | 'muerta';
 
 /** Sensación de movimiento. Metros y segundos. El peso de cada personaje, en `characters.ts`, lo modula. */
 export const MOVE = {
@@ -66,6 +67,8 @@ const HURT_ESCAPE = ticks(120);
 const COMBO_MEMORY = ticks(320);
 /** Distancia que deja al objetivo al terminar un avance: el martillo pega con la cabeza. */
 const STANDOFF = 1.25;
+/** Arrancado del suelo, el lanzamiento duele más: a él y a quien se lo lleve por delante. */
+export const DUG_BONUS = 1.7;
 
 /** Gancho: tiempo que tarda la cuerda en llegar. Al morder decide si atrae o si vuelas. */
 const HOOK_CAST = ticks(150);
@@ -106,6 +109,9 @@ export class Player implements Hurtbox {
   /** Ha cambiado de arma durante el ataque en curso: la recuperación se puede cortar. */
   private swapped = false;
   hook: Hook | null = null;
+  /** A quién lleva en las manos, y si lo ha arrancado del suelo. */
+  carried: Enemy | null = null;
+  private dug = false;
   /** Argolla de la que acaba de salir despedida: no vuelve a morder hasta pisar suelo o pared. */
   spent: Vec3 | null = null;
   private hookRest = 0;
@@ -172,7 +178,12 @@ export class Player implements Hurtbox {
   }
 
   get handling(): Handling {
-    return handlingOf(this.sim.character, this.weapon);
+    const h = handlingOf(this.sim.character, this.weapon);
+    return this.sim.bear.on ? { ...h, speed: h.speed * OSO.speed } : h;
+  }
+  /** Lo que le frena el oso, en el suelo y en el aire. */
+  get drag(): number {
+    return this.sim.bear.on ? OSO.speed : 1;
   }
 
   /** Mientras dura la ventana perfecta también cuenta el sitio desde el que se esquivó. */
@@ -188,7 +199,7 @@ export class Player implements Hurtbox {
     this.buffer.press(input.pressed);
     this.updateLock(input);
     // Ni el arma ni el Repique esperan turno: salen incluso en pleno hitstop.
-    if (this.alive && this.state !== 'eructo' && input.pressed & Act.swap) this.swapWeapon();
+    if (this.alive && this.state !== 'eructo' && this.state !== 'rugido' && input.pressed & Act.swap) this.swapWeapon();
     if (this.alive && input.pressed & Act.burst) this.sim.toggleRepique();
     if (this.freeze > 0) {
       // La esquiva manda incluso sobre el hitstop: se nota el golpe, pero no roba el control.
@@ -326,7 +337,7 @@ export class Player implements Hurtbox {
       this.vel.y = MOVE.doubleJump;
       // El doble salto redirige: no arrastra la inercia contraria.
       if (this.stick > 0.3) {
-        const s = Math.max(this.speed, MOVE.run * 0.8);
+        const s = Math.max(this.speed, MOVE.run * 0.8 * this.drag);
         this.vel.x = this.input.mx * s;
         this.vel.z = this.input.mz * s;
       }
@@ -340,7 +351,7 @@ export class Player implements Hurtbox {
 
   /** Quien corre más lento por llevar peso lo compensa al saltar: todos llegan a los mismos sitios. */
   private springOff(): void {
-    const { speed } = this.handling;
+    const { speed } = handlingOf(this.sim.character, this.weapon);
     if (speed >= 1 || this.stick < 0.3) return;
     const k = Math.min(1 / speed, Math.max(1, MOVE.sprint / Math.max(this.speed, 1)));
     this.vel.x *= k;
@@ -398,6 +409,7 @@ export class Player implements Hurtbox {
 
   startAttack(id: string): void {
     const def = attackById(id);
+    this.carried = null;
     this.attack = def;
     this.attackSerial++;
     this.memory = null;
@@ -447,6 +459,7 @@ export class Player implements Hurtbox {
       }
     }
 
+    if (this.carried) this.lift(def, t);
     this.checkHits(def, t);
     if (this.fsm.current !== 'ataque' || this.attack !== def) return;
 
@@ -564,6 +577,14 @@ export class Player implements Hurtbox {
       const from = ticks(h.from ?? def.startup);
       const to = ticks(h.to ?? def.startup + def.active);
       if (t <= from || t > to) continue;
+      if (h.grab) {
+        if (this.seize(h)) return;
+        continue;
+      }
+      if (h.toss) {
+        if (t === from + 1) this.toss(h);
+        continue;
+      }
       if (h.cats) {
         if (t === from + 1) this.sim.cats.launch(this, def, h);
         continue;
@@ -573,7 +594,7 @@ export class Player implements Hurtbox {
         continue;
       }
       if (def.sustain) this.beam = this.clearAhead(h);
-      const reach = (1 + ((def.charge?.radiusMul ?? 1) - 1) * this.power(def)) * (h.grow ? lerp(0.34, 1, (t - from) / (to - from)) : 1);
+      const reach = (1 + ((def.charge?.radiusMul ?? 1) - 1) * this.power(def)) * (h.grow ? lerp(0.34, 1, (t - from) / (to - from)) : 1) * this.claws;
       if (t === from + 1 && h.shock) {
         const off = h.shape.kind === 'sphere' ? h.shape.offset[2] : 0;
         this.sim.emit({
@@ -585,6 +606,68 @@ export class Player implements Hurtbox {
       }
       this.strike(def, h, this.hitSets[i]!, reach);
     }
+  }
+
+  /** Con el oso, las zarpas llegan más lejos. */
+  private get claws(): number {
+    return this.sim.bear.on ? OSO.reach : 1;
+  }
+
+  /** Echa mano al que tenga delante: al objetivo o, si no llega, al más cercano. */
+  private seize(h: HitWindow): boolean {
+    let best: Enemy | null = null;
+    let near = Infinity;
+    for (const e of this.sim.enemies) {
+      if (!e.alive || e.immune || e.def.brain === 'campana' || !overlaps(h.shape, this.pos, this.yaw, e, this.claws)) continue;
+      const d = e === this.target ? -1 : distXZ(this.pos, e.pos);
+      if (d < near) [near, best] = [d, e];
+    }
+    if (!best) return false;
+    const { into, heavy } = h.grab!;
+    if (best.def.anchored || best.def.rank === 'élite' || best.def.rank === 'jefe') {
+      this.startAttack(heavy);
+      this.target = best;
+      this.aimYaw = yawTo(this.pos, best.pos);
+      return true;
+    }
+    const dug = best.state === 'enterrado';
+    this.startAttack(into);
+    best.seize();
+    this.carried = best;
+    this.dug = dug;
+    this.connected = true;
+    // Mira a quién se lo va a tirar: al fijado, al que señale o al que tenga más de frente.
+    const steering = this.stick > 0.25;
+    const aim = steering ? Math.atan2(this.input.mx, this.input.mz) : this.yaw;
+    const others = this.sim.enemies.filter((e) => e !== best && e.alive && e.foe && distXZ(e.pos, this.pos) < 12 && Math.abs(e.pos.y - this.pos.y) < 2.5);
+    this.target = this.lock && this.lock !== best && others.includes(this.lock) ? this.lock : (others.map((e) => ({ e, s: Math.abs(wrapAngle(yawTo(this.pos, e.pos) - aim)) * 4 + distXZ(e.pos, this.pos) * 0.5 })).sort((a, b) => a.s - b.s)[0]?.e ?? null);
+    this.aimYaw = this.target ? yawTo(this.pos, this.target.pos) : aim;
+    this.freeze = ticks(50);
+    this.sim.emit({ type: 'grab', targetId: best.id, pos: v3(best.pos.x, best.pos.y + best.height * 0.5, best.pos.z), dug });
+    return true;
+  }
+
+  /** Se lo sube a la cabeza mientras se gira. */
+  private lift(def: AttackDef, t: number): void {
+    const e = this.carried!;
+    if (!e.alive) {
+      this.carried = null;
+      return;
+    }
+    const k = clamp(t / (ticks(def.startup) * 0.6), 0, 1);
+    const up = k * k * (3 - 2 * k);
+    const out = lerp(this.radius + e.radius, 0.1, up);
+    e.carryTo(v3(this.pos.x + Math.sin(this.yaw) * out, this.pos.y + lerp(0.1, this.height * 0.92, up), this.pos.z + Math.cos(this.yaw) * out));
+  }
+
+  private toss(h: HitWindow): void {
+    const e = this.carried;
+    this.carried = null;
+    if (!e?.alive) return;
+    this.sim.hitEnemy(e, this.dug ? { ...h, damage: h.damage * DUG_BONUS, bowl: h.bowl! * DUG_BONUS } : h, this.yaw, { source: 'ataque' });
+    this.sim.style.feat(this.dug ? 'arrancar' : 'lanzar', 16);
+    this.heal(healFor(h.power, 0));
+    this.freeze = Math.max(this.freeze, ticks(h.hitstop));
   }
 
   /** Hasta dónde llega un rayo antes de dar con una pared. */
@@ -718,7 +801,7 @@ export class Player implements Hurtbox {
     const e = h.enemy;
     this.hookRest = HOOK_REST;
     const heavy = !e || e.def.anchored || e.guard > 0 || (e.def.mass ?? 1) >= 3;
-    if (heavy || this.input.held & Act.hook) {
+    if (heavy || this.sim.character.hauls || this.input.held & Act.hook) {
       h.mode = 'ir';
       this.grounded = false;
       this.sim.emit({ type: 'hookGrab', pos: v3(at.x, at.y, at.z), mode: 'ir' });
@@ -758,7 +841,7 @@ export class Player implements Hurtbox {
     const n = ticks(ms);
     const t = this.fsm.t;
     const k = 1 + burst / 2 - (burst * t) / n;
-    const s = (dist / (n * DT)) * k;
+    const s = (dist / (n * DT)) * k * (this.sim.bear.on ? 0.65 : 1);
     this.vel.x = Math.sin(this.dodgeYaw) * s;
     this.vel.z = Math.cos(this.dodgeYaw) * s;
     if (!this.grounded && (t > n * 0.6 || this.vel.y < 0)) this.fall();
@@ -829,7 +912,8 @@ export class Player implements Hurtbox {
     }
     if (outcome === 'evitado' || this.sim.debug.invincible) return 'evitado';
 
-    const taken = damage * this.sim.difficulty.enemyDamage;
+    const bear = this.sim.bear.on;
+    const taken = damage * this.sim.difficulty.enemyDamage * (bear ? OSO.hurt : 1);
     this.hp -= taken;
     this.invuln = ticks(500);
     this.sim.style.hurt();
@@ -838,7 +922,7 @@ export class Player implements Hurtbox {
     // Los golpes pesados aguantan: el daño entra, pero el arma no se detiene.
     const poise = (this.charging ? this.attack?.charge?.poise : undefined) ?? this.attack?.poise;
     const firm = poise === undefined ? this.attack?.armor === true : damage <= poise;
-    const armored = this.state === 'ataque' && (firm || this.sim.repique.active);
+    const armored = bear || (this.state === 'ataque' && (firm || this.sim.repique.active));
     this.sim.emit({ type: 'playerHit', pos: mid, yaw, damage: taken, staggered: !armored });
     if (this.hp <= 0) {
       this.hp = 0;
@@ -872,6 +956,7 @@ export class Player implements Hurtbox {
     this.refreshAir();
     this.fsm.go('suelo');
     this.sim.burp.clear();
+    this.sim.bear.clear();
   }
 
   // --- Carrera por paredes ------------------------------------------------
@@ -953,7 +1038,7 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
       // Soltar salto recorta la subida; altura a voluntad.
       const cut = p.vel.y > 4 && !(p.input.held & Act.jump) && p.fsm.t > 3;
       p.fall(cut ? 1.9 : 1);
-      const top = Math.max(MOVE.run, Math.min(p.speed, MOVE.sprint));
+      const top = Math.max(MOVE.run, Math.min(p.speed, MOVE.sprint)) * p.drag;
       if (p.stick > 0.12) p.runMove(top, MOVE.airAccel, 11);
       else p.brake(8);
       if (p.act(any)) return;
@@ -971,6 +1056,7 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
       if (to !== 'ataque') {
         if (p.attack) p.sim.emit({ type: 'attackEnd', attack: p.attack.id, to });
         p.attack = null;
+        p.carried = null;
       }
       p.charge = 0;
     },
@@ -1004,6 +1090,19 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
       p.act(any);
     },
   },
+  // El rugido de Pano: un segundo sin que nada lo toque, y todos vienen.
+  rugido: {
+    update(p) {
+      p.brake(70);
+      if (p.grounded) p.vel.y = -1;
+      else p.fall(1.8);
+      p.sim.bear.roar();
+      if (p.fsm.t < ticks(OSO.roar)) return;
+      p.sim.bear.wake();
+      p.fsm.go(p.grounded ? 'suelo' : 'aire');
+      p.act(any);
+    },
+  },
   pared: {
     enter: (p) => p.startWall(),
     update: (p) => p.updateWall(),
@@ -1013,6 +1112,7 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
       p.lock = null;
       p.sim.director.reset();
       p.sim.burp.clear();
+      p.sim.bear.clear();
       p.sim.emit({ type: 'playerDeath', pos: v3(p.pos.x, p.pos.y, p.pos.z) });
     },
     update(p) {

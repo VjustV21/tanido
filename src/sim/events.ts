@@ -35,6 +35,13 @@ export type SimEvent =
   /** Mario coge aire; `burp`, lo suelta. `reach`: metros en cada dirección; `floor`: altura del suelo por el camino. */
   | { type: 'burpStart'; pos: Vec3 }
   | { type: 'burp'; pos: Vec3; reach: readonly number[]; floor: readonly number[] }
+  /** Pano ruge; `bear`, el oso lo envuelve o se va. */
+  | { type: 'bearStart'; pos: Vec3 }
+  | { type: 'bear'; on: boolean; pos: Vec3 }
+  /** Alguien queda enterrado hasta la cintura, o sale (`on` falso). */
+  | { type: 'buried'; targetId: number; on: boolean; pos: Vec3 }
+  /** Lo tiene agarrado. `dug`: lo ha arrancado del suelo. */
+  | { type: 'grab'; targetId: number; pos: Vec3; dug: boolean }
   /** `count`: arañazos que se ha llevado el veneno. */
   | { type: 'poisoned'; targetId: number; pos: Vec3; count: number }
   | { type: 'poisonTick'; targetId: number; pos: Vec3; damage: number; lethal: boolean }
@@ -53,7 +60,8 @@ export type SimEvent =
   | { type: 'release'; attack: string }
   /** Onda que sale; `waveEnd`, que se apaga contra algo. */
   | { type: 'waveOut'; pos: Vec3; yaw: number; attack: string }
-  | { type: 'waveEnd'; pos: Vec3; yaw: number }
+  /** `rock`: no se apaga, se hace pedazos. */
+  | { type: 'waveEnd'; pos: Vec3; yaw: number; rock?: boolean }
   /** Llega un gato, o se va en una nube de polvo. */
   | { type: 'cat'; on: boolean; pos: Vec3; coat: number }
   /** `claw`: no es un sello de Yugen, es un arañazo. */

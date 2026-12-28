@@ -6,7 +6,7 @@ Lista viva: se actualiza al cerrar cada bloque. Cada bloque se cierra con un com
 
 | | Hay | Falta |
 | --- | --- | --- |
-| Personajes | La Tañedora, Yugen y Mario, con dos armas cada uno | Pano |
+| Personajes | La Tañedora, Yugen, Mario y Pano, con dos armas cada uno | — |
 | Regiones | La Caída (seis encuentros, siete ecos, cuatro campanas) y la sala de pruebas | Dos regiones y cómo se viaja entre ellas |
 | Jefes | El Campanero Hueco | La Madre de Cera y El Último Eco |
 | Habilidades | Ninguna. `Move.locked` está listo para bloquear movimientos en Equipo | Todo lo demás |
@@ -15,10 +15,11 @@ Lista viva: se actualiza al cerrar cada bloque. Cada bloque se cierra con un com
 ## Bloque A: Pano
 
 - [x] 1. Modelo quieto con la Pala, aprobado un 15 % más pequeño (`PANO_BUILD.size`)
-- [ ] 2. Movimiento, la Pala, las manos y el aura de Oso
-- [ ] 3. Selector, Equipo, partida propia, textos y sonidos → **parar para que lo pruebes**
+- [x] 2. Movimiento, la Pala, las manos y el aura de Oso
+- [x] 3. Selector, Equipo, partida propia, textos y sonidos
+- [ ] Tu visto bueno tras probarlo
 
-Las habilidades de Pano dependen del bloque D: en el paso 3 solo se puede dejar listo su sitio, no un árbol.
+Pano no tiene aún habilidades: se hacen en el bloque D, con las de los demás. Su sitio en Equipo (`Move.locked`) es el de todos.
 
 ## Bloque B: segunda región
 

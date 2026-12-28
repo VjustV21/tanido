@@ -102,7 +102,7 @@ export class NoteField {
     return distXZ(w.pos, e.pos) < r + e.radius;
   }
   private fade(w: Wave): false {
-    this.sim.emit({ type: 'waveEnd', pos: v3(w.pos.x, w.pos.y, w.pos.z), yaw: w.yaw });
+    this.sim.emit({ type: 'waveEnd', pos: v3(w.pos.x, w.pos.y, w.pos.z), yaw: w.yaw, ...(w.hit.wave!.rock && { rock: true }) });
     return false;
   }
 }

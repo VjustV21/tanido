@@ -250,11 +250,17 @@ export class Effects {
         feel.screenFlash('repique', 1);
         break;
       case 'burpStart':
+      case 'bearStart':
         feel.kick(-4);
         break;
       case 'burp':
         feel.shake(0.85);
         feel.kick(6);
+        break;
+      case 'bear':
+        if (!e.on) break;
+        feel.shake(0.7);
+        feel.kick(5);
         break;
       case 'echo':
         p.set(e.pos.x, e.pos.y, e.pos.z);
@@ -352,6 +358,8 @@ export class Effects {
       case 'release':
       case 'waveOut':
       case 'waveEnd':
+      case 'buried':
+      case 'grab':
       case 'seal':
       case 'detonate':
         break;

@@ -187,7 +187,7 @@ function beardMass(): Mass {
     const out = 0.004 + 0.012 * (i % 2);
     return lock('head', [[s * 0.106, 0.135, c * 0.108, 0.018], [s * (0.115 + out), 0.07, c * (0.117 + out), 0.023], [s * (0.118 + out), 0.005, c * (0.125 + out), 0.021], [s * (0.124 + out * 1.4), -0.04 - (i % 3) * 0.012, c * (0.13 + out), 0.005]]);
   });
-  return { cell: 0.0098, blend: 0.01, grip: 0.034, lumps: [jaw, ...long, ...front, ...mustache, ...brows, ...mane] };
+  return { cell: 0.0112, blend: 0.01, grip: 0.034, lumps: [jaw, ...long, ...front, ...mustache, ...brows, ...mane] };
 }
 
 const knee = trunk('shin', rows(CALF, 1.03), TONE.leather);

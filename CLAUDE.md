@@ -16,7 +16,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run retrato -- <carpeta> [vista...]` — Yugen (o la Tañedora o Mario, con `TANIDO_QUIEN=tanedora` o `mario`) quieto con luz de estudio: frente, perfil, espalda, silueta, rostro, brazo y junto a la Tañedora. Dice su alto y sus triángulos
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
-`npm run e2e -- regionTanedora regionYugen regionMario` juega La Caída entera en el navegador con el piloto de los tests (`e2e/pilot.ts`), unos cuatro minutos.
+`npm run e2e -- regionTanedora regionYugen regionMario regionPano` juega La Caída entera en el navegador con el piloto de los tests (`e2e/pilot.ts`), unos cinco minutos.
 
 Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.
 
@@ -24,11 +24,12 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 
 - `src/sim/` — el juego. 60 Hz fijos, determinista, sin Three.js, DOM ni `Math.random` (usa `Rng`).
   - `characters.ts` — personajes jugables: nombre, dos armas, cómo se mueve con cada una (`Handling`) y su esquiva. El orden es el del selector; el primero, el de por defecto.
-  - `combat/badajo.ts`, `cuerdas.ts`, `meridiana.ts`, `vigilia.ts`, `barra.ts`, `trigo.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
+  - `combat/badajo.ts`, `cuerdas.ts`, `meridiana.ts`, `vigilia.ts`, `barra.ts`, `trigo.ts`, `pala.ts`, `manos.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
   - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
   - `notes.ts` — ondas de Vigilia en vuelo. `sim.ts` lleva los sellos y su detonación.
   - `cats.ts` — los gatos del Trigo (`HitWindow.cats`).
   - `burp.ts` — el Repique de Mario: nube, muros y contagio. Todas sus cifras, y las del veneno, en `combat/eructo.ts`; el veneno en sí lo lleva cada `Enemy` (`poison`).
+  - `bear.ts` — la definitiva de Pano: rugido y oso.
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
   - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo. `index.ts` los reúne: `caida` (la región) y `sala` (la de pruebas). Una región añade en `region` sus puntos de reunión, encuentros, campanas, piezas móviles, ecos, consejos y destinos, todo por identificador.
   - `region.ts` — `RegionRun`: lo hecho (`Progress`, lo que se guarda), encuentros, puertas, reapariciones y destino. `boss.ts` — el duelo por etapas; `enemies/duel.ts`, cómo decide el jefe; `rings.ts`, ondas por el suelo.
@@ -155,3 +156,10 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Una unión de tela solo tira al estirarse y reparte el tirón entre los dos nudos. Colocar cada nudo a distancia fija del anterior inventaba impulso: la bufanda daba latigazos hasta parada.
 - La talla de un cuerpo es un número (`Build.size`, en `sim/characters.ts`): entra en la raíz del esqueleto (`BodyRig.scale`), y de él salen piezas, zancada, cápsula y cámara. Las medidas de `body.ts`, posturas y clips se escriben siempre a talla 1.
 - La toga de Pano son paños, pero se mueven como una sola tela: el muslo empuja al que tiene delante, los vecinos lo acompañan y junto a la cintura resbala por encima (`emitCoat`, solo con `drape.legs`). `tests/pano.test.ts`.
+- Los tiempos de la Pala salen de los de Meridiana por 1,1 (`SLOWER`, en `combat/pala.ts`) y los alcances de Pano, de su talla (`arc`, `ahead`, `front`): si cambia `PANO_BUILD.size`, cambian solos. `tests/panoDibujo.test.ts` mide que la hoja y los puños tocan a la víctima.
+- `bury` entierra a ligeros y medianos en suelo firme (en el aire, a élites y a jefes solo les pega); `grab` agarra, y el ataque siguiente lo lanza (`toss`). A quien no se deja, cabezazo. Arrancar a un enterrado multiplica por `DUG_BONUS`.
+- Quien sale despedido por Pano (`flung`) rebota en el borde de su zona o donde se acaba el suelo, hasta pararse. Por eso nadie cae de una cornisa.
+- El aura de Oso (`bear.ts`, cifras en `combat/oso.ts`) tampoco enciende `repique.active`: el medidor es su reloj, los golpes no lo llenan y despedirla antes pierde lo que quede. Guardarlo daría varios rugidos invulnerables por medidor.
+- `clawed` convierte cualquier golpe con el oso fuera: más alcance y todos vuelan menos los jefes, que se tambalean con su `steady`.
+- El oso se dibuja con los huesos de Pano (`BodyRig.lend`), agrandados desde los pies, y se modela al entrar en la partida: hacerlo en el rugido daba un tirón de 250 ms.
+- Equilibrio de Pano: acierta menos golpes que nadie y cada uno vale 1,6 veces el de Yugen; tarda como Mario en las oleadas y encaja el doble. Se ajusta su daño, no el de los demás. `tests/panoPelea.test.ts`.

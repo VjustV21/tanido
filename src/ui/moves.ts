@@ -33,15 +33,21 @@ const keys = (seq: Control[], o: Omit<Combo, 'seq'> = {}): Pick<Move, 'input' | 
   input: (n) => (o.air ? `en el aire: ${seq.length > 1 && seq.every((c) => c === seq[0]) ? `${n(seq[0]!)} ×${seq.length}` : seq.map(n).join('  ›  ')}` : o.hold ? `mantén ${n(seq[0]!)}` : seq.map(n).join('  ›  ')),
 });
 const repiqueOf = ({ def, text }: Character): Move =>
-  // El que es un golpe se puede ver; el que es un rato, no.
+  // El que es un golpe se puede ver, y el oso también, con dos zarpazos; el que es solo un rato, no.
   def.echo
     ? { name: 'Repique', input: (n) => n('burst'), note: `Ocho segundos con el medidor lleno: ${text.repique}. Púlsalo otra vez para guardar lo que quede.` }
-    : { name: 'Repique', ...keys(['burst']), note: text.repique };
+    : def.bear
+      ? { name: 'Repique', input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light'] }, note: text.repique }
+      : { name: 'Repique', ...keys(['burst']), note: text.repique };
 /** Lo que hace cualquiera, lleve el arma que lleve. */
 const SHARED = (c: Character): readonly Move[] => [
   { name: 'Relevo', input: seq('light', 'swap', 'light'), note: c.text.relay },
-  { name: 'Gancho', input: (n) => n('hook'), note: 'Trae a un enemigo ligero. A los pesados, a los que tienen guardia y a las argollas vas tú.' },
-  { name: 'Gancho hacia él', input: (n) => `mantén ${n('hook')}`, note: 'Vuela hasta cualquier enemigo. Se puede atacar, saltar o esquivar en pleno vuelo.' },
+  ...(c.def.hauls
+    ? [{ name: 'Gancho', input: (n: N) => n('hook'), note: 'Clava la Pala, atada a la toga, en un enemigo o en una argolla y tira de sí mismo. Se puede atacar, saltar o esquivar en pleno vuelo.' }]
+    : [
+        { name: 'Gancho', input: (n: N) => n('hook'), note: 'Trae a un enemigo ligero. A los pesados, a los que tienen guardia y a las argollas vas tú.' },
+        { name: 'Gancho hacia él', input: (n: N) => `mantén ${n('hook')}`, note: 'Vuela hasta cualquier enemigo. Se puede atacar, saltar o esquivar en pleno vuelo.' },
+      ]),
   { name: 'Esquiva perfecta', input: (n) => `${n('dodge')} al ver el destello`, note: 'Ralentiza a los enemigos un segundo. Cancela cualquier ataque.' },
   { name: 'Parada', input: (n) => `${n('parry')} al ver el destello`, note: 'Abre el contraataque. Devuelve la cera al Goterón. Un destello coral no se para: esquívalo o sáltalo.' },
   repiqueOf(c),
@@ -138,6 +144,31 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('tdodge'), ...keys(['dodge', 'light']), note: 'Dos gatos cubren la retirada.' },
     { name: nm('tcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia, en todo el corro.' },
   ],
+  pala: [
+    { name: 'Cadena de cuatro', ...keys(['light', 'light', 'light', 'light']), note: `${nm('p1')}, ${nm('p2')}, ${nm('p3')} y ${nm('p4')}. El último entierra tres segundos a ligeros y medianos.` },
+    { name: 'Arrancar', input: (n) => `${n('swap')}  ›  ${n('heavy')} junto a un enterrado`, note: 'Las manos lo sacan del suelo y lo lanzan con daño extra.' },
+    { name: nm('ph1'), ...keys(['heavy']), note: 'Arranca un trozo de suelo y lo lanza. Se rompe contra el primero que encuentra.' },
+    { name: nm('plh'), ...keys(['light', 'heavy']), note: 'Una vuelta entera que abre hueco. También tras dos golpes ligeros.' },
+    { name: nm('ph3'), ...keys(['heavy', 'heavy']), note: 'Salto y golpe al suelo: entierra a todo el corro.' },
+    { name: nm('plaunch'), ...keys(['launcher']), note: 'Lanza al aire. Mantén el botón para subir, o salta al conectar.' },
+    { name: 'Cadena aérea', ...keys(['light', 'light'], { air: true }), note: `${nm('pa1')} y ${nm('pa2')}, que estrella contra el suelo.` },
+    { name: nm('prelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
+    { name: nm('pplunge'), ...keys(['heavy'], { air: true }), note: 'Cae de pie sobre la Pala, con onda de choque.' },
+    { name: nm('pdodge'), ...keys(['dodge', 'light']), note: 'Barrido al salir de la carga de hombro.' },
+    { name: nm('pcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
+  ],
+  manos: [
+    { name: 'Cadena de cuatro', ...keys(['light', 'light', 'light', 'light']), note: `${nm('n1')}, ${nm('n2')}, ${nm('n3')} y ${nm('n4')}. La última lanza una onda que aparta al grupo.` },
+    { name: nm('nh1'), ...keys(['heavy']), note: 'Agarra a uno y lo lanza contra los demás, hacia donde señales. A élites y jefes no los levanta: les da con el casco.' },
+    { name: 'Arrancar', input: (n) => `${n('heavy')} junto a un enterrado`, note: 'Lo saca del suelo y lo lanza con mucho más daño, a él y a quien se lleve por delante.' },
+    { name: 'Golpe y agarrón', ...keys(['light', 'light', 'heavy']), note: 'El agarrón entra desde cualquier punto de la cadena.' },
+    { name: nm('nlaunch'), ...keys(['launcher']), note: 'Lanza al aire. Mantén el botón para subir, o salta al conectar.' },
+    { name: 'Cadena aérea', ...keys(['light', 'light', 'light'], { air: true }), note: `${nm('na1')}, ${nm('na2')} y ${nm('na3')}, que estrella contra el suelo.` },
+    { name: nm('nrelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
+    { name: nm('nplunge'), ...keys(['heavy'], { air: true }), note: 'Los dos puños contra el suelo, con onda de choque.' },
+    { name: nm('ndodge'), ...keys(['dodge', 'light']), note: 'Sigue la carga y embiste con el hombro.' },
+    { name: nm('ncontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
+  ],
 };
 
 const RESONANCE: readonly Move[] = [
@@ -148,7 +179,7 @@ const RESONANCE: readonly Move[] = [
 
 /** Los movimientos propios de un arma. Los nombres salen de los datos de combate. */
 export const movesOf = (w: WeaponId): readonly Move[] => WEAPON_MOVES[w];
-/** Los de Equipo: los del arma y, si su Repique es un golpe, también. */
+/** Los de Equipo: los del arma y, si su Repique se puede enseñar, también. */
 export const roomMoves = (c: Character, w: WeaponId): readonly Move[] => (c.def.echo ? movesOf(w) : [...movesOf(w), repiqueOf(c)]);
 
 /** Lista de golpes de la pausa, por apartados. */

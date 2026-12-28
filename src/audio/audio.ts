@@ -327,6 +327,26 @@ export class AudioEngine {
       case 'burp':
         this.play('eructazo');
         break;
+      case 'bearStart':
+        this.play('inhala', { gain: 0.8, rate: 1.4 });
+        this.play('rugido', { delay: 0.26 });
+        break;
+      case 'bear':
+        if (e.on) this.play('quake', { gain: 0.9 });
+        else this.play('toll', { rate: 0.8, gain: 0.5 });
+        break;
+      case 'buried':
+        this.play('dig', { at: e.pos, gain: e.on ? 1.1 : 0.7, rate: e.on ? 0.85 : 1.15 });
+        break;
+      case 'grab':
+        this.play('thump', { at: e.pos, gain: 0.9, rate: 0.8 });
+        if (e.dug) this.play('stones', { at: e.pos, gain: 1.1 });
+        break;
+      case 'waveEnd':
+        if (!e.rock) break;
+        this.play('crush', { at: e.pos, gain: 0.8, rate: 0.85 });
+        this.play('stones', { at: e.pos, gain: 1.1 });
+        break;
       case 'poisonTick':
         // Con veinte envenenados borbotean por turnos, no a coro.
         if (this.ctx && (e.lethal || this.ctx.currentTime - this.bubbled > 0.09)) {

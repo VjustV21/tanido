@@ -12,7 +12,7 @@ import { CHARACTERS, type CharacterId } from '../src/sim/characters';
 import { WEAPONS } from '../src/sim/combat/arsenal';
 import { Driver, FLAT } from './helpers';
 
-const WHO: readonly CharacterId[] = ['tanedora', 'yugen', 'mario'];
+const WHO: readonly CharacterId[] = ['tanedora', 'yugen', 'mario', 'pano'];
 const NONE = new Map<number, Vector3>();
 const quiet = { lashGround() {}, particles: { sparks() {}, puffs() {}, add() {} } } as unknown as Effects;
 type Inner = BodyRig & { pose: Pose; free: boolean; body: { clips: Record<string, Clip> } };

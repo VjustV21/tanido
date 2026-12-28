@@ -2,7 +2,7 @@ import { StateMachine, type StateDef } from '../../core/fsm';
 import { clamp, copy, dampAngle, distXZ, moveToward, v3, wrapAngle, yawTo, type Vec3 } from '../../core/math';
 import { DT, ticks } from '../../core/time';
 import { ERUCTO, poisonFor, type Poison } from '../combat/eructo';
-import { resolveHit, weightOf, type HitModifiers, type HitResult } from '../combat/damage';
+import { LAUNCH_THRESHOLD, resolveHit, weightOf, type HitModifiers, type HitResult, type Reaction } from '../combat/damage';
 import { overlaps, type Hurtbox } from '../combat/shapes';
 import type { HitWindow } from '../combat/types';
 import type { CharacterBody } from '../physics';
@@ -21,6 +21,9 @@ export type EnemyState =
   | 'caido'
   | 'levanta'
   | 'aturdido'
+  /** Pano: metido en el suelo hasta la cintura, y en vilo entre sus manos. */
+  | 'enterrado'
+  | 'agarrado'
   /** Solo jefes: salto para quitarse de encima, cambio de fase y de rodillas a la espera del remate. */
   | 'zafarse'
   | 'rito'
@@ -79,6 +82,8 @@ export class Enemy implements Hurtbox {
   poison: Poison | null = null;
   /** Va despedido como una bola: daño que reparte y a quién ha dado ya. */
   bowl: { damage: number; done: Set<number> } | null = null;
+  /** Sale despedido y no puede dejar la arena: altura del suelo del que salió y último sitio con suelo debajo. */
+  flung: Vec3 | null = null;
   private slammed = false;
   private readonly dragTo = v3();
   /** Ticks que le quedan sin poder volver a tambalearse. */
@@ -190,9 +195,10 @@ export class Enemy implements Hurtbox {
     const dt = DT * scale;
     if (this.flying) this.hover(scale);
     else if (this.state === 'aire') this.vel.y -= GRAVITY * (this.float > 0 ? FLOAT_GRAVITY : 1) * dt;
-    else if (this.state !== 'arrastrado') this.vel.y -= GRAVITY * dt;
+    else if (this.state !== 'arrastrado' && this.state !== 'agarrado') this.vel.y -= GRAVITY * dt;
     this.vel.y = Math.max(this.vel.y, -45);
-    const loose = this.state === 'aire' || this.state === 'arrastrado' || this.flying;
+    const loose = this.state === 'aire' || this.state === 'arrastrado' || this.state === 'agarrado' || this.flying;
+    if (this.flung) this.corral(dt);
     const snap = !loose && this.vel.y <= 0;
     const m = this.body.move(this.pos, this.vel.x * dt, this.vel.y * dt, this.vel.z * dt, snap);
     this.pos.x += m.dx;
@@ -200,6 +206,45 @@ export class Enemy implements Hurtbox {
     this.pos.z += m.dz;
     this.grounded = m.grounded;
     if (m.grounded && this.vel.y < 0 && this.state !== 'aire') this.vel.y = 0;
+  }
+
+  /** Hay suelo de la misma pelea ahí, a la altura del que pisaba. */
+  footed(x: number, z: number, y: number): boolean {
+    return this.sim.physics.raycast(x, Math.max(this.pos.y, y) + 0.5, z, 0, -1, 0, Math.max(0, this.pos.y - y) + 2.5) !== null;
+  }
+  /** Quien sale despedido rebota en el borde de la arena, haya o no pared. */
+  private corral(dt: number): void {
+    const { pos, vel, zone } = this;
+    const s = Math.hypot(vel.x, vel.z);
+    if (s < 0.5) {
+      // Hasta que no se para en el suelo, aunque ya haya caído, puede acabar resbalando fuera.
+      if (this.grounded) this.flung = null;
+      return;
+    }
+    const ahead = s * dt + this.radius;
+    const [x, z] = [pos.x + (vel.x / s) * ahead, pos.z + (vel.z / s) * ahead];
+    const r = Math.hypot(x - zone.x, z - zone.z);
+    const [ox, oz] = [(x - zone.x) / (r || 1), (z - zone.z) / (r || 1)];
+    const out = vel.x * ox + vel.z * oz;
+    if (r > zone.r && out > 0) {
+      vel.x -= ox * out * 1.3;
+      vel.z -= oz * out * 1.3;
+    }
+    const last = this.flung!;
+    if (!this.footed(pos.x, pos.z, last.y)) {
+      // Ya está fuera, por un golpe en el aire o un empujón: vuelve a donde había suelo.
+      const [dx, dz] = [last.x - pos.x, last.z - pos.z];
+      const d = Math.hypot(dx, dz) || 1;
+      vel.x = (dx / d) * 5;
+      vel.z = (dz / d) * 5;
+      return;
+    }
+    last.x = pos.x;
+    last.z = pos.z;
+    if (!this.footed(x, z, last.y)) {
+      vel.x *= -0.3;
+      vel.z *= -0.3;
+    }
   }
 
   /** Vuelo: busca su altura sobre el suelo; al picar va a por la Tañedora y tarda en remontar. */
@@ -253,9 +298,11 @@ export class Enemy implements Hurtbox {
   takeHit(raw: HitWindow, yaw: number, mod: HitModifiers): HitResult {
     const k = this.def.stubborn;
     const hit = k === undefined ? raw : { ...raw, guardDamage: raw.guardDamage * k };
-    const airborne = this.airborne || this.state === 'arrastrado' || this.flying || !this.grounded;
+    const held = this.state === 'agarrado';
+    const buried = this.state === 'enterrado';
+    const airborne = this.airborne || held || this.state === 'arrastrado' || this.flying || !this.grounded;
     // Por la espalda el escudo no cuenta, pero sigue siendo pesado: se tambalea, no despega.
-    const flank = this.def.frontal === true && this.guard > 0 && Math.abs(wrapAngle(yaw + Math.PI - this.yaw)) > 1.75;
+    const flank = held || this.def.frontal === true && this.guard > 0 && Math.abs(wrapAngle(yaw + Math.PI - this.yaw)) > 1.75;
     const kept = this.guard;
     const res = resolveHit(
       hit,
@@ -264,7 +311,7 @@ export class Enemy implements Hurtbox {
     );
     if (flank) {
       res.guardAfter = kept;
-      if (res.reaction !== 'nada') res.reaction = 'retroceso';
+      if (res.reaction !== 'nada' && !held) res.reaction = 'retroceso';
     }
     this.sinceHit = 0;
     this.guard = res.guardAfter;
@@ -272,12 +319,25 @@ export class Enemy implements Hurtbox {
     if (this.def.immortal) this.hp = Math.max(1, this.hp);
     if (this.hpFloor > 0) this.hp = Math.max(this.hpFloor, this.hp);
     if (this.def.rooted && /^(lanzado|estrellado|arrastrado)$/.test(res.reaction)) res.reaction = 'retroceso';
+    if (hit.hurl) res.reaction = this.hurled(res);
     if (this.duel) this.duel.pressed = res.reaction === 'guardia' ? this.duel.pressed + 1 : 0;
     // El acorde de los sellos suena dentro del golpe que los detona: ni lo alarga ni lo acorta.
     this.freeze = mod.source === 'sello' ? Math.max(this.freeze, ticks(hit.hitstop) + 1) : ticks(hit.hitstop) + 1;
 
     if (this.def.brain === 'campana' || this.state === 'rendido') return res;
     if (this.hp <= 0) return res;
+
+    if (buried && !(hit.lift >= LAUNCH_THRESHOLD)) {
+      // Plantado: encaja el golpe sin moverse. Solo lo saca algo que tire de él hacia arriba.
+      if (res.reaction === 'rotura') this.sim.emit({ type: 'guardBreak', pos: v3(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z) });
+      return res;
+    }
+    if (hit.bury && !airborne && res.reaction !== 'guardia' && !this.def.anchored && !this.def.rooted && weightOf(this.def.mass) !== 'pesado') {
+      if (res.reaction === 'rotura') this.sim.emit({ type: 'guardBreak', pos: v3(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z) });
+      this.bury(ticks(hit.bury));
+      return res;
+    }
+    if (buried) this.sim.emit({ type: 'buried', targetId: this.id, on: false, pos: v3(this.pos.x, this.pos.y, this.pos.z) });
 
     if (res.reaction === 'rotura') {
       if (this.def.frontal) this.sim.debris.burst(this.pos, yaw, 7, ['bronce', 'bronce', 'bronce', 'bronce', 'bronce']);
@@ -297,10 +357,11 @@ export class Enemy implements Hurtbox {
       this.interrupt();
       this.fsm.go('arrastrado');
     } else if (res.reaction === 'lanzado' || res.reaction === 'estrellado') {
-      this.push(yaw, hit.push);
+      this.push(yaw, hit.hurl ? hit.push * (this.def.mass ?? 1) : hit.push);
+      this.flung = hit.hurl ? v3(this.sim.player.pos.x, held || airborne ? this.sim.player.pos.y : this.pos.y, this.sim.player.pos.z) : null;
       // Los golpes aéreos sostienen a la víctima; los lanzadores la despegan con su arco completo.
       this.vel.y = airborne ? hit.lift : Math.max(hit.lift, hit.heft ?? 0);
-      this.float = airborne && hit.lift > 0 && hit.lift < 8 ? ticks(560) : 0;
+      this.float = airborne && !hit.hurl && hit.lift > 0 && hit.lift < 8 ? ticks(560) : 0;
       this.slammed = res.reaction === 'estrellado';
       this.grounded = false;
       this.interrupt();
@@ -324,6 +385,62 @@ export class Enemy implements Hurtbox {
       }
     }
     return res;
+  }
+
+  /** Un golpe que despide a cualquiera. Un jefe solo da tumbos, y no dos veces seguidas. */
+  private hurled(res: HitResult): Reaction {
+    if (this.def.anchored || res.reaction === 'nada') return 'nada';
+    if (!this.def.rooted) return 'lanzado';
+    if (res.reaction === 'rotura' || this.state === 'aturdido') return res.reaction;
+    return this.steady <= 0 ? 'tambaleo' : res.guardAfter > 0 ? 'guardia' : 'nada';
+  }
+  private bury(n: number): void {
+    this.interrupt();
+    this.vel.x = this.vel.y = this.vel.z = 0;
+    this.stun = n;
+    this.fsm.go('enterrado');
+    this.sim.emit({ type: 'buried', targetId: this.id, on: true, pos: v3(this.pos.x, this.pos.y, this.pos.z) });
+  }
+  updateBuried(scale: number): void {
+    this.brake(60, scale);
+    // Si el suelo se va, no hay nada que lo sujete.
+    const out = this.stunOver();
+    if (!out && (this.grounded || this.fsm.t < 4)) return;
+    this.recoverGuard();
+    this.sim.emit({ type: 'buried', targetId: this.id, on: false, pos: v3(this.pos.x, this.pos.y, this.pos.z) });
+    this.fsm.go(out ? 'levanta' : 'aire');
+  }
+  /** Pano se lo lleva en las manos. */
+  seize(): void {
+    if (this.state === 'enterrado') this.sim.emit({ type: 'buried', targetId: this.id, on: false, pos: v3(this.pos.x, this.pos.y, this.pos.z) });
+    this.interrupt();
+    this.vel.x = this.vel.y = this.vel.z = 0;
+    copy(this.dragTo, this.pos);
+    this.fsm.go('agarrado');
+  }
+  /** Dónde lo sostiene en este tick. */
+  carryTo(p: Vec3): void {
+    copy(this.dragTo, p);
+  }
+  updateHeld(scale: number): void {
+    // Va por el mismo camino que cualquiera: ni atraviesa muros ni se queda dentro de ellos.
+    const k = 1 / (DT * scale);
+    this.vel.x = clamp((this.dragTo.x - this.pos.x) * k, -40, 40);
+    this.vel.y = clamp((this.dragTo.y - this.pos.y) * k, -40, 40);
+    this.vel.z = clamp((this.dragTo.z - this.pos.z) * k, -40, 40);
+    if (this.sim.player.carried === this) return;
+    this.vel.x = this.vel.y = this.vel.z = 0;
+    this.slammed = false;
+    this.grounded = false;
+    this.fsm.go('aire');
+  }
+  /** El rugido lo arrastra, sin tirarlo por ningún borde. */
+  lure(yaw: number, speed: number, stun: number): void {
+    if (this.state === 'enterrado' || this.state === 'agarrado' || this.state === 'aire') return;
+    if (this.state !== 'aturdido' || this.stun - this.fsm.t < stun) this.stunFor(stun);
+    const s = this.footed(this.pos.x + Math.sin(yaw) * (this.radius + 0.4), this.pos.z + Math.cos(yaw) * (this.radius + 0.4), this.sim.player.pos.y) ? speed : 0;
+    this.vel.x = Math.sin(yaw) * s;
+    this.vel.z = Math.cos(yaw) * s;
   }
 
   /** Zarpazo de un gato que lleva encima: duele, pero no interrumpe ni remata. */
@@ -766,6 +883,8 @@ const STATES: Record<EnemyState, StateDef<Enemy, EnemyState>> = {
       }
     },
   },
+  enterrado: { update: (e, dt) => e.updateBuried(dt) },
+  agarrado: { update: (e, dt) => e.updateHeld(dt) },
   zafarse: {
     update(e, dt) {
       const k = e.fsm.t / HOP;

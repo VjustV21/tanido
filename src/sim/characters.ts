@@ -1,6 +1,6 @@
 import type { WeaponId } from './combat/types';
 
-export type CharacterId = 'tanedora' | 'yugen' | 'mario';
+export type CharacterId = 'tanedora' | 'yugen' | 'mario' | 'pano';
 
 /** Cómo se corre con un arma en las manos. Factores sobre `MOVE`: 1 es la referencia, la Tañedora. */
 export interface Handling {
@@ -32,6 +32,8 @@ export const BUILD: Build = { size: 1, radius: 0.4, height: 1.75, eye: 1.35 };
 /** Las medidas de verdad, ya con la talla. */
 export const measured = ({ size, radius, height, eye }: Build = BUILD): Omit<Build, 'size'> => ({ radius: radius * size, height: height * size, eye: eye * size });
 
+/** Ancho y macizo. Para cambiarlo de tamaño basta `size`: lo siguen el cuerpo, la Pala, la cápsula y la cámara. */
+export const PANO_BUILD: Build = { size: 0.85, radius: 0.5, height: 2.06, eye: 1.56 };
 const AGILE: Handling = { speed: 1, start: 1, stop: 1, turn: 1, load: 0 };
 
 /**
@@ -44,6 +46,10 @@ export interface CharacterDef {
   weapons: readonly [WeaponId, WeaponId];
   /** Durante el Repique cada golpe se repite: ticks de retardo y parte del daño. Sin él, su Repique es el eructo (`burp.ts`). */
   echo: { delay: number; share: number } | null;
+  /** Su Repique es el aura de Oso (`bear.ts`). */
+  bear?: boolean;
+  /** Su gancho no trae a nadie: siempre va él. */
+  hauls?: boolean;
   handling: Readonly<Partial<Record<WeaponId, Handling>>>;
   dodge: DodgeDef;
   /** Sin él, el cuerpo de siempre. */
@@ -74,9 +80,14 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     handling: { barra: { speed: 1, start: 0.8, stop: 0.85, turn: 0.95, load: 0 }, trigo: { speed: 1, start: 0.85, stop: 0.9, turn: 1, load: 0 } },
     dodge: { ms: 250, dist: 5.1, burst: 1.4 }, thaw: { ms: 60, parry: false },
   },
+  pano: {
+    id: 'pano', name: 'Pano', weapons: ['pala', 'manos'], echo: null, bear: true, hauls: true, build: PANO_BUILD,
+    // Un 10 % más lento que Yugen con Meridiana, pero arranca, frena y gira casi al instante: pesa, no patina.
+    handling: { pala: { speed: 0.765, start: 0.9, stop: 1, turn: 0.9, load: 1 }, manos: { speed: 0.765, start: 1, stop: 1, turn: 1, load: 0.85 } },
+    // Carga de hombro: corta y con todo el empuje al salir.
+    dodge: { ms: 380, dist: 3.9, burst: 1.5 }, thaw: { ms: 130, parry: true },
+  },
 };
-/** Ancho y macizo. Para cambiarlo de tamaño basta `size`: lo siguen el cuerpo, la Pala, la cápsula y la cámara. */
-export const PANO_BUILD: Build = { size: 0.85, radius: 0.5, height: 2.06, eye: 1.56 };
 /** Los que se pueden elegir, en el orden del selector. */
 export const CHARACTER_IDS: readonly CharacterId[] = Object.keys(CHARACTERS) as CharacterId[];
 /** Con quien se empieza y a quien pertenecen las partidas de antes de que hubiera más. */

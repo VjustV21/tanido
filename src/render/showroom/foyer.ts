@@ -162,9 +162,9 @@ export class Foyer {
 
     // Con tres se abre el plano y se deja sitio a la derecha: al último lo acompaña un gato.
     const n = this.actors.length;
-    want.set(cast ? (n > 2 ? 0.2 : 0) : root.x, cast ? 0.98 : 1.02, cast ? 0 : root.z);
+    want.set(cast ? (n > 3 ? 0.32 : n > 2 ? 0.2 : 0) : root.x, cast ? 0.98 : 1.02, cast ? 0 : root.z);
     look.set(go(look.x, want.x, 5), go(look.y, want.y, 5), go(look.z, want.z, 5));
-    this.dist = go(this.dist, cast ? 5.6 + n * 0.75 + Math.max(0, n - 2) * 0.75 : 5.2, 5);
+    this.dist = go(this.dist, cast ? 5.6 + n * 0.75 + Math.max(0, n - 2) * 0.75 + Math.max(0, n - 3) * 0.9 : 5.2, 5);
     camera.position.set(look.x, look.y + this.dist * 0.05, look.z + this.dist);
     camera.up.set(0, 1, 0);
     camera.lookAt(look);

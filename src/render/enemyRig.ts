@@ -488,6 +488,30 @@ export class EnemyRigs {
         goL.set(0.3, 0.42, 0.3);
         flame = 0.25;
         break;
+      case 'enterrado': {
+        // Hasta la cintura: forcejea, y más cuanto menos le queda.
+        const t = e.fsm.t;
+        const fight = 0.4 + 0.6 * clamp(t / 150, 0, 1);
+        sink = (body.waist - 0.06) * clamp(t / 4, 0, 1);
+        roll = Math.sin(t * 0.21 + e.seed * 6) * 15 * fight;
+        twist = Math.sin(t * 0.13 + e.seed * 4) * 24 * fight;
+        pitch = 10 + Math.sin(t * 0.29) * 9 * fight;
+        // Las manos, en el borde del hoyo, empujando.
+        goR.set(-0.52, body.waist + 0.06, 0.3);
+        goL.set(0.52, body.waist + 0.06, 0.26);
+        rate = t < 6 ? 60 : 14;
+        flame = 0.45;
+        break;
+      }
+      case 'agarrado':
+        // Patas arriba sobre el casco de Pano, braceando.
+        tumble = -88;
+        roll = Math.sin(now * 17) * 7;
+        goR.set(-0.8, 1.2 + Math.sin(now * 21) * 0.2, 0.2);
+        goL.set(0.8, 1.2 + Math.cos(now * 19) * 0.2, 0.2);
+        rate = 20;
+        flame = 0.5;
+        break;
       case 'zafarse':
         pitch = -26;
         sink = 0.1;
@@ -640,6 +664,17 @@ export class EnemyRigs {
         flap = 40;
         rate = 26;
         break;
+      case 'enterrado':
+        // Una Polilla en tierra: medio cuerpo fuera y las alas batiendo el suelo.
+        pitch = -8 + Math.sin(t * 0.3) * 10;
+        flap = 12 + Math.sin(t * 0.5) * 20;
+        rate = 18;
+        flame = 0.4;
+        break;
+      case 'agarrado':
+        pitch = 80;
+        flap = 40 + Math.sin(now * 30) * 20;
+        break;
       case 'aire':
       case 'arrastrado':
         tumble = t * 13;
@@ -662,7 +697,7 @@ export class EnemyRigs {
     l.flame = damp(l.flame, flame, 10, dt);
     l.open = damp(l.open, flap, 24, dt);
     l.twist = damp(l.twist, sweep, 20, dt);
-    l.sink = damp(l.sink, 0, 6, dt);
+    l.sink = damp(l.sink, e.state === 'enterrado' ? 0.62 : 0, e.state === 'enterrado' ? 40 : 6, dt);
     l.tumble = tumble > 0 ? tumble : damp(l.tumble % 360, 0, 12, dt);
     this.root.compose(p, this.rot(0, yaw / RAD, 0), this.v[3]!.setScalar(1.15));
     this.root.multiply(this.m.makeTranslation(0, 0.7 - l.sink, 0)).multiply(this.m.makeRotationX((l.pitch + l.tumble) * RAD)).multiply(this.m.makeTranslation(0, -0.7, 0));
@@ -719,7 +754,7 @@ export class EnemyRigs {
   }
 
   private dummy(e: Enemy, l: Look, p: Vector3, yaw: number, dt: number): void {
-    const air = e.state === 'aire' ? -60 : e.state === 'caido' ? -86 : 0;
+    const air = e.state === 'aire' ? -60 : e.state === 'caido' || e.state === 'agarrado' ? -86 : 0;
     l.tumble = damp(l.tumble, air, 14, dt);
     const stun = e.state === 'aturdido' ? Math.sin(e.fsm.t * 0.12) * 9 : 0;
     this.root.compose(p, this.rot(0, yaw / RAD, stun), this.one);

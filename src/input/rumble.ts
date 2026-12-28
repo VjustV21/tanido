@@ -32,6 +32,12 @@ export function buzzFor(e: SimEvent): Buzz | null {
       return [0.6, 0.2, 110];
     case 'burp':
       return [1, 0.7, 650];
+    case 'bearStart':
+      return [0.9, 0.5, 900];
+    case 'bear':
+      return e.on ? [1, 0.6, 300] : null;
+    case 'grab':
+      return [0.5, 0.3, 100];
     case 'enemyShock':
       return [0.5, 0.1, 150];
     case 'reflect':

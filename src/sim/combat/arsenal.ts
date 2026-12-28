@@ -2,6 +2,8 @@ import { BADAJO, ROOTS } from './badajo';
 import { BARRA } from './barra';
 import { CUERDAS } from './cuerdas';
 import { MERIDIANA } from './meridiana';
+import { MANOS } from './manos';
+import { PALA } from './pala';
 import type { AttackDef, WeaponId } from './types';
 import { TRIGO } from './trigo';
 import { VIGILIA } from './vigilia';
@@ -85,6 +87,26 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
       dodgeLight: 'tdodge', counter: 'tcontra',
     },
     ground: ['t1', 't2', 't3', 't4'], air: ['ta1', 'ta2', 'ta3', 'ta3'], finish: ['th1', 'tlh', 'tllh', 'th2'], seals: 'araña',
+  },
+  pala: {
+    id: 'pala', name: 'La Pala', style: 'aplasta y entierra',
+    about: 'Hierro y madera, y un jirón de toga atado al palo. Cada golpe cuenta, y el último deja al rival plantado hasta la cintura.',
+    attacks: PALA,
+    roots: {
+      light: 'p1', heavy: 'ph1', launcher: 'plaunch', airLight: 'pa1', airHeavy: 'pplunge', airLauncher: 'prelift',
+      dodgeLight: 'pdodge', counter: 'pcontra',
+    },
+    ground: ['p1', 'p2', 'p3', 'p4'], air: ['pa1', 'pa2', 'pa2', 'pa2'], finish: ['ph1', 'plh', 'plh', 'ph3'],
+  },
+  manos: {
+    id: 'manos', name: 'Las manos', style: 'agarran y lanzan',
+    about: 'Descubiertas, como los argumentos. Rápidas y de cerca: lo que agarran acaba encima de otro.',
+    attacks: MANOS,
+    roots: {
+      light: 'n1', heavy: 'nh1', launcher: 'nlaunch', airLight: 'na1', airHeavy: 'nplunge', airLauncher: 'nrelift',
+      dodgeLight: 'ndodge', counter: 'ncontra',
+    },
+    ground: ['n1', 'n2', 'n3', 'n4'], air: ['na1', 'na2', 'na3', 'na3'], finish: ['nh1', 'nh1', 'nh1', 'nh1'],
   },
 };
 

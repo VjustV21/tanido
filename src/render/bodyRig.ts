@@ -550,6 +550,10 @@ export abstract class BodyRig {
   private readonly q = new Quaternion();
   private readonly e = new Euler();
 
+  /** Presta los huesos de este cuadro, ya en el mundo, a otro cuerpo que copie sus movimientos. */
+  lend(to: (part: string, m: Matrix4) => void): void {
+    for (let i = 0; i < this.frameN; i++) to(this.frame[i]!.part, this.frame[i]!.m);
+  }
   private put(part: string, m: Matrix4, flash: Flash = this.flashColor): void {
     let slot = this.frame[this.frameN];
     if (!slot) this.frame.push((slot = { part, id: part, m: new Matrix4() }));

@@ -1,5 +1,6 @@
 import { distXZ, v3, wrapAngle, yawTo, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
+import { Bear } from './bear';
 import { Burp } from './burp';
 import { CatField } from './cats';
 import { ticks } from '../core/time';
@@ -9,6 +10,7 @@ import { DIFFICULTY, type Difficulty, type DifficultyDef, type HitModifiers } fr
 import { Repique, Resonance } from './combat/resonance';
 import { SLOW_SCALE } from './combat/defense';
 import { WEAPONS, attackById } from './combat/arsenal';
+import { clawed } from './combat/oso';
 import type { HitWindow } from './combat/types';
 import { DebrisField } from './debris';
 import { ENEMIES, type EnemyId, type HostileId, type Squad } from './enemies/defs';
@@ -77,6 +79,7 @@ export class Simulation {
   readonly notes: NoteField;
   readonly cats: CatField;
   readonly burp: Burp;
+  readonly bear: Bear;
   readonly waves: WaveRunner;
   readonly rings: RingField;
   /** Por dónde rondan los enemigos si nadie dice otra cosa. */
@@ -114,6 +117,7 @@ export class Simulation {
     this.notes = new NoteField(this);
     this.cats = new CatField(this);
     this.burp = new Burp(this);
+    this.bear = new Bear(this);
     this.waves = new WaveRunner(this);
     this.rings = new RingField(this);
     const { radius, height } = measured(character.build);
@@ -147,6 +151,7 @@ export class Simulation {
     this.notes.step();
     this.cats.step();
     this.burp.step();
+    this.bear.step();
     this.ringEchoes();
     this.separate();
     this.waves.tick();
@@ -181,6 +186,7 @@ export class Simulation {
 
   toggleRepique(): void {
     const p = this.player;
+    if (this.character.bear) return this.bear.start();
     if (!this.character.echo) return this.burp.start();
     if (this.repique.active) {
       // Cerrarlo a tiempo guarda lo que quede.
@@ -215,6 +221,7 @@ export class Simulation {
     const mine = mod.source === 'ataque';
     const bell = e.def.brain === 'campana';
     if (mine && !bell && e.seals > 0) hit = this.collect(e, hit, yaw, mod);
+    if (mine && this.bear.on) hit = clawed(hit);
     if (hit.bowl) yaw = this.aimBowl(e, yaw);
     const boost = this.style.damage * (this.repique.active ? 1.2 : 1);
     const res = e.takeHit(hit, yaw, mod.source === 'eco' ? mod : { ...mod, mul: (mod.mul ?? 1) * boost });
@@ -313,6 +320,8 @@ export class Simulation {
         if (distXZ(e.pos, o.pos) > e.radius + o.radius + 0.35 || e.pos.y > o.pos.y + o.height || o.pos.y > e.pos.y + e.height) continue;
         b.done.add(o.id);
         this.hitEnemy(o, crashHit(b.damage), yawTo(e.pos, o.pos), { source: 'choque' });
+        // Quien choca con alguien que no puede salir de la arena, tampoco sale.
+        if (e.flung) o.flung = e.flung;
         this.style.feat('bolos', 12);
         e.vel.x *= 0.7;
         e.vel.z *= 0.7;
@@ -445,9 +454,12 @@ export class Simulation {
     if (d >= min) return;
     const yaw = d > 1e-3 ? yawTo(b.pos, a.pos) : a.seed * 6.28;
     const push = (min - d) * 0.25;
-    const fixedA = a.def.anchored || a.freeze > 0;
-    const fixedB = b instanceof Enemy ? b.def.anchored || b.freeze > 0 : b.freeze > 0 || a.foe;
-    if (!fixedA) this.nudge(a, yaw, fixedB ? push * 2 : push);
+    if (a === this.player.carried || b === this.player.carried) return;
+    const fixedA = a.def.anchored || a.freeze > 0 || a.state === 'enterrado';
+    const fixedB = b instanceof Enemy ? b.def.anchored || b.freeze > 0 || b.state === 'enterrado' : b.freeze > 0 || a.foe;
+    // Con el oso, Pano aparta a todos: a nadie por el borde.
+    const brink = this.bear.on && a.grounded && !a.footed(a.pos.x + Math.sin(yaw) * a.radius, a.pos.z + Math.cos(yaw) * a.radius, a.pos.y);
+    if (!fixedA && !brink) this.nudge(a, yaw, fixedB ? push * 2 : push);
     if (!fixedB) this.nudge(b, yaw + Math.PI, fixedA ? push * 2 : push);
   }
 

@@ -13,7 +13,7 @@ export type HitShape =
       offset: readonly [number, number, number];
     };
 
-export type WeaponId = 'badajo' | 'cuerdas' | 'meridiana' | 'vigilia' | 'barra' | 'trigo';
+export type WeaponId = 'badajo' | 'cuerdas' | 'meridiana' | 'vigilia' | 'barra' | 'trigo' | 'pala' | 'manos';
 export type Power = 'ligero' | 'pesado' | 'devastador';
 
 /** El golpe no nace pegado al cuerpo: viaja como una onda y busca al objetivo con un giro suave. */
@@ -27,6 +27,8 @@ export interface WaveDef {
   fan: readonly number[];
   /** Atraviesa a quien toca. */
   pierce?: boolean;
+  /** No es una nota: es un pedazo de suelo. */
+  rock?: boolean;
 }
 
 export interface HitWindow {
@@ -64,6 +66,14 @@ export interface HitWindow {
   grow?: boolean;
   /** Aturde este tiempo a quien no tenga guardia y siga en el suelo. */
   stun?: number;
+  /** Entierra este tiempo hasta la cintura a ligeros y medianos que estén en el suelo. */
+  bury?: number;
+  /** Despide a cualquiera, pese lo que pese y se cubra o no. A quien no despega (jefes) lo tambalea. Nunca lo saca de la arena. */
+  hurl?: boolean;
+  /** No pega: atrapa a uno. Sigue con `into` si puede levantarlo o con `heavy` si es élite o jefe. */
+  grab?: { into: string; heavy: string };
+  /** Suelta a quien lleve en las manos: el golpe es para él. */
+  toss?: boolean;
 }
 
 /** Qué hacen los gatos que acuden y cuántos se piden (nunca hay más de seis). */

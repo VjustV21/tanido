@@ -28,6 +28,8 @@ export class Demo {
 
   constructor(private readonly p: Player, private readonly combo: Combo | null, private readonly from: WeaponId, private readonly onParry: (pos: Vec3) => void) {
     this.serial = p.attackSerial;
+    // Un oso de la muestra anterior no se cuela en esta.
+    p.sim.bear.clear();
     if (!combo) this.phase = 'acaba';
   }
 
@@ -61,7 +63,9 @@ export class Demo {
         break;
       case 'acaba':
         this.still = p.state === 'suelo' ? this.still + 1 : 0;
-        if (this.still > (combo ? 9 : 0)) this.go('vuelve');
+        if (this.still <= (combo ? 9 : 0)) break;
+        p.sim.bear.clear();
+        this.go('vuelve');
         break;
       case 'vuelve': {
         const d = Math.hypot(p.pos.x, p.pos.z);
@@ -108,6 +112,7 @@ export class Demo {
   private ready(last: ActionName): boolean {
     const { p } = this;
     if (last === 'swap') return p.weapon !== this.from;
+    if (last === 'burst') return p.state === 'suelo';
     if (last === 'dodge') return p.state === 'esquiva' && p.fsm.t >= ticks(110);
     if (last === 'parry') {
       if (p.state !== 'parada' || p.fsm.t < 5) return false;

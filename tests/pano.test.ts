@@ -39,13 +39,13 @@ function poke(rig: Inner): number {
 
 describe('Pano: modelo', () => {
   it('ni quieto ni corriendo asoman los muslos por la toga', async () => {
-    const d = await Driver.create(FLAT, 7);
+    const d = await Driver.create(FLAT, 7, 'pano');
     const rig = PANO_LOOK.rig(new Scene()) as BodyRig as unknown as Inner;
     const frame = (n: number): number => {
       let w = -1;
       for (let i = 0; i < n; i++) {
         d.tick();
-        d.sim.player.weapon = 'pala' as never;
+        d.sim.player.weapon = 'pala';
         rig.update(d.sim.player, 1, 1 / 60, [], new Map());
         w = Math.max(w, poke(rig));
       }
@@ -59,12 +59,12 @@ describe('Pano: modelo', () => {
   });
 
   it('la talla sale de un solo número: esqueleto, Pala, cápsula y cámara encogen lo mismo', async () => {
-    const d = await Driver.create(FLAT, 7);
+    const d = await Driver.create(FLAT, 7, 'pano');
     const rig = PANO_LOOK.rig(new Scene()) as BodyRig as unknown as Inner;
     rig.present(PANO_LOOK.rest, 0.1);
     for (let i = 0; i < 120; i++) {
       d.tick();
-      d.sim.player.weapon = 'pala' as never;
+      d.sim.player.weapon = 'pala';
       rig.update(d.sim.player, 1, 1 / 60, [], new Map());
     }
     const k = PANO_BUILD.size;

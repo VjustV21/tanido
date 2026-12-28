@@ -474,6 +474,39 @@ export const SOUNDS = {
       return dry + back(0.34) * 0.34 + back(0.71) * 0.2 + back(1.12) * 0.11;
     };
   }),
+  // La pala entra en la tierra: un golpe sordo y la grava que se aparta.
+  dig: def(0.42, 0.7, 0.1, 0.12, () => {
+    const low = lowNoise();
+    return (t, n) => {
+      const x = n();
+      const grit = Math.max(0, x) ** 6 * env(t, 0.02, 0.14) * 1.4;
+      return sweep(t, 120, 46, 20) * env(t, 0.001, 0.07) + low(0.12, x) * env(t, 0.004, 0.1) * 2.2 + grit;
+    };
+  }),
+  // Dos manos enormes, planas.
+  palmada: def(0.5, 0.8, 0.05, 0.3, () => {
+    const low = lowNoise();
+    return (t, n) => {
+      const x = n();
+      return x * env(t, 0.0006, 0.016) * 0.9 + low(0.3, x) * env(t, 0.001, 0.06) * 1.6 + sweep(t, 210, 60, 26) * env(t, 0.001, 0.09) * 0.8;
+    };
+  }),
+  // Un oso: garganta rota por debajo, pecho y aire, que se abre y se va cerrando.
+  rugido: def(1.7, 1.1, 0.02, 0.5, () => {
+    const [chest, breath] = [lowNoise(), lowNoise()];
+    let ph = 0;
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const open = Math.min(1, t / 0.16) * Math.exp(-Math.max(0, t - 0.55) / 0.34);
+      const f = 58 + 34 * Math.min(1, t / 0.25) - 26 * Math.min(1, Math.max(0, t - 0.5));
+      ph += (f + chest(0.02, x) * 260) * (t - last);
+      last = t;
+      // Pulsos glóticos irregulares: eso es lo que raspa.
+      const g = (1 - 2 * (ph % 1)) * (0.7 + 0.3 * Math.sin(TAU * 27 * t));
+      return (Math.tanh(g * 2.2 + chest(0.12, x) * 3) * 0.8 + breath(0.34, x) * 1.3 + Math.sin(TAU * ph * 0.5) * 0.5) * open;
+    };
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

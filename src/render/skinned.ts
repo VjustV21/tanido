@@ -1,4 +1,4 @@
-import { Bone, DetachedBindMode, Matrix4, Skeleton, SkinnedMesh, Vector4, type Object3D } from 'three';
+import { Bone, DetachedBindMode, Matrix4, Skeleton, SkinnedMesh, Vector4, type Material, type Object3D } from 'three';
 import type { Sway } from './anim/slack';
 import type { Flash } from './batch';
 import type { Skin } from './clay';
@@ -17,7 +17,7 @@ export class SkinnedBody {
   private readonly flash = { value: new Vector4() };
   private readonly sway: { value: Vector4[] };
 
-  constructor(scene: Object3D, private readonly skin: Skin, rim: number) {
+  constructor(scene: Object3D, private readonly skin: Skin, rim: number, look?: Material) {
     this.bones = skin.bones.map(() => {
       const b = new Bone();
       b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false;
@@ -29,7 +29,7 @@ export class SkinnedBody {
     });
     this.placed = skin.bones.map(() => false);
     this.sway = { value: skin.bones.map(() => new Vector4()) };
-    this.mesh = new SkinnedMesh(skin.geometry, wornMaterial({ instanced: false, rim, near: [1.1, 3.4], skin: { bones: skin.bones.length, flash: this.flash, sway: this.sway } }));
+    this.mesh = new SkinnedMesh(skin.geometry, look ?? wornMaterial({ instanced: false, rim, near: [1.1, 3.4], skin: { bones: skin.bones.length, flash: this.flash, sway: this.sway } }));
     this.mesh.bindMode = DetachedBindMode;
     this.mesh.bind(new Skeleton(this.bones, skin.inverse as Matrix4[]), new Matrix4());
     this.mesh.frustumCulled = false;

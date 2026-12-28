@@ -51,14 +51,23 @@ describe('Demostraciones', () => {
         expect(demo.done, `${m.name} termina y vuelve`).toBe(true);
         expect(Math.hypot(p.pos.x, p.pos.z), m.name).toBeLessThan(0.5);
       }
-      // El golpe de cerca necesita a alguien pegado: se explica, no se enseña.
-      const shown = Object.keys(WEAPONS[id].attacks).filter((a) => a !== WEAPONS[id].close?.id);
+      // El golpe de cerca y lo que sigue a un agarrón necesitan a alguien pegado: se explican, no se enseñan.
+      const grabs = Object.values(WEAPONS[id].attacks).flatMap((a) => a.hits.flatMap((h) => (h.grab ? [h.grab.into, h.grab.heavy] : [])));
+      const shown = Object.keys(WEAPONS[id].attacks).filter((a) => a !== WEAPONS[id].close?.id && !grabs.includes(a));
       expect([...seen].sort(), id).toEqual(shown.sort());
     }
   });
-  it('el eructo se puede ver tocado aquí; el Repique de los demás, que es un rato, no', async () => {
+  it('el eructo se puede ver tocado aquí; y el oso; el Repique que es solo un rato, no', async () => {
     const find = (c: Character) => moveList(c).flatMap((g) => g.moves).find((m) => m.name === 'Repique')!;
     expect(find(CAST.tanedora).combo).toBeUndefined();
+    const pano = await Simulation.create(BELL_FLOOR, 7, 'pano');
+    const oso = new Demo(pano.player, find(CAST.pano).combo!, 'pala', () => {});
+    let hits = 0;
+    for (let i = 0; i < 500 && !oso.done; i++) {
+      pano.step(oso.next());
+      if (pano.bear.on && pano.player.attack) hits++;
+    }
+    expect([oso.done, pano.bear.on, hits > 10]).toEqual([true, false, true]);
     expect(find(CAST.mario).note).toMatch(/envenena/);
     expect(roomMoves(CAST.mario, 'trigo').at(-1)!.note).toBe(find(CAST.mario).note);
     expect(roomMoves(CAST.yugen, 'vigilia')).toEqual(movesOf('vigilia'));
