@@ -152,7 +152,8 @@ interface Placed {
   lo: Vector3;
   hi: Vector3;
 }
-const smooth = (a: number, b: number, k: number): number => {
+/** Unión blanda de dos distancias. */
+export const smooth = (a: number, b: number, k: number): number => {
   const h = Math.max(0, k - Math.abs(a - b)) / (k || 1);
   return Math.min(a, b) - h * h * k * 0.25;
 };

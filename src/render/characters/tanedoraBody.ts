@@ -125,8 +125,8 @@ const hairMass = (): Mass => {
 };
 
 /** Mano cerrada alrededor del +Z de la muñeca: la palma y, aparte, los dedos. */
-function handMasses(s: -1 | 1, tone: Color, wrist: number, k: number): Mass[] {
-  const [palm, fist, y] = [s < 0 ? 'palmR' : 'palmL', s < 0 ? 'fistR' : 'fistL', -FORE];
+export function handMasses(s: -1 | 1, tone: Color, wrist: number, k: number, y = -FORE): Mass[] {
+  const [palm, fist] = s < 0 ? ['palmR', 'fistR'] : ['palmL', 'fistL'];
   const z = (i: number): number => (0.03 - i * 0.0198) * k;
   return [
     {

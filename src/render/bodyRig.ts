@@ -29,7 +29,10 @@ export interface Skeleton {
   shin: number;
   /** Del centro a cada cadera. */
   hips?: number;
+  /** De la línea de hombros a la base del cráneo: altura y adelanto. */
+  neck?: readonly [y: number, z: number];
 }
+const NECK = [0.12, 0.01] as const;
 export interface Panel {
   /** Rumbo del faldón alrededor de la cadera; 0 = delante. */
   phi: number;
@@ -94,8 +97,8 @@ export function ghostMaterial(): MeshBasicMaterial {
 }
 
 /** Postura en que se modela un cuerpo: brazos y piernas abiertos, para que nada se toque. */
-export function sculptPose({ shoulder, shoulderR, shoulderL, upper, fore, thigh, shin, hips = 0.095 }: Skeleton): Map<string, Matrix4> {
-  const [chest, head] = [new Matrix4().makeTranslation(0, 0.1, 0), new Matrix4().makeTranslation(0, 0.1 + shoulder + 0.12, 0.01)];
+export function sculptPose({ shoulder, shoulderR, shoulderL, upper, fore, thigh, shin, hips = 0.095, neck = NECK }: Skeleton): Map<string, Matrix4> {
+  const [chest, head] = [new Matrix4().makeTranslation(0, 0.1, 0), new Matrix4().makeTranslation(0, 0.1 + shoulder + neck[0], neck[1])];
   const out = new Map([['pelvis', new Matrix4()], ['chest', chest], ['head', head]]);
   const limb = (names: readonly [string, string], from: Vector3, dir: Vector3, front: Vector3, a: number, b: number): Matrix4 => {
     const mid = from.clone().addScaledVector(dir, a);
@@ -578,7 +581,8 @@ export abstract class BodyRig {
     this.mChest.compose(tmp.set(0, 0.1, 0), this.rot(o.cp, o.cw, o.cr), one).premultiply(this.mHip);
     this.emit('pelvis', this.mHip);
     this.emit('chest', this.mChest);
-    this.mHead.compose(tmp.set(0, SHOULDER_Y + 0.12, 0.01), this.rot(o.kp - (o.hp + o.cp) * 0.55, o.kw, 0), one).premultiply(this.mChest);
+    const neck = this.body.skeleton.neck ?? NECK;
+    this.mHead.compose(tmp.set(0, SHOULDER_Y + neck[0], neck[1]), this.rot(o.kp - (o.hp + o.cp) * 0.55, o.kw, 0), one).premultiply(this.mChest);
     this.emit('head', this.mHead);
 
     this.crown.set(0, 0.2, -0.13).applyMatrix4(this.mHead).applyMatrix4(this.mRoot);

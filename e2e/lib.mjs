@@ -21,7 +21,7 @@ const DIST = process.env.TANIDO_DIST ?? new URL('../dist', import.meta.url).path
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 
 /** Sirve dist/ y abre el juego. `query` por defecto expone window.tanido. */
-export async function launch({ width = 1280, height = 720, query = '?prueba', scale = 1 } = {}) {
+export async function launch({ width = 1280, height = 720, query = '?prueba', scale = 1, live = false } = {}) {
   // Servidor estático mínimo en un puerto libre: varias pruebas pueden correr en paralelo.
   const server = createServer(async (req, res) => {
     const url = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -35,7 +35,15 @@ export async function launch({ width = 1280, height = 720, query = '?prueba', sc
     }
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-  const { port } = server.address();
+  let { port } = server.address();
+  // Con `live`, las fuentes tal cual: deja importar en la página módulos que el juego aún no usa.
+  let dev = null;
+  if (live) {
+    const { createServer: vite } = await import('vite');
+    dev = await vite({ root: new URL('..', import.meta.url).pathname, logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } });
+    await dev.listen();
+    port = dev.httpServer.address().port;
+  }
   const browser = await playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
   const errors = [];
@@ -46,6 +54,7 @@ export async function launch({ width = 1280, height = 720, query = '?prueba', sc
   const close = async () => {
     await browser.close();
     server.close();
+    await dev?.close();
   };
   return { page, errors, close, shot: (n) => page.screenshot({ path: path.join(OUT, `${n}.png`) }) };
 }

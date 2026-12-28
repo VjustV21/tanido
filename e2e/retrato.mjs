@@ -8,17 +8,27 @@ import { OUT, launch, manual } from './lib.mjs';
 const [folder = 'retrato', ...only] = process.argv.slice(2);
 const dir = path.join(OUT, folder);
 mkdirSync(dir, { recursive: true });
-const g = await launch({ width: 900, height: 1200, scale: 2 });
+const who = process.env.TANIDO_QUIEN ?? 'yugen';
+const g = await launch({ width: 900, height: 1200, scale: 2, live: who === 'mario' });
 const { page } = g;
 await manual(page);
 await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'yugen', games: {} })));
 await page.reload();
 await page.waitForFunction(() => window.tanido?.foyer, null, { timeout: 30000 });
 await manual(page);
-await page.evaluate((solo) => {
+await page.evaluate(async (who) => {
+  const [mario, solo] = [who === 'mario', who !== 'yugen'];
   const g = window.tanido, f = g.foyer, D = Math.PI / 180;
   g.settings.quality = 'alta'; g.view.configure(g.camera);
   const [tan, yug] = ['tanedora', 'yugen'].map((id) => f.actors.find((a) => a.who.def.id === id));
+  // Mario ocupa el sitio de la Tañedora: aún no está en el reparto.
+  if (mario) {
+    const [{ MARIO_LOOK }, { Performer }] = await Promise.all([import('/src/render/characters/mario/look.ts'), import('/src/render/performer.ts')]);
+    const quiet = () => {};
+    tan.performer.group.visible = false;
+    tan.performer = new Performer(f.scene, MARIO_LOOK, { shake: quiet, kick: quiet, jolt: quiet, screenFlash: quiet });
+  }
+  const mine = mario ? 'barra' : 'badajo';
   const V = f.look.constructor;
   // Solo personajes y luces: el decorado estorba para juzgar la figura.
   const lights = [];
@@ -43,11 +53,12 @@ await page.evaluate((solo) => {
   const still = { mx: 0, mz: 0, pressed: 0, held: 0, camYaw: 0 };
   window.R = {
     /** quién: 'yugen' | 'juntos'; ang: grados alrededor; look/dist/fov: encuadre. */
-    shot({ duo = false, ang = 0, y = 1.13, dist = 7.8, fov = 20, w = 900, h = 1200, dark = false, rank = 0, dx = 0, pose = {} }) {
+    shot({ duo = false, ang = 0, y = 1.13, dist = 7.8, fov = 20, w = 900, h = 1200, dark = false, rank = 0, dx = 0, pose = {}, stowed = false }) {
       place(yug, duo ? 0.62 : solo ? 40 : 0, 'meridiana', { ...calm, ...pose });
-      place(tan, duo ? -0.62 : solo ? 0 : 40, 'badajo', tan.who.look.rest.badajo);
+      place(tan, duo ? -0.62 : solo ? 0 : 40, mine, stowed && mario ? { ...tan.performer.look.rest[mine], ...{ hx: 0, hr: 0, cr: 0, rhx: -0.07, rhy: -0.6, rhz: 0.1, lhy: -0.6 } } : tan.performer.look.rest[mine]);
+      if (mario) tan.performer.rig.stowed = stowed;
     tan.performer.group.visible = duo || solo;
-      yug.performer.group.visible = !solo;
+      yug.performer.group.visible = duo || !solo;
       for (let i = 0; i < 150; i++) for (const a of [tan, yug]) a.sim.step(still), a.performer.update(a.sim.player, { alpha: 1, dt: 1 / 60, sdt: 1 / 60, rank: a === yug ? rank : 0 });
       g.view.resize(w, h);
       const c = f.camera, a = ang * D;
@@ -70,7 +81,7 @@ await page.evaluate((solo) => {
     },
     /** Alto y ancho del cuerpo sin armas ni telas. */
     size() {
-      const r = (solo ? tan : yug).performer.rig, skip = /hammer|sword|horn|ring|pendulum|cord/, v = new V();
+      const r = (solo ? tan : yug).performer.rig, skip = /hammer|barra|trigo|sword|horn|ring|pendulum|cord/, v = new V();
       let [x0, x1, y0, y1] = [9, -9, 9, -9];
       R.shot({});
       for (const { part, id, m } of r.frame.slice(0, r.frameN)) {
@@ -79,11 +90,13 @@ await page.evaluate((solo) => {
         for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
       }
       let tris = (r.skin?.mesh.geometry.index.count ?? 0) / 3; for (const k in r.solid.parts) tris += (r.skin?.has(k) ? r.ghost : r.solid).parts[k].mesh.geometry.getAttribute('position').count / 3;
-      return { alto: +(y1 - y0).toFixed(3), suelo: +y0.toFixed(3), ancho: +(x1 - x0).toFixed(3), triangulos: tris };
+      const end = r.hands[0].clone().lerp(r.tip, r.shaft / (r.shaft + 0.2));
+      if (mario) { const b = r.solid.parts.barra.mesh; const at = b.matrix.clone(); b.getMatrixAt(0, at); end.set(0, r.shaft, 0).applyMatrix4(at); }
+      return { punta: +end.y.toFixed(3), alto: +(y1 - y0).toFixed(3), suelo: +y0.toFixed(3), ancho: +(x1 - x0).toFixed(3), triangulos: tris };
     },
   };
-}, process.env.TANIDO_QUIEN === 'tanedora');
-const solo = process.env.TANIDO_QUIEN === 'tanedora';
+}, who);
+const solo = who !== 'yugen';
 const VIEWS = {
   frente: {}, 'tres-cuartos': { ang: 38 }, 'tres-cuartos-2': { ang: -38 }, perfil: { ang: 90 }, 'perfil-2': { ang: -90 }, espalda: { ang: 180 }, 'espalda-tres-cuartos': { ang: 218 },
   silueta: { dark: true }, 'silueta-perfil': { dark: true, ang: 90 },
@@ -93,7 +106,7 @@ const VIEWS = {
 };
 for (const [name, v] of Object.entries(VIEWS)) {
   if (only.length && !only.includes(name)) continue;
-  const url = await page.evaluate((x) => window.R.shot(x), solo ? { ...v, w: 1280, h: 720 } : v);
+  const url = await page.evaluate((x) => window.R.shot(x), solo ? { ...v, w: 1280, h: 720, stowed: /perfil|espalda/.test(name) } : v);
   writeFileSync(path.join(dir, `${name}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
 }
 console.log(dir, JSON.stringify(await page.evaluate(() => window.R.size())), g.errors);
