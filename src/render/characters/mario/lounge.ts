@@ -48,7 +48,7 @@ export class MarioLounge implements Lounge {
   private stride = 0;
 
   constructor(scene: Object3D, private readonly rig: MarioRig, private readonly say: (sound: string) => void, private readonly random: () => number = Math.random) {
-    this.cats = new CatTroupe(scene, false);
+    this.cats = new CatTroupe(scene);
     this.next = this.pause();
   }
   private pause(): number {

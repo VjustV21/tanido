@@ -23,7 +23,7 @@ const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.3);
 const JADE_SOFT = new Color(0.14, 0.7, 0.5);
 const GOLD = new Color(1.5, 1, 0.4);
 const EMBER = new Color(1.1, 0.62, 0.22);
-const DELAY = CHARACTERS.yugen.echo.delay / 60;
+const DELAY = CHARACTERS.yugen.echo!.delay / 60;
 
 /** Arco que se apaga hacia las puntas: el frente de una onda. */
 const ARC = `varying vec4 vC; varying vec2 vUv; void main(){

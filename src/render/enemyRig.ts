@@ -238,6 +238,13 @@ export class EnemyRigs {
       fl.g = w * 0.3 + c * (l.warn ? 0.14 : 0.42) + (slowed ? 0.07 : 0);
       fl.b = w * 0.22 + c * (l.warn ? 0.1 : 0.48) + (slowed ? 0.16 : 0);
       fl.boost = l.cold * 1.2;
+      if (e.poison) {
+        // Un velo verdoso que late. Se aparta en cuanto hay un aviso que enseñar.
+        const k = (1 - Math.min(1, l.cold * 2)) * Math.min(1, e.poison.left / 40) * (0.8 + 0.2 * Math.sin(now * 6 + e.seed * 6));
+        fl.r += 0.075 * k;
+        fl.g += 0.085 * k;
+        fl.b -= 0.02 * k;
+      }
 
       if (e.def.id === 'polilla') this.moth(e, l, p, yaw, ldt, now);
       else if (e.def.brain === 'acoso' || e.def.brain === 'duelo') this.humanoid(e, l, p, yaw, ldt, now);

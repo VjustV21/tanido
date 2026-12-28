@@ -1,6 +1,7 @@
 import { clamp, distXZ, v3, wrapAngle, yawTo, type Vec3 } from '../core/math';
 import { DT, ticks } from '../core/time';
 import { healFor } from './combat/damage';
+import { ERUCTO } from './combat/eructo';
 import type { AttackDef, CatOrder, HitWindow } from './combat/types';
 import type { Enemy } from './enemies/enemy';
 import type { Player } from './player/player';
@@ -8,12 +9,13 @@ import type { Simulation } from './sim';
 
 /** Los que caben a la vez. */
 export const MAX_CATS = 6;
-/** `salta` va a su presa; `corre` en estampida; `agarra` cuelga de alguien; `cae`, ya sin nada que hacer; `posa`, de pie. */
-export type CatAct = 'salta' | 'corre' | 'agarra' | 'cae' | 'posa';
+/** `salta` va a su presa; `corre` en estampida; `agarra` cuelga de alguien; `cae`, ya sin nada que hacer; `posa`, de pie; `huye`, con la nariz tapada. */
+export type CatAct = 'salta' | 'corre' | 'agarra' | 'cae' | 'posa' | 'huye';
 
 const GRAVITY = 26;
 const LEAP_SPEED = 24;
 const RUN_SPEED = 17;
+const FLEE_SPEED = 11;
 /** Escalón que suben corriendo y bajada que siguen sin saltar. */
 const STEP = 0.7;
 const REACH = 11;
@@ -46,6 +48,8 @@ export interface Cat {
   /** Último al que ha arrollado corriendo. */
   last: number;
   order: Order;
+  /** Ticks que le quedan de huida; 0, si no huye de nada. */
+  scared: number;
   /** Puesto dentro de su grupo. */
   n: number;
 }
@@ -130,13 +134,24 @@ export class CatField {
     this.items.length = 0;
   }
 
+  /** Algo huele muy mal en `at`: sueltan lo que tuvieran y salen corriendo, cada uno por su lado. */
+  scare(at: Vec3): void {
+    for (const c of this.items) {
+      c.yaw = distXZ(at, c.pos) > 0.3 ? yawTo(at, c.pos) : c.id * 2.4;
+      c.scared = ticks(ERUCTO.flee);
+      c.age = 0;
+      if (c.act === 'corre' || c.act === 'posa') c.act = 'huye';
+      else this.drop(c, Math.sin(c.yaw) * 5, Math.max(1, c.vel.y), Math.cos(c.yaw) * 5);
+    }
+  }
+
   step(): void {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const c = this.items[i]!;
       c.prev = v3(c.pos.x, c.pos.y, c.pos.z);
       c.t++;
       c.age++;
-      if (c.age < CAT_LIFE && this.advance(c)) continue;
+      if (c.age < CAT_LIFE && (c.scared === 0 || --c.scared > 0) && this.advance(c)) continue;
       this.puff(c);
       this.items.splice(i, 1);
     }
@@ -146,7 +161,7 @@ export class CatField {
 
   /** Hace sitio para `n`: se van antes los que ya han acabado, y los colgados, los últimos. */
   private room(n: number): number {
-    const rank = { posa: 0, cae: 1, agarra: 2, salta: 9, corre: 9 } as const;
+    const rank = { posa: 0, cae: 1, agarra: 2, huye: 0, salta: 9, corre: 9 } as const;
     while (this.items.length + n > MAX_CATS) {
       const out = this.items.filter((c) => rank[c.act] < 9).sort((a, b) => rank[a.act] - rank[b.act] || b.age - a.age)[0];
       if (!out) break;
@@ -160,7 +175,7 @@ export class CatField {
     const id = this.next++;
     const c: Cat = {
       id, coat: id % 4, act: 'salta', t: 0, age: 0, pos: at, prev: v3(at.x, at.y, at.z), vel: v3(0, 0, 0), yaw: target ? yawTo(at, target.pos) : this.sim.player.yaw,
-      from: v3(at.x, at.y, at.z), to: v3(at.x, at.y, at.z), dur: 1, arch: 0, target, last: 0, order, n,
+      from: v3(at.x, at.y, at.z), to: v3(at.x, at.y, at.z), dur: 1, arch: 0, target, last: 0, order, scared: 0, n,
     };
     this.items.push(c);
     this.sim.emit({ type: 'cat', on: true, pos: v3(at.x, at.y, at.z), coat: c.coat });
@@ -217,7 +232,8 @@ export class CatField {
   private advance(c: Cat): boolean {
     switch (c.act) {
       case 'salta': return this.fly(c);
-      case 'corre': return this.run(c);
+      case 'corre': return this.run(c, RUN_SPEED) && c.t < c.dur;
+      case 'huye': return this.run(c, FLEE_SPEED);
       case 'agarra': return this.cling(c);
       case 'cae': return this.fall(c);
       case 'posa': return c.t < SIT;
@@ -257,8 +273,8 @@ export class CatField {
     return this.sim.enemies.find((e) => e.alive && !e.immune && distXZ(e.pos, c.pos) < e.radius + 0.7 && c.pos.y > e.pos.y - 0.5 && c.pos.y < e.pos.y + e.height + 0.4) ?? null;
   }
 
-  private run(c: Cat): boolean {
-    const step = RUN_SPEED * DT;
+  private run(c: Cat, speed: number): boolean {
+    const step = speed * DT;
     const [sx, sz] = [Math.sin(c.yaw), Math.cos(c.yaw)];
     const { physics } = this.sim;
     if (physics.raycast(c.pos.x, c.pos.y + STEP + 0.05, c.pos.z, sx, 0, sz, step + 0.3)) return false;
@@ -268,6 +284,7 @@ export class CatField {
     // Sin suelo saltan hacia delante: ya caerán de pie, si hay dónde.
     if (!floor) return this.drop(c, sx * 9, 5, sz * 9);
     c.pos.y += STEP - floor.dist;
+    if (c.act === 'huye') return true;
     for (const e of this.sim.enemies) {
       const had = c.order.done.get(e.id) ?? 0;
       if (!e.alive || e.immune || had >= TRAMPLES || distXZ(e.pos, c.pos) > e.radius + 0.65) continue;
@@ -277,7 +294,7 @@ export class CatField {
       c.last = e.id;
       this.claw(c, e);
     }
-    return c.t < c.dur;
+    return true;
   }
 
   private cling(c: Cat): boolean {
@@ -313,7 +330,7 @@ export class CatField {
       const floor = physics.raycast(c.pos.x, c.pos.y + up, c.pos.z, 0, -1, 0, up - dy);
       if (floor) {
         c.pos.y += up - floor.dist;
-        c.act = 'posa';
+        c.act = c.scared ? 'huye' : 'posa';
         c.t = 0;
         return true;
       }

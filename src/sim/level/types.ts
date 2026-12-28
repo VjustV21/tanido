@@ -1,3 +1,4 @@
+import type { CharacterId } from '../characters';
 import type { Vec3 } from '../../core/math';
 import type { EnemyId, Squad } from '../enemies/defs';
 import type { SimEvent } from '../events';
@@ -83,6 +84,8 @@ export interface Lesson extends Vec3 {
   id: string;
   r: number;
   text: string;
+  /** Lo mismo para quien lo haga de otra manera. */
+  own?: Partial<Record<CharacterId, string>>;
   /** Se da por aprendido cuando pasa esto, `times` veces. */
   until: (e: SimEvent) => boolean;
   times?: number;

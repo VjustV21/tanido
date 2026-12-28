@@ -29,8 +29,8 @@ export interface CharacterDef {
   id: CharacterId;
   name: string;
   weapons: readonly [WeaponId, WeaponId];
-  /** Durante el Repique cada golpe se repite: ticks de retardo y parte del daño. */
-  echo: { delay: number; share: number };
+  /** Durante el Repique cada golpe se repite: ticks de retardo y parte del daño. Sin él, su Repique es el eructo (`burp.ts`). */
+  echo: { delay: number; share: number } | null;
   handling: Readonly<Partial<Record<WeaponId, Handling>>>;
   dodge: DodgeDef;
   /** Tramo final del hitstop, en ms, que la esquiva puede cortar. Con `parry`, la parada también. */
@@ -54,7 +54,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     thaw: { ms: 130, parry: true },
   },
   mario: {
-    id: 'mario', name: 'Mario', weapons: ['barra', 'trigo'], echo: { delay: 9, share: 0.5 },
+    id: 'mario', name: 'Mario', weapons: ['barra', 'trigo'], echo: null,
     // Arranca y frena con pereza; esquivar es otra cosa.
     handling: { barra: { speed: 1, start: 0.8, stop: 0.85, turn: 0.95, load: 0 }, trigo: { speed: 1, start: 0.85, stop: 0.9, turn: 1, load: 0 } },
     dodge: { ms: 250, dist: 5.1, burst: 1.4 }, thaw: { ms: 60, parry: false },

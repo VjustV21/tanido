@@ -1,3 +1,4 @@
+import type { Rank } from '../combat/eructo';
 import type { HitShape } from '../combat/types';
 
 export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero';
@@ -42,6 +43,8 @@ export interface EnemyDef {
   id: EnemyId;
   name: string;
   brain: Brain;
+  /** Clase ante el veneno. Sin decir nada, ligero. */
+  rank?: Rank;
   hp: number;
   radius: number;
   height: number;
@@ -185,7 +188,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   },
   /** Élite. Nada lo mueve hasta romperle la guardia; una parada se la deja temblando. */
   sacristan: {
-    id: 'sacristan', name: 'Sacristán', brain: 'acoso', hp: 680, radius: 0.8, height: 2.7,
+    id: 'sacristan', name: 'Sacristán', brain: 'acoso', rank: 'élite', hp: 680, radius: 0.8, height: 2.7,
     anchored: false, immortal: false, guard: 190, mass: 3, steady: 2800, ring: [3.5, 5], walk: 2.6, run: 5.6,
     attacks: [
       {
@@ -210,7 +213,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
    * paran: enseñan a esquivar y a saltar. En la segunda fase rompe el compás; en la tercera, enlaza.
    */
   campanero: {
-    id: 'campanero', name: 'El Campanero Hueco', brain: 'duelo', hp: 4600, radius: 0.7, height: 2.6,
+    id: 'campanero', name: 'El Campanero Hueco', brain: 'duelo', rank: 'jefe', hp: 4600, radius: 0.7, height: 2.6,
     anchored: false, immortal: false, guard: 225, mass: 4, steady: 6500, rooted: true, stubborn: 0.3, opening: 2700, ring: [3.2, 4.8], walk: 2.9, run: 7.6,
     attacks: [
       {

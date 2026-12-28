@@ -265,7 +265,7 @@ export const CAIDA: LevelDef = {
       { id: 'cera', ...pt(-62, 8, -116), r: 14, during: 'cera', text: 'La cera lanzada vuelve a su dueño si la golpeas o la paras.', until: (e) => e.type === 'reflect' },
       { id: 'gancho', ...pt(28, 8, -116), r: 6, text: 'Mira a la argolla y usa {hook}: te lleva hasta ella y te lanza hacia arriba.', until: (e) => e.type === 'hookGrab' && e.mode === 'ir' },
       { id: 'volar', ...pt(70, 14, -120), r: 14, during: 'telas', text: 'Las Polillas bajan al picar. {hook} las trae antes.', until: (e) => e.type === 'hookGrab' },
-      { id: 'repique', ...pt(0, 10, -169), r: 18, during: 'atrio', text: 'Con la barra de Repique llena, {burst}: cada golpe suena dos veces.', until: (e) => e.type === 'repique' && e.on },
+      { id: 'repique', ...pt(0, 10, -169), r: 18, during: 'atrio', text: 'Con la barra de Repique llena, {burst}: cada golpe suena dos veces.', own: { mario: 'Con la barra de Repique llena, {burst}: un eructo que envenena a todos los que tengas cerca.' }, until: (e) => e.type === 'burpStart' || (e.type === 'repique' && e.on) },
       { id: 'fijar', ...pt(-20.5, 34, -211), r: 7, text: '{lock} fija al rival: la cámara no lo pierde.', until: (e) => e.type === 'bossEnter' },
       { id: 'abrir', ...pt(0, 34, -212), r: 16, during: 'jefe', text: 'Su guardia no cede a golpes. Páralo con {parry} y contraataca con {light}: se abrirá.', until: (e) => e.type === 'guardBreak' },
     ],

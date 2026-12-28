@@ -7,6 +7,7 @@ import { sculptPose } from '../src/render/bodyRig';
 import { SKELETON, backAt, buildSkin } from '../src/render/characters/mario/body';
 import { BAR } from '../src/render/characters/mario/parts';
 import { MarioRig, sling } from '../src/render/characters/mario/rig';
+import { ERUCTO } from '../src/sim/combat/eructo';
 import { BARRA } from '../src/sim/combat/barra';
 import { reachOf } from '../src/sim/combat/types';
 import { campaign } from './bots';
@@ -168,6 +169,43 @@ describe('andares', () => {
     }
     await skate(({ frame }, i) => frame(...(i % 6 === 0 ? [L] as const : [])), 200, 'combo');
   }, 20000);
+
+  it.each(['barra', 'trigo'] as const)('eructa con la Barra clavada y la espalda recta por un momento (con %s)', async (weapon) => {
+    const { d, rig, player, frame } = await stage();
+    player.weapon = weapon;
+    for (let i = 0; i < 40; i++) frame();
+    d.sim.repique.charge = 1;
+    const own = rig as unknown as { mChest: Matrix4; mRoot: Matrix4; ankles: Vector3[] };
+    const lean = (): number => new Vector3(0, 1, 0).transformDirection(own.mChest).z;
+    const start = lean();
+    frame('burst');
+    const lows: number[] = [];
+    const leans: number[] = [];
+    const from = own.ankles.map((a) => a.clone());
+    let swell = 0;
+    for (let i = 1; i < ticks(ERUCTO.ms) - 1; i++) {
+      frame();
+      const bar = points(rig);
+      // Ni la hunde ni se le va de la mano.
+      expect(Math.min(...bar.map((q) => q.y))).toBeGreaterThan(-0.03);
+      // Con el Trigo, antes tiene que venir de la espalda.
+      if (i > 11) expect(Math.min(...bar.map((q) => q.distanceTo(rig.hands[0])))).toBeLessThan(0.07);
+      if (i > 12) lows.push(bar.at(-1)!.y);
+      leans.push(lean());
+      swell = Math.max(swell, rig.swell);
+      if (i === 14) own.ankles.forEach((a, k) => from[k]!.copy(a));
+      if (i > 14) own.ankles.forEach((a, k) => expect(Math.hypot(a.x - from[k]!.x, a.z - from[k]!.z)).toBeLessThan(0.05));
+    }
+    if (VER) console.log(weapon, start.toFixed(2), leans.map((x) => x.toFixed(2)).join(' '), Math.max(...lows).toFixed(3), swell);
+    expect(Math.max(...lows)).toBeLessThan(0.06);
+    expect(Math.min(...leans.slice(0, ticks(ERUCTO.out)))).toBeLessThan(0);
+    expect(start).toBeGreaterThan(0.15);
+    expect(leans[ticks(ERUCTO.out) + 12]!).toBeGreaterThan(0.1);
+    expect(swell).toBeGreaterThan(1.4);
+    for (let i = 0; i < 30; i++) frame();
+    expect(rig.swell).toBeLessThan(0.05);
+    expect(rig.weapon).toBe(weapon);
+  });
 
   it('responde igual de rápido que los demás: el destello se para y se esquiva', async () => {
     for (const button of ['parry', 'dodge'] as const) for (const ms of [250, 380]) {

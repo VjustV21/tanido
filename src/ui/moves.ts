@@ -32,14 +32,19 @@ const keys = (seq: Control[], o: Omit<Combo, 'seq'> = {}): Pick<Move, 'input' | 
   combo: { seq, ...o },
   input: (n) => (o.air ? `en el aire: ${seq.length > 1 && seq.every((c) => c === seq[0]) ? `${n(seq[0]!)} ×${seq.length}` : seq.map(n).join('  ›  ')}` : o.hold ? `mantén ${n(seq[0]!)}` : seq.map(n).join('  ›  ')),
 });
+const repiqueOf = ({ def, text }: Character): Move =>
+  // El que es un golpe se puede ver; el que es un rato, no.
+  def.echo
+    ? { name: 'Repique', input: (n) => n('burst'), note: `Ocho segundos con el medidor lleno: ${text.repique}. Púlsalo otra vez para guardar lo que quede.` }
+    : { name: 'Repique', ...keys(['burst']), note: text.repique };
 /** Lo que hace cualquiera, lleve el arma que lleve. */
-const SHARED = ({ text }: Character): readonly Move[] => [
-  { name: 'Relevo', input: seq('light', 'swap', 'light'), note: text.relay },
+const SHARED = (c: Character): readonly Move[] => [
+  { name: 'Relevo', input: seq('light', 'swap', 'light'), note: c.text.relay },
   { name: 'Gancho', input: (n) => n('hook'), note: 'Trae a un enemigo ligero. A los pesados, a los que tienen guardia y a las argollas vas tú.' },
   { name: 'Gancho hacia él', input: (n) => `mantén ${n('hook')}`, note: 'Vuela hasta cualquier enemigo. Se puede atacar, saltar o esquivar en pleno vuelo.' },
   { name: 'Esquiva perfecta', input: (n) => `${n('dodge')} al ver el destello`, note: 'Ralentiza a los enemigos un segundo. Cancela cualquier ataque.' },
   { name: 'Parada', input: (n) => `${n('parry')} al ver el destello`, note: 'Abre el contraataque. Devuelve la cera al Goterón. Un destello coral no se para: esquívalo o sáltalo.' },
-  { name: 'Repique', input: (n) => n('burst'), note: `Ocho segundos con el medidor lleno: ${text.repique}. Púlsalo otra vez para guardar lo que quede.` },
+  repiqueOf(c),
   { name: 'Pisotón', input: (n) => `${n('jump')} sobre un enemigo`, note: 'Rebota y recupera el salto, la esquiva y el segundo lanzamiento.' },
   { name: 'Carrera por la pared', input: (n) => `${n('jump')} junto a un muro con banda coral`, note: 'Avanza por el muro. Salta para despegarte.' },
 ];
@@ -143,6 +148,8 @@ const RESONANCE: readonly Move[] = [
 
 /** Los movimientos propios de un arma. Los nombres salen de los datos de combate. */
 export const movesOf = (w: WeaponId): readonly Move[] => WEAPON_MOVES[w];
+/** Los de Equipo: los del arma y, si su Repique es un golpe, también. */
+export const roomMoves = (c: Character, w: WeaponId): readonly Move[] => (c.def.echo ? movesOf(w) : [...movesOf(w), repiqueOf(c)]);
 
 /** Lista de golpes de la pausa, por apartados. */
 export const moveList = (c: Character): readonly MoveGroup[] => [

@@ -271,6 +271,7 @@ export class AudioEngine {
   private weapon: WeaponId = 'badajo';
   /** Cuándo maulló el último. */
   private mewed = 0;
+  private bubbled = 0;
   /** Arma cuyo timbre llevan los próximos impactos. */
   setWeapon(w: WeaponId): void {
     this.weapon = w;
@@ -313,11 +314,24 @@ export class AudioEngine {
         break;
       case 'repique':
         if (e.on) this.play('burst');
-        if (e.on && VOICES[this.weapon].ring) this.play(VOICES[this.weapon].ring!, { gain: 1.1, delay: 0.12 });
         else this.play('toll', { rate: 0.8, gain: 0.7 });
         if (this.horn) {
           if (e.on) this.horn.play(ringingPhrase(this.chordIn, this.music?.beat ?? 0), 0, 'melodía');
           else this.horn.cut('melodía', 0.3);
+        }
+        break;
+      case 'burpStart':
+        this.play('clonc', { gain: 0.9, rate: 0.9, delay: 0.15 });
+        this.play('inhala', { gain: 1, delay: 0.17 });
+        break;
+      case 'burp':
+        this.play('eructazo');
+        break;
+      case 'poisonTick':
+        // Con veinte envenenados borbotean por turnos, no a coro.
+        if (this.ctx && (e.lethal || this.ctx.currentTime - this.bubbled > 0.09)) {
+          this.bubbled = this.ctx.currentTime;
+          this.play('eructo0', { at: e.pos, gain: e.lethal ? 0.4 : 0.1, rate: e.lethal ? 1.9 : 3.4 + (e.targetId % 4) * 0.35 });
         }
         break;
       case 'cat':
@@ -334,10 +348,6 @@ export class AudioEngine {
         if (e.count >= 3) this.play('boom', { at: e.pos, gain: 0.7 });
         break;
       case 'echo':
-        if (VOICES[this.weapon].echo) {
-          VOICES[this.weapon].echo!(this.say, e.pos);
-          break;
-        }
         this.play('echo', { at: e.pos });
         break;
       case 'shot':

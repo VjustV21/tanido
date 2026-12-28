@@ -7,7 +7,8 @@ import { WEAPONS } from '../src/sim/combat/arsenal';
 import { weaponProfile } from '../src/sim/combat/profile';
 import type { WeaponId } from '../src/sim/combat/types';
 import { Simulation } from '../src/sim/sim';
-import { movesOf } from '../src/ui/moves';
+import { CAST, type Character } from '../src/characters';
+import { moveList, movesOf, roomMoves } from '../src/ui/moves';
 
 const IDS = Object.keys(WEAPONS) as WeaponId[];
 
@@ -55,6 +56,23 @@ describe('Demostraciones', () => {
       expect([...seen].sort(), id).toEqual(shown.sort());
     }
   });
+  it('el eructo se puede ver tocado aquí; el Repique de los demás, que es un rato, no', async () => {
+    const find = (c: Character) => moveList(c).flatMap((g) => g.moves).find((m) => m.name === 'Repique')!;
+    expect(find(CAST.tanedora).combo).toBeUndefined();
+    expect(find(CAST.mario).note).toMatch(/envenena/);
+    expect(roomMoves(CAST.mario, 'trigo').at(-1)!.note).toBe(find(CAST.mario).note);
+    expect(roomMoves(CAST.yugen, 'vigilia')).toEqual(movesOf('vigilia'));
+    const sim = await Simulation.create(BELL_FLOOR, 7, 'mario');
+    const demo = new Demo(sim.player, find(CAST.mario).combo!, 'barra', () => {});
+    let out = 0;
+    for (let i = 0; i < 600 && !demo.done; i++) {
+      sim.step(demo.next());
+      out += sim.events.filter((e) => e.type === 'burp').length;
+    }
+    expect(demo.done).toBe(true);
+    expect(out).toBe(1);
+  });
+
   it('los botones que se muestran son acciones de verdad', () => {
     const real: ActionName[] = ['light', 'heavy', 'launcher', 'dodge', 'parry', 'swap'];
     for (const id of IDS) for (const m of movesOf(id)) for (const c of m.combo?.seq ?? []) expect(real).toContain(c);

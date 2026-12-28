@@ -1,5 +1,6 @@
 import { distXZ, v3, wrapAngle, yawTo, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
+import { Burp } from './burp';
 import { CatField } from './cats';
 import { ticks } from '../core/time';
 import type { InputFrame } from '../input/actions';
@@ -75,6 +76,7 @@ export class Simulation {
   readonly projectiles: ProjectileField;
   readonly notes: NoteField;
   readonly cats: CatField;
+  readonly burp: Burp;
   readonly waves: WaveRunner;
   readonly rings: RingField;
   /** Por dónde rondan los enemigos si nadie dice otra cosa. */
@@ -111,6 +113,7 @@ export class Simulation {
     this.projectiles = new ProjectileField(this);
     this.notes = new NoteField(this);
     this.cats = new CatField(this);
+    this.burp = new Burp(this);
     this.waves = new WaveRunner(this);
     this.rings = new RingField(this);
     this.player = new Player(this, physics.addCharacter(0.4, 1.75));
@@ -142,6 +145,7 @@ export class Simulation {
     this.rings.step(scale);
     this.notes.step();
     this.cats.step();
+    this.burp.step();
     this.ringEchoes();
     this.separate();
     this.waves.tick();
@@ -176,6 +180,7 @@ export class Simulation {
 
   toggleRepique(): void {
     const p = this.player;
+    if (!this.character.echo) return this.burp.start();
     if (this.repique.active) {
       // Cerrarlo a tiempo guarda lo que quede.
       this.repique.stop();
@@ -219,7 +224,7 @@ export class Simulation {
       this.style.hit(by.id, by.serial, hit.power);
       this.repique.gain((hit.power === 'ligero' ? 0.005 : hit.power === 'pesado' ? 0.01 : 0.04) * (1 + this.style.rank * 0.12));
       const { echo } = this.character;
-      if (this.repique.active) this.echoes.push({ at: this.tick + echo.delay + Math.ceil((hit.hitstop * 60) / 1000), target: e, damage: res.damage * echo.share, yaw });
+      if (echo && this.repique.active) this.echoes.push({ at: this.tick + echo.delay + Math.ceil((hit.hitstop * 60) / 1000), target: e, damage: res.damage * echo.share, yaw });
     }
     if (res.reaction === 'rotura') this.style.bonus(26);
     const lethal = e.hp <= 0;
@@ -251,6 +256,15 @@ export class Simulation {
     else if ((weapon.seals === 'deja' || weapon.seals === 'araña') && !lethal && e.addSeal(by!.serial)) {
       this.emit({ type: 'seal', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z), count: e.seals, ...(weapon.seals === 'araña' && { claw: true }) });
     }
+  }
+
+  /** Un toque de veneno: duele y puede matar, sin mover ni interrumpir a nadie. */
+  sicken(e: Enemy, damage: number): void {
+    const lethal = e.hp <= 0;
+    this.emit({ type: 'poisonTick', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.7, e.pos.z), damage, lethal });
+    if (!lethal) return;
+    this.style.bonus(8);
+    e.die(yawTo(this.player.pos, e.pos));
   }
 
   /** La Barra cobra los arañazos: el mismo golpe, con más daño y más empuje. Los que elevan no pierden su altura. */

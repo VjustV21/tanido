@@ -245,6 +245,13 @@ export class Effects {
         feel.kick(-9);
         feel.screenFlash('repique', 1);
         break;
+      case 'burpStart':
+        feel.kick(-7);
+        break;
+      case 'burp':
+        feel.shake(0.85);
+        feel.kick(11);
+        break;
       case 'echo':
         p.set(e.pos.x, e.pos.y, e.pos.z);
         fx.add('ring', p, { color: gold, size: 1.9, max: 0.26, alpha: 0.75 });

@@ -98,4 +98,29 @@ describe('Mario en los menús', () => {
     // Caben entre que empieza a salir y que se queda tan ancho.
     for (const b of BURPS) expect(SOUNDS[b].length).toBeLessThan(BURP.end - BURP.out);
   });
+
+  it('el de verdad es más largo, más fuerte y más grave que todos ellos, y resuena', () => {
+    const rate = 24000;
+    const power = (a: Float32Array): number => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+    /** Parte de la energía por debajo de unos 120 Hz. */
+    const low = (a: Float32Array): number => {
+      let y = 0;
+      let e = 0;
+      for (const v of a) e += (y += (v - y) * 0.031) ** 2;
+      return e / a.reduce((s, v) => s + v * v, 0);
+    };
+    const big = render(SOUNDS.eructazo, rate, 3);
+    expect(big.every((v) => Number.isFinite(v) && Math.abs(v) <= 1.001)).toBe(true);
+    const body = big.slice(0, rate * 1.5);
+    for (const b of BURPS) {
+      const other = render(SOUNDS[b], rate, 3);
+      expect(SOUNDS.eructazo.length).toBeGreaterThan(SOUNDS[b].length * 1.8);
+      expect(power(body) * SOUNDS.eructazo.gain).toBeGreaterThan(power(other) * SOUNDS[b].gain * 1.4);
+      expect(low(body)).toBeGreaterThan(low(other));
+    }
+    // Después de callarse sigue el eco, cada vez más flojo.
+    const tail = [1.9, 2.3, 2.7].map((t) => power(big.slice(rate * t, rate * (t + 0.15))));
+    expect(tail[0]!).toBeGreaterThan(0.01);
+    expect(tail[2]!).toBeLessThan(tail[0]!);
+  });
 });

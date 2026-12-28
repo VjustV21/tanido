@@ -15,7 +15,7 @@ const YUGEN = {
 };
 const YUGEN_SCENES = ['y-rostro', 'y-boca', 'y-reposo', 'y-espalda', 'y-carrera', 'y-carrera-saxo', 'y-relevo', 'y-carga', 'y-cancela', 'y-cancela-saxo', 'y-gancho', 'y-gancho-saxo', 'y-sellos', 'y-repique', 'y-repique-saxo', 'y-paso', 'y-paso-saxo', 'y-tambaleo', 'y-caida', 'y-esquiva', 'y-esquiva-saxo', 'y-pared', 'y-pared-saxo'];
 const SCENES = ['reposo', 'carrera', 'saque', 'combo', 'combo-aereo', 'atraccion', 'gancho-trae', 'gancho-va', 'relevo', 'cancelaciones'];
-const MARIO = ['m-andares', 'm-tierra', 'm-aire', 'm-gatos', 'm-cadena', 'm-pelajes'];
+const MARIO = ['m-andares', 'm-tierra', 'm-aire', 'm-gatos', 'm-cadena', 'm-eructo', 'm-pelajes'];
 const all = [...SCENES, ...MARIO, ...WHIPS, ...YUGEN_SCENES, ...YUGEN.meridiana, ...YUGEN.vigilia];
 const wanted = only.length ? all.filter((n) => only.some((o) => n === o || YUGEN[o]?.includes(n) || (o === 'cuerdas' && (SCENES.includes(n) || WHIPS.includes(n))) || (o.endsWith('*') && n.startsWith(o.slice(0, -1))))) : all;
 
@@ -180,8 +180,9 @@ run['m-aire'] = sample(['ba1', 'ba2', 'ba3', 'ba4', 'brelift', 'bplunge'], true)
 run['m-gatos'] = `L.wide=6; L.views=[['',1.2]]; const p=g.sim.player; for(const [id,dist,h,frames] of [['t1',5,0,[7,5,8]],['t4',5,0,[12,5,6]],['th1',7,0,[16,8,8]],['tagarra',5,0,[14,12,40]],['tlaunch',3.4,0,[8,5,12]],['tllh',4.5,0,[14,6,7]],['ta3',2.6,3.2,[8,5,12]],['tcontra',2.4,0,[8,6,16]]]){ L.reset({w:'trigo',dist,h,y:h}); L.dist=6.4; L.focus={x:0,y:h*0.7,z:6-dist*0.45}; p.startAttack(id); for(const n of frames){L.step(n); L.snap(id+' '+L.foe.seals);} }`;
 run['m-cadena'] = `L.wide=4; L.views=[['',1.2]]; const p=g.sim.player; L.reset({w:'trigo',dist:7}); L.focus={x:0,y:0.3,z:3}; L.dist=8; L.press('hook'); L.step(5); L.snap('lanza'); L.step(7); L.snap('trae '+p.state);
   L.reset({w:'barra',dist:9,foe:'muneco'}); L.focus={x:0,y:0.3,z:2}; L.dist=8.5; L.held='hook'; L.press('hook'); L.step(10); L.snap('va '+p.state); L.step(8); L.snap('va +8'); L.held=null;
-  L.reset({w:'trigo',dist:4}); L.focus={x:0,y:0.2,z:4.2}; L.dist=5.5; for(let i=0;i<3;i++){p.startAttack('t'+(1+i%2)); L.step(34);} L.snap('marcas '+L.foe.seals); p.weapon='barra'; p.respawnAt(L.foe.pos.x,0.05,L.foe.pos.z+1.7,Math.PI); L.step(12); p.startAttack('b1'); L.step(7); L.snap('cobra'); 
-  L.reset({w:'barra',dist:2.4,foe:'muneco'}); g.sim.repique.charge=1; L.press('burst'); L.step(50); p.respawnAt(0,0.05,6,Math.PI); L.foe.hp=9999; L.step(20); L.views=[['',2.6]]; L.focus={x:0,y:0.6,z:5}; L.dist=8.5; p.startAttack('b1'); L.step(8); L.snap('gigante'); L.step(9); L.snap('zarpazo');`;
+  L.reset({w:'trigo',dist:4}); L.focus={x:0,y:0.2,z:4.2}; L.dist=5.5; for(let i=0;i<3;i++){p.startAttack('t'+(1+i%2)); L.step(34);} L.snap('marcas '+L.foe.seals); p.weapon='barra'; p.respawnAt(L.foe.pos.x,0.05,L.foe.pos.z+1.7,Math.PI); L.step(12); p.startAttack('b1'); L.step(7); L.snap('cobra');`;
+// El eructo: el gesto de cerca y la nube desde la cámara de la partida.
+run['m-eructo'] = `L.wide=4; L.views=[['',1.1]]; const p=g.sim.player; L.reset({w:'trigo',dist:4,foe:'sacristan'}); L.dist=3.6; L.high=0.95; L.step(20); p.startAttack('th1'); L.step(26); g.sim.repique.charge=1; L.press('burst'); for(const [n,s] of [[6,'alza'],[5,'clava'],[20,'coge aire'],[6,'suelta']]){L.step(n);L.snap(s);} L.step(12); L.snap('+12'); L.step(18); L.snap('acaba '+p.state);`;
 run['m-pelajes'] = `L.wide=4; L.views=[['',0.9]]; const p=g.sim.player; L.reset({w:'trigo',foe:null}); L.dist=3.4; L.high=0.9; L.step(30); L.snap('en la mano'); L.step(200); L.snap('en la boca'); p.weapon='trigo';
   for(const k of [0,1,2,3]){ p.startAttack('t1'); L.until(()=>g.sim.cats.items.some(c=>c.act==='posa'&&c.t>8),90); const c=g.sim.cats.items.find(c=>c.act==='posa'); if(!c) continue; L.focus={x:c.pos.x,y:c.pos.y,z:c.pos.z}; L.views=[['',Math.PI+c.yaw-Math.PI+0.7+Math.PI]]; L.dist=1.5; L.high=0.2; L.snap('pelaje '+c.coat); L.step(60); }
   p.startAttack('th1'); L.step(16); const c=g.sim.cats.items[2]; L.focus={x:c.pos.x,y:c.pos.y,z:c.pos.z}; L.dist=2; L.high=0.25; L.views=[['',1.2]]; L.snap('galope'); L.step(4); const e=g.sim.cats.items[2]; L.focus={x:e.pos.x,y:e.pos.y,z:e.pos.z}; L.snap('galope +4');`;

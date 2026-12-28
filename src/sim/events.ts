@@ -32,6 +32,12 @@ export type SimEvent =
   | { type: 'rank'; rank: number; up: boolean }
   | { type: 'repique'; on: boolean; pos: Vec3 }
   | { type: 'echo'; pos: Vec3 }
+  /** Mario coge aire; `burp`, lo suelta. `reach`: metros en cada dirección; `floor`: altura del suelo por el camino. */
+  | { type: 'burpStart'; pos: Vec3 }
+  | { type: 'burp'; pos: Vec3; reach: readonly number[]; floor: readonly number[] }
+  /** `count`: arañazos que se ha llevado el veneno. */
+  | { type: 'poisoned'; targetId: number; pos: Vec3; count: number }
+  | { type: 'poisonTick'; targetId: number; pos: Vec3; damage: number; lethal: boolean }
   | { type: 'shot'; pos: Vec3 }
   | { type: 'reflect'; pos: Vec3 }
   | { type: 'splash'; pos: Vec3 }

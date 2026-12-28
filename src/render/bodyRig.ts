@@ -252,6 +252,10 @@ export abstract class BodyRig {
   protected guide(_hand: Vector3, _side: 0 | 1): void {}
   /** Con los brazos ya resueltos: dibuja las armas. */
   protected abstract emitWeapons(f: ArmFrame): void;
+  /** Arma que lleva en este momento. */
+  protected wields(p: Player): WeaponId {
+    return p.attack?.weapon ?? p.weapon;
+  }
   /** El arma en mano ha cambiado. */
   protected onDraw(): void {}
   /** Encuadre de cerca del arma en la pantalla de Equipo: escribe el punto y devuelve la distancia. */
@@ -292,7 +296,7 @@ export abstract class BodyRig {
     this.landT = Math.min(1, this.landT + dt / (this.body.landing ?? LANDING).time);
     this.flash = damp(this.flash, 0, 9, dt);
     this.swapFlash = damp(this.swapFlash, 0, 7, dt);
-    this.weapon = p.attack?.weapon ?? p.weapon;
+    this.weapon = this.wields(p);
 
     const key = p.state === 'ataque' ? `a${p.attackSerial}` : this.stance(p) || (this.rest ? p.state + this.weapon : p.state);
     if (key !== this.key) {

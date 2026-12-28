@@ -400,6 +400,50 @@ const cases = {
   partidaMario: fullGame('mario', false),
   partidaMarioMando: fullGame('mario', true),
 
+  async eructo({ page }) {
+    // El Repique de Mario con teclado y con mando: gesto, veneno, vibración, pausa y Equipo.
+    await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'mario', games: {} })));
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await enter(page, 'g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 4, Math.PI); g.sim.summon({ pabilo: 12, celador: 3, goteron: 3, polilla: 2 }); g.sim.repique.charge = 1;');
+    const tap = await fakePad(page);
+    await advance(page, 50);
+    assert.match(await st(page, `document.querySelector('.llamada').textContent`), /Repique/);
+    await page.keyboard.press('KeyV');
+    await advance(page, 1);
+    assert.equal(await st(page, 'g.sim.player.state'), 'eructo');
+    await until(page, 'g.sim.enemies.filter((e) => e.poison).length >= 10', 70);
+    await until(page, `g.sim.player.state !== 'eructo'`, 60);
+    assert.ok(await st(page, 'g.sim.enemies.filter((e) => e.foe && !e.poison).every((e) => Math.hypot(e.pos.x - g.sim.player.pos.x, e.pos.z - g.sim.player.pos.z) > 8)'), 'los de cerca, todos');
+    // En pausa no corre ni el veneno ni la nube.
+    const sick = () => st(page, 'JSON.stringify([g.sim.enemies.map((e) => e.poison?.left ?? 0), g.performer.flair.fumes.cloud?.t])');
+    await pause(page);
+    await advance(page, 5);
+    const before = await sick();
+    await advance(page, 90);
+    assert.equal(await sick(), before, 'la pausa lo para');
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    await advance(page, 20);
+    assert.notEqual(await sick(), before, 'y al volver sigue');
+    await advance(page, 60);
+    await page.evaluate(() => (window.tanido.sim.repique.charge = 1));
+    await tap(10);
+    assert.equal(await st(page, 'g.sim.player.state'), 'eructo');
+    await advance(page, 40);
+    assert.ok((await st(page, 'window.buzz')).some((b) => b && b.strongMagnitude === 1 && b.duration >= 600), 'vibra');
+    await page.evaluate(() => window.tanido.sim.respawnPlayer(false));
+    await advance(page, 2);
+    assert.equal(await st(page, 'g.sim.enemies.some((e) => e.poison) || g.performer.flair.fumes.cloud !== null'), false, 'reaparecer lo limpia');
+    // En Equipo se puede ver tocado.
+    await pause(page);
+    await page.getByRole('button', { name: 'Equipo' }).click();
+    await room(page);
+    await advance(page, 40);
+    await page.getByRole('button', { name: /^Repique/ }).click();
+    await until(page, 'g.showroom.performer.flair.fumes.cloud', 200);
+    await until(page, 'g.showroom.sim.player.state === "suelo" && !g.showroom.performer.flair.fumes.cloud', 300);
+  },
+
   async tiempoReal({ page, shot }) {
     // Sin modo manual: el bucle de verdad, con teclas sostenidas.
     await pick(page, /Sala de pruebas/);

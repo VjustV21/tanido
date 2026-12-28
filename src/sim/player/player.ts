@@ -29,6 +29,7 @@ import {
   resolveIncoming,
   type Incoming,
 } from '../combat/defense';
+import { ERUCTO } from '../combat/eructo';
 import { overlaps, type Hurtbox } from '../combat/shapes';
 import { attackLength, type AttackDef, type HitWindow, type WeaponId } from '../combat/types';
 import type { Enemy } from '../enemies/enemy';
@@ -36,7 +37,7 @@ import type { CharacterBody } from '../physics';
 import type { Simulation } from '../sim';
 import { LOCK_BREAK, cycleTarget, hookCandidate, lockCandidate, softTarget } from './targeting';
 
-export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'muerta';
+export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'eructo' | 'muerta';
 
 /** Sensación de movimiento. Metros y segundos. El peso de cada personaje, en `characters.ts`, lo modula. */
 export const MOVE = {
@@ -187,7 +188,7 @@ export class Player implements Hurtbox {
     this.buffer.press(input.pressed);
     this.updateLock(input);
     // Ni el arma ni el Repique esperan turno: salen incluso en pleno hitstop.
-    if (this.alive && input.pressed & Act.swap) this.swapWeapon();
+    if (this.alive && this.state !== 'eructo' && input.pressed & Act.swap) this.swapWeapon();
     if (this.alive && input.pressed & Act.burst) this.sim.toggleRepique();
     if (this.freeze > 0) {
       // La esquiva manda incluso sobre el hitstop: se nota el golpe, pero no roba el control.
@@ -870,6 +871,7 @@ export class Player implements Hurtbox {
     this.buffer.clear();
     this.refreshAir();
     this.fsm.go('suelo');
+    this.sim.burp.clear();
   }
 
   // --- Carrera por paredes ------------------------------------------------
@@ -990,6 +992,18 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
     update: (p) => p.updateHook(),
     exit: (p) => (p.hook = null),
   },
+  // El Repique de Mario: nada lo corta. En el aire cae a plomo para clavar la Barra antes de soltarlo.
+  eructo: {
+    update(p) {
+      p.brake(60);
+      if (p.grounded) p.vel.y = -1;
+      else p.fall(1.8);
+      if (p.fsm.t === ticks(ERUCTO.out)) p.sim.burp.release();
+      if (p.fsm.t < ticks(ERUCTO.ms)) return;
+      p.fsm.go(p.grounded ? 'suelo' : 'aire');
+      p.act(any);
+    },
+  },
   pared: {
     enter: (p) => p.startWall(),
     update: (p) => p.updateWall(),
@@ -998,6 +1012,7 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
     enter(p) {
       p.lock = null;
       p.sim.director.reset();
+      p.sim.burp.clear();
       p.sim.emit({ type: 'playerDeath', pos: v3(p.pos.x, p.pos.y, p.pos.z) });
     },
     update(p) {

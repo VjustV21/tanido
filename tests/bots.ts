@@ -84,6 +84,8 @@ export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', se
   let swings = 0;
   let landed = 0;
   let damage = 0;
+  /** Solo lo que dan las armas, sin ecos ni veneno. */
+  const own = { hits: 0, damage: 0 };
   let n = 0;
   for (; n < limit * 60 && d.sim.waves.active; n++) {
     inRank[d.sim.style.rank]!++;
@@ -111,7 +113,9 @@ export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', se
           wait = 9;
         }
       }
-      if (d.sim.repique.charge >= 1 && hand !== 'machacón') press.push('burst');
+      // El eructo es para grupos: con el medidor lleno espera a tener a tres cerca, o a quien aguante de verdad.
+      const worth = d.sim.character.echo !== null || near.filter((e) => e.foe && !e.poison && distXZ(e.pos, p.pos) < 9 && e.hp > e.def.hp * 0.4).length >= 3 || (foe.def.rank === 'élite' && distXZ(foe.pos, p.pos) < 9);
+      if (d.sim.repique.charge >= 1 && worth && hand !== 'machacón') press.push('burst');
     }
     // Reacción al destello, con un fallo de cada cuatro. Quien machaca no mira.
     if (hand !== 'machacón') {
@@ -126,12 +130,16 @@ export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', se
       if (e.type === 'hit' && !e.bell) {
         landed++;
         damage += e.damage;
+        if (e.attack) {
+          own.hits++;
+          own.damage += e.damage;
+        }
       }
     }
   }
   const total = inRank.reduce((a, b) => a + b, 0);
   return {
-    done: !d.sim.waves.active, wave: d.sim.waves.index, time: n / 60, finale: (n - last) / 60, minHp, deaths, swings, landed, damage, hits: d.count('playerHit'), peak: d.sim.style.peak,
-    repiques: d.log.filter((e) => e.type === 'repique' && e.on).length, ranks: inRank.map((r) => Math.round((r / total) * 100)),
+    done: !d.sim.waves.active, wave: d.sim.waves.index, time: n / 60, finale: (n - last) / 60, minHp, deaths, swings, landed, damage, own, hits: d.count('playerHit'), peak: d.sim.style.peak,
+    repiques: d.log.filter((e) => e.type === 'burp' || (e.type === 'repique' && e.on)).length, ranks: inRank.map((r) => Math.round((r / total) * 100)),
   };
 }

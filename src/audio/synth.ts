@@ -440,17 +440,40 @@ export const SOUNDS = {
       return (hp * 0.8 + x * 0.25) * s * Math.min(1, t * 900) + sweep(t, 900, 260, 22) * env(t, 0.002, 0.03) * 0.25;
     };
   }),
-  // El gigante: el mismo maullido, tres octavas de gato más abajo.
-  gatazo: def(1.3, 0.8, 0.02, 0.5, () => {
-    const low = meow(1.25, [118, 170, 96], [560, 980], 0.9)();
-    const chest = lowNoise();
-    return (t, n) => low(t, n) + chest(0.05, n()) * env(t, 0.08, 0.5) * 2.2 + sweep(t, 90, 44, 3) * env(t, 0.05, 0.5) * 0.7;
+  // Coger aire a lo bestia: un silbido de garganta que sube y se corta. Va en este puesto para no mover el ruido de los demás.
+  inhala: def(0.42, 0.5, 0.03, 0.08, () => {
+    const [low, high] = [lowNoise(), lowNoise()];
+    return (t, n) => {
+      const x = n();
+      const k = Math.min(1, t / 0.38);
+      const breath = high(0.12 + 0.5 * k, x) - low(0.03 + 0.1 * k, x) * 0.8;
+      return breath * k * k * (1 + 0.35 * Math.sin(TAU * (19 + 14 * k) * t)) * Math.min(1, (0.42 - t) * 40) + Math.sin(TAU * (70 + 60 * k) * t) * 0.12 * k;
+    };
   }),
   // Cuatro eructos: corto, largo, en dos tiempos y el que termina subiendo.
   eructo0: def(0.55, 0.55, 0.04, 0.12, belch(0.5, [78, 96, 62], [420, 760, 380], 23)),
   eructo1: def(1.15, 0.6, 0.03, 0.16, belch(1.1, [62, 84, 46], [360, 820, 330], 17)),
   eructo2: def(0.95, 0.58, 0.04, 0.14, belch(0.9, [88, 70, 58], [520, 640, 400], 21, 0.36)),
   eructo3: def(0.8, 0.52, 0.05, 0.14, belch(0.75, [66, 92, 148], [380, 700, 1050], 26)),
+  // El de verdad: dos gargantas desafinadas, el pecho por debajo y tres rebotes que se alejan.
+  eructazo: def(3.1, 1.15, 0.02, 0.6, () => {
+    const say = belch(1.75, [52, 74, 33], [300, 690, 250], 11)();
+    const under = belch(1.6, [39, 50, 27], [210, 420, 180], 8)();
+    const chest = lowNoise();
+    const past: number[] = [];
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const air = (): number => x;
+      const dry = say(t, air) + under(t, air) * 0.8 + chest(0.03, x) * env(t, 0.03, 0.9) * 3.4 + sweep(t, 74, 31, 2.2) * env(t, 0.03, 0.8) * 1.6;
+      // Ecos dentro del propio sonido: se oyen igual con cualquier volumen de reverberación.
+      const step = t - last || 1 / 48000;
+      last = t;
+      past.push(dry);
+      const back = (s: number): number => past[past.length - 1 - Math.round(s / step)] ?? 0;
+      return dry + back(0.34) * 0.34 + back(0.71) * 0.2 + back(1.12) * 0.11;
+    };
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

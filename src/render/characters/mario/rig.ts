@@ -1,8 +1,10 @@
 import { Color, Matrix4, Vector3, type Object3D } from 'three';
 import { clamp, damp, lerp } from '../../../core/math';
+import type { WeaponId } from '../../../sim/combat/types';
 import type { Player } from '../../../sim/player/player';
+import { ERUCTO } from '../../../sim/combat/eructo';
 import { boneMatrix } from '../../anim/ik';
-import { attackPhase, type Pose } from '../../anim/pose';
+import { STANCE, attackPhase, type Pose } from '../../anim/pose';
 import { BodyRig, Carried, type ArmFrame } from '../../bodyRig';
 import type { Flash } from '../../batch';
 import type { Skin } from '../../clay';
@@ -10,6 +12,7 @@ import type { Effects } from '../../fx/effects';
 import { cached } from '../../geo';
 import { LOOSE, SKELETON, SOLE, backAt, buildSkin } from './body';
 import { BAR_CLIPS, WHEAT_CLIPS, WHEEL } from './clips';
+import { FUME } from './fumes';
 import { BAR, SPIKE, buildParts } from './parts';
 
 let skin: Skin | null = null;
@@ -22,6 +25,10 @@ const SPARK = new Color(1.5, 0.8, 0.3);
 export const BURP = { out: 1.25, quiet: 2.05, end: 4.2 } as const;
 /** Golpe de Barra en el suelo al elegirlo: cuándo suena. */
 export const THUMP = 0.3;
+/** El de verdad, en segundos: cuándo da la Barra en el suelo y cuándo sale. */
+const PLANT = 0.16;
+const ROAR = ERUCTO.out / 1000;
+const DUST = new Color(0.42, 0.38, 0.34);
 const BREATH = new Color(0.62, 0.66, 0.5);
 const io = (k: number): number => k * k * (3 - 2 * k);
 
@@ -67,6 +74,9 @@ export class MarioRig extends BodyRig {
   /** Cuánto se ha hinchado, de 0 a 1, y cuánto tiene la Barra en vilo. */
   swell = 0;
   private lifted = 0;
+  /** Segundos de eructo en plena partida; -1 si no. Y cuánto se apoya en la Barra. */
+  private roarT = -1;
+  private planted = 0;
   private readonly puffed = new Matrix4();
   private readonly bar = new Carried();
   private readonly spike = new Carried();
@@ -122,7 +132,7 @@ export class MarioRig extends BodyRig {
     return this.stowed || (this.weapon === 'trigo' && this.rest !== null);
   }
   protected override get clearance(): number {
-    return this.weapon === 'barra' && (this.restK > 0 || this.serial >= 0) ? BAR.r : 0.1;
+    return this.weapon === 'barra' && (this.restK > 0 || this.planted > 0 || this.serial >= 0) ? BAR.r : 0.1;
   }
 
   // --- En los menús ---------------------------------------------------------
@@ -135,6 +145,7 @@ export class MarioRig extends BodyRig {
     this.thumpT = 0;
   }
   protected override quirk(dt: number, o: Pose): void {
+    if (this.roarT >= 0) return;
     this.thumpT += dt;
     this.lifted = this.thumpT < THUMP ? 0.15 * Math.sin(Math.min(1, this.thumpT / (THUMP * 0.72)) * Math.PI * 0.5) * (1 - clamp((this.thumpT / THUMP - 0.72) / 0.28, 0, 1) ** 2) : 0;
     o.rhy += this.lifted;
@@ -168,6 +179,38 @@ export class MarioRig extends BodyRig {
       const mouth = this.a.set(0, -0.03, 0.15).applyMatrix4(this.mHead).applyMatrix4(this.mRoot);
       const v = this.b.set(Math.sin(this.yaw), 0.25, Math.cos(this.yaw)).multiplyScalar(0.7).clone();
       this.fx?.particles.add('puff', mouth, { v, color: BREATH, size: 0.07, grow: 0.22, max: 0.45, drag: 3, alpha: 0.3, rot: t * 7 });
+    }
+  }
+  /** El Repique: clava la Barra, coge aire hasta enderezarse y lo suelta entero. */
+  private roar(p: Player, t: number, dt: number, o: Pose): void {
+    if (p.state !== 'eructo') {
+      this.roarT = -1;
+      this.planted = Math.max(0, this.planted - dt / 0.12);
+      return;
+    }
+    const before = this.roarT;
+    const s = (this.roarT = Math.max(0, t / 60));
+    const end = ERUCTO.ms / 1000;
+    this.planted = clamp(s / 0.1, 0, 1);
+    this.lifted = 0.24 * Math.sin(clamp(s / (PLANT * 0.7), 0, 1) * Math.PI * 0.5) * (1 - clamp((s / PLANT - 0.7) / 0.3, 0, 1) ** 2);
+    const fill = io(clamp((s - PLANT) / (ROAR - PLANT - 0.03), 0, 1));
+    const blow = clamp((s - ROAR) / 0.05, 0, 1) * (1 - io(clamp((s - end + 0.24) / 0.22, 0, 1)));
+    this.swell = 1.7 * fill * (1 - 0.85 * io(clamp((s - ROAR) / 0.45, 0, 1)));
+    // Sin aire vuelve la chepa: solo está recto mientras aguanta.
+    const tall = fill * (1 - clamp((s - ROAR) / 0.07, 0, 1));
+    const shake = Math.sin(s * 95) * blow;
+    Object.assign(o, STANCE, {
+      hy: -0.02 + 0.055 * tall - 0.09 * blow, hz: 0.03 - 0.05 * tall + 0.06 * blow, hp: -4 - 5 * tall + 15 * blow, hw: 0,
+      cp: 22 - 27 * tall - 4 * blow + shake * 1.5, cw: shake * 1.2, kp: 4 + 16 * tall - 26 * blow + shake * 2.5, kw: shake,
+      az: 0, el: -88, reach: 0.44, gx: -0.24, gy: 0.02 + this.lifted, gz: 0.04, two: 0,
+      rx: -0.22, rz: -0.1, fx: 0.24, fz: 0.12,
+    });
+    if (before < PLANT && s >= PLANT) this.fx?.particles.puffs(this.a.copy(this.tip).setY(this.root.y), 8, 0.12, 2.2, DUST, 0.4, 0.4);
+    if (blow > 0.3 && Math.floor(before * 40) !== Math.floor(s * 40)) {
+      const mouth = this.a.set(0, -0.03, 0.17).applyMatrix4(this.mHead).applyMatrix4(this.mRoot);
+      const side = Math.sin(s * 173) * 0.35;
+      const v = new Vector3(Math.sin(this.yaw + side), -0.12, Math.cos(this.yaw + side)).multiplyScalar(6);
+      this.fx?.particles.add('puff', mouth, { v, color: FUME, size: 0.16, grow: 0.9, max: 0.4, drag: 3.5, alpha: 0.5, rot: s * 40 });
     }
   }
   /** Al hincharse crece hacia delante: la espalda, y lo que lleva en ella, no se mueven. */
@@ -210,8 +253,9 @@ export class MarioRig extends BodyRig {
     const resting = p.state === 'suelo' && this.edged && this.rest === null;
     this.shoulderK += clamp((resting ? 1 : 0) - this.shoulderK, -dt / 0.05, dt / 0.16);
     this.serial = p.state === 'ataque' ? p.attackSerial : -1;
+    this.roar(p, t, dt, o);
     if (p.state === 'suelo') this.stroll(p, o);
-    else if (p.state !== 'ataque') this.dangle(p, o);
+    else if (p.state !== 'ataque' && p.state !== 'eructo') this.dangle(p, o);
     if (p.state === 'ataque' && p.attack!.id === 'bh1') this.drag(p, t, dt);
     else this.rasp = 0;
   }
@@ -288,7 +332,14 @@ export class MarioRig extends BodyRig {
 
   // --- Armas ----------------------------------------------------------------
 
+  /** Eructa con la Barra clavada, lleve lo que lleve. */
+  protected override wields(p: Player): WeaponId {
+    return p.state === 'eructo' ? 'barra' : super.wields(p);
+  }
+
   protected override guide(hand: Vector3, side: 0 | 1): void {
+    // La mano libre, en la barriga: se la lleva por delante al hincharse.
+    if (side && this.roarT >= 0) hand.lerp(this.a.set(-0.06, 0.05, 0.25 + this.swell * 0.055).applyMatrix4(this.mChest), io(clamp(this.roarT / 0.2, 0, 1)));
     if (side || this.shoulderK <= 0) return;
     // La mano delante del hombro, para que la Barra descanse encima.
     this.a.set(-SKELETON.shoulderR - 0.02, SKELETON.shoulder - 0.17, 0.3).applyMatrix4(this.mChest);
@@ -335,7 +386,7 @@ export class MarioRig extends BodyRig {
     if (!barred) this.m.multiplyMatrices(this.mChest, this.back);
     else {
       // Al apoyarse, la Barra resbala en la mano hasta dar con el suelo.
-      const slip = dir.y < -0.5 ? clamp((hand.y - this.lifted - BAR.r * 0.5) / -dir.y - BAR.top, 0, 0.32) * this.restK : 0;
+      const slip = dir.y < -0.5 ? clamp((hand.y - this.lifted - BAR.r * 0.5) / -dir.y - BAR.top, 0, 0.32) * Math.max(this.restK, this.planted) : 0;
       this.a.copy(hand).addScaledVector(dir, slip);
       boneMatrix(this.a, this.b.copy(this.a).addScaledVector(dir, -1), this.wrist.set(0, 0.3, 1), this.m);
     }

@@ -1,6 +1,7 @@
 import { StateMachine, type StateDef } from '../../core/fsm';
 import { clamp, copy, dampAngle, distXZ, moveToward, v3, wrapAngle, yawTo, type Vec3 } from '../../core/math';
 import { DT, ticks } from '../../core/time';
+import { ERUCTO, poisonFor, type Poison } from '../combat/eructo';
 import { resolveHit, weightOf, type HitModifiers, type HitResult } from '../combat/damage';
 import { overlaps, type Hurtbox } from '../combat/shapes';
 import type { HitWindow } from '../combat/types';
@@ -74,6 +75,8 @@ export class Enemy implements Hurtbox {
   seals = 0;
   private sealLeft = 0;
   private sealBy = -1;
+  /** Veneno de Mario, si lo lleva. */
+  poison: Poison | null = null;
   /** Va despedido como una bola: daño que reparte y a quién ha dado ya. */
   bowl: { damage: number; done: Set<number> } | null = null;
   private slammed = false;
@@ -167,6 +170,7 @@ export class Enemy implements Hurtbox {
     copy(this.prevPos, this.pos);
     this.prevYaw = this.yaw;
     if (this.seals > 0 && --this.sealLeft <= 0) this.seals = 0;
+    if (this.poison && !this.fester()) return;
     if (this.freeze > 0) {
       this.freeze--;
       return;
@@ -330,6 +334,40 @@ export class Enemy implements Hurtbox {
   /** Lo que pesan los gatos colgados: de 1 (ninguno) a 0,3. No toca los tiempos de sus golpes, para que se lean igual. */
   private get burden(): number {
     return Math.max(0.3, 1 - 0.2 * this.sim.cats.on(this));
+  }
+
+  /** Paso que lleva: los gatos y el veneno lo frenan. Tampoco toca los tiempos. */
+  private get pace(): number {
+    return this.burden * (this.poison && this.def.rank !== 'jefe' ? ERUCTO.poison.pace : 1);
+  }
+
+  /** La nube lo alcanza: lo aparta y lo marea. Un jefe aguanta de pie; quien ya está indefenso, sigue estándolo. */
+  gas(yaw: number, speed: number, stun: number): void {
+    if (!this.def.anchored) this.push(yaw, speed);
+    if (this.def.rank === 'jefe' || this.state === 'aire') return;
+    if (this.state === 'caido') this.fsm.t = 0;
+    else if (this.state !== 'aturdido' || this.stun - this.fsm.t < stun) this.stunFor(stun);
+  }
+  /** Los arañazos que llevara se los queda el veneno. */
+  infect(charge: number): void {
+    this.poison = poisonFor(this.def.hp, this.def.rank ?? 'ligero', this.seals, charge, this.poison);
+    this.seals = 0;
+  }
+  /** Un tick de veneno. `false` si lo ha matado. */
+  private fester(): boolean {
+    const p = this.poison!;
+    p.left--;
+    if (p.left % ticks(ERUCTO.poison.every) === 0 && !this.immune && this.state !== 'rendido') {
+      // El umbral de fase de un jefe y los muñecos inmortales aguantan, como con cualquier golpe.
+      const floor = Math.min(this.hp, this.def.immortal ? Math.max(1, this.hpFloor) : this.hpFloor);
+      this.hp = Math.max(floor, this.hp - p.each);
+      // Los errores de redondeo no dejan a nadie vivo con una milésima.
+      if (this.hp < 1e-6) this.hp = 0;
+      this.sinceHit = 0;
+      this.sim.sicken(this, p.each);
+    }
+    if (p.left <= 0) this.poison = null;
+    return this.alive;
   }
 
   /** Un ataque deja un sello. Una nota larga vuelve a sellar pasado un rato. */
@@ -543,7 +581,7 @@ export class Enemy implements Hurtbox {
   }
 
   steer(yaw: number, speed: number, scale: number): void {
-    speed *= this.burden;
+    speed *= this.pace;
     const acc = 38 * DT * scale;
     this.vel.x = moveToward(this.vel.x, Math.sin(yaw) * speed, acc);
     this.vel.z = moveToward(this.vel.z, Math.cos(yaw) * speed, acc);
@@ -578,7 +616,7 @@ export class Enemy implements Hurtbox {
     const l = atk.lunge;
     if (l && t > ticks(l.from) && t <= ticks(l.to)) {
       // Llega al jugador, no lo atraviesa.
-      const reach = clamp(distXZ(this.pos, p.pos) - 1.1, 0, l.dist) * this.burden;
+      const reach = clamp(distXZ(this.pos, p.pos) - 1.1, 0, l.dist) * this.pace;
       const speed = Math.min(l.dist / ((l.to - l.from) / 1000), reach / (DT * (l.timed ? Math.max(1, ticks(l.to) - t + 1) : 3)));
       this.vel.x = Math.sin(this.yaw) * speed;
       this.vel.z = Math.cos(this.yaw) * speed;

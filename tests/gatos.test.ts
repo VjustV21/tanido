@@ -209,7 +209,7 @@ describe('equilibrio con las dos armas', () => {
       const all = await Promise.all([101, 202, 303].map((s) => campaign('dos armas', 'normal', s, 400, who)));
       expect(all.every((r) => r.done && r.deaths === 0), who).toBe(true);
       const sum = (f: (r: (typeof all)[number]) => number): number => all.reduce((x, r) => x + f(r), 0);
-      return { time: sum((r) => r.time) / 3, each: sum((r) => r.damage) / sum((r) => r.landed), rate: sum((r) => r.landed) / sum((r) => r.time) };
+      return { time: sum((r) => r.time) / 3, each: sum((r) => r.own.damage) / sum((r) => r.own.hits), rate: sum((r) => r.own.hits) / sum((r) => r.time), repiques: sum((r) => r.repiques) / 3 };
     };
     const [y, m] = [await run('yugen'), await run('mario')];
     if (VER) console.log(y, m, await run('tanedora'));

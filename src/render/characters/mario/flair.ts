@@ -1,6 +1,5 @@
 import { Color, Vector3, type Object3D } from 'three';
-import { clamp, damp, dampAngle, yawTo } from '../../../core/math';
-import { CHARACTERS } from '../../../sim/characters';
+import { clamp } from '../../../core/math';
 import { MAX_CATS } from '../../../sim/cats';
 import type { Enemy } from '../../../sim/enemies/enemy';
 import type { SimEvent } from '../../../sim/events';
@@ -10,37 +9,21 @@ import { Strips } from '../../fx/strips';
 import type { Flair } from '../../look';
 import { PAL } from '../../palette';
 import type { PerformerFrame } from '../../performer';
+import { FUME, Fumes } from './fumes';
 import { CAT_SIZE, CatTroupe, STAND, type CatPose } from './catTroupe';
 import type { MarioRig } from './rig';
 
 const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.3);
 const CLAW = new Color(0.95, 0.24, 0.07);
 const CLAW_FULL = new Color(1.25, 0.55, 0.1);
-const EYES = new Color(0.5, 1, 0.25);
 const WHEAT = new Color(1.1, 0.78, 0.3);
-/** El gato gigante: luz tenue, para que no tape la pelea. */
-const BIG = 7.2;
-const BIG_LIGHT = new Color(0.17, 0.115, 0.04);
-const DELAY = CHARACTERS.mario.echo.delay / 60;
-
-/** Zarpazo del gigante: tres uñas que cruzan a la víctima. */
-interface Swipe {
-  p: Vector3;
-  t: number;
-  side: 1 | -1;
-}
-
-/** Lo que solo tiene Mario: sus gatos, los arañazos que dejan y el gigante del Repique. */
+/** Lo que solo tiene Mario: sus gatos, los arañazos que dejan y la nube del eructo. */
 export class MarioFlair implements Flair {
   private readonly cats: CatTroupe;
   private readonly strips: Strips;
-  private readonly swipes: Swipe[] = [];
+  private readonly fumes: Fumes;
   private clock = 0;
-  /** Presencia del gigante, de 0 a 1, y dónde está. */
-  private big = 0;
-  private readonly bigAt = new Vector3();
-  private bigYaw = 0;
-  private side: 1 | -1 = 1;
+  private wipes = 0;
   /** Enemigo al que la cadena está trayendo, y segundos que le quedan. */
   private haul: { e: Enemy; left: number } | null = null;
   private readonly a = new Vector3();
@@ -50,6 +33,7 @@ export class MarioFlair implements Flair {
   constructor(scene: Object3D, private readonly fx: Effects, private readonly rig: MarioRig) {
     this.cats = new CatTroupe(scene);
     this.strips = new Strips(scene, 900);
+    this.fumes = new Fumes(scene);
   }
 
   onEvent(e: SimEvent, p: Player): void {
@@ -70,22 +54,18 @@ export class MarioFlair implements Flair {
       case 'hookGrab':
         if (e.mode === 'traer' && p.target) this.haul = { e: p.target, left: 0.24 };
         break;
-      case 'hit':
-        // El eco del Repique llega con retraso: la zarpa se levanta ahora y cae con él.
-        if (this.big > 0.2 && e.attack && !e.lethal && p.sim.repique.active && this.swipes.length < 5) {
-          this.side = this.side === 1 ? -1 : 1;
-          this.swipes.push({ p: new Vector3(e.pos.x, e.pos.y, e.pos.z), t: -DELAY - Math.ceil((e.hitstop * 60) / 1000) / 60, side: this.side });
-        }
+      case 'burp':
+        this.fumes.open(this.a.set(e.pos.x, e.pos.y, e.pos.z), e.reach, e.floor);
         break;
-      case 'repique':
-        if (e.on) {
-          this.bigAt.set(e.pos.x, e.pos.y, e.pos.z);
-          this.bigYaw = this.rig.yaw;
-        }
+      case 'poisoned':
+      case 'poisonTick': {
+        // Un toque es un hilo de humo; caer envenenado, una bocanada.
+        const big = e.type === 'poisoned' || e.lethal;
+        particles.puffs(this.a.set(e.pos.x, e.pos.y, e.pos.z), big ? 7 : 2, 0.3, big ? 1.6 : 0.7, FUME, big ? 0.5 : 0.26, big ? 0.4 : 0.28);
         break;
+      }
       case 'respawn':
         this.haul = null;
-        this.swipes.length = 0;
     }
   }
 
@@ -94,7 +74,11 @@ export class MarioFlair implements Flair {
     this.cats.play(p.sim.cats.items, f.alpha, f.sdt, this.clock);
     this.chain(p, f);
     this.marks(f);
-    this.giant(p, f);
+    if (p.sim.burp.wipes !== this.wipes) {
+      this.wipes = p.sim.burp.wipes;
+      this.fumes.clear();
+    }
+    this.fumes.update(this.rig.root, f.enemies ?? [], f.drawn, this.clock, f.sdt);
     this.cats.flush();
     this.strips.flush();
   }
@@ -162,62 +146,6 @@ export class MarioFlair implements Flair {
       this.a.y -= 0.148 * CAT_SIZE - wave * 0.05;
       const pose: CatPose = { ...STAND, pitch, roll: wave * 0.2, long: clamp((each / (0.5 * CAT_SIZE)) * 0.92, 0.8, 3.4), legs: [1.5, 1.4, -1.45, -1.5], nod: 0.1, tail: 0.06, curl: 0.02, wag: wave * 0.05 };
       this.cats.draw(i % 4, this.a, yaw, CAT_SIZE, pose);
-    }
-  }
-
-  /** El gigante acompaña a un lado, algo adelantado: detrás taparía la cámara. */
-  private giant(p: Player, { sdt, ringing = false }: PerformerFrame): void {
-    this.big = damp(this.big, ringing ? 1 : 0, ringing ? 7 : 5, sdt);
-    if (this.big < 0.02) {
-      this.swipes.length = 0;
-      return;
-    }
-    const foe = p.target?.alive ? p.target : null;
-    const { root, yaw } = this.rig;
-    const goal = foe ? yawTo(this.bigAt, foe.pos) : yaw;
-    this.bigYaw = dampAngle(this.bigYaw, goal, 7, sdt);
-    this.a.set(root.x - Math.cos(yaw) * 2.5 + Math.sin(yaw) * 0.6, root.y, root.z + Math.sin(yaw) * 2.5 + Math.cos(yaw) * 0.6);
-    this.bigAt.lerp(this.a, 1 - Math.exp(-6 * sdt));
-    let lunge = 0;
-    const legs: [number, number, number, number] = [0, 0, 0, 0];
-    for (let i = this.swipes.length - 1; i >= 0; i--) {
-      const s = this.swipes[i]!;
-      s.t += sdt;
-      if (s.t > 0.2) {
-        this.swipes.splice(i, 1);
-        continue;
-      }
-      // Levanta la zarpa, y la baja justo cuando suena el eco.
-      const raise = s.t < -0.03 ? clamp((s.t + 0.2) / 0.12, 0, 1) : clamp(1 - (s.t + 0.03) / 0.05, 0, 1);
-      legs[s.side > 0 ? 0 : 1] = Math.max(legs[s.side > 0 ? 0 : 1]!, 0.5 + raise * 1.5);
-      lunge = Math.max(lunge, s.t > -0.03 ? 1 - s.t / 0.2 : 0.3);
-      if (s.t >= -0.02) this.slash(s);
-    }
-    const breath = Math.sin(this.clock * 3) * 0.012;
-    this.cats.draw(0, this.bigAt, this.bigYaw, BIG * (0.6 + 0.4 * this.big), {
-      ...STAND, pitch: 0.12 + lunge * 0.1, lift: breath, legs, nod: -0.1 - lunge * 0.2, tail: 1.1, curl: 0.25, wag: Math.sin(this.clock * 2.4) * 0.2,
-    }, BIG_LIGHT.clone().multiplyScalar(this.big * (1 + lunge * 0.8)));
-    // Los ojos, encendidos: dos rendijas que se abren al dar el zarpazo.
-    for (const eye of this.cats.eyes) {
-      this.strips.begin();
-      for (let i = 0; i <= 4; i++) this.strips.to(this.a.copy(eye).setY(eye.y + (i / 4 - 0.5) * 0.2), this.d.set(0, 1, 0), (0.05 + lunge * 0.035) * Math.sin((i / 4) * Math.PI), EYES, this.big);
-    }
-  }
-
-  /** Tres tajos de luz que cruzan el sitio del golpe. */
-  private slash(s: Swipe): void {
-    const k = clamp((s.t + 0.02) / 0.07, 0, 1);
-    const fade = 1 - clamp((s.t - 0.05) / 0.14, 0, 1);
-    const [sn, cs] = [Math.sin(this.bigYaw), Math.cos(this.bigYaw)];
-    for (const j of [-1, 0, 1]) {
-      this.strips.begin();
-      for (let i = 0; i <= 10; i++) {
-        const u = (i / 10) * k;
-        const x = s.side * (0.95 - u * 1.9) + j * 0.12;
-        this.a.set(s.p.x + cs * x - sn * 0.35, s.p.y + 1 - u * 2 + j * 0.24, s.p.z - sn * x - cs * 0.35);
-        this.d.set(-cs * s.side, -1, sn * s.side);
-        this.strips.to(this.a, this.d, 0.09 * Math.sin((i / 10) * Math.PI) + 0.004, CLAW_FULL, fade * 0.9);
-      }
     }
   }
 }

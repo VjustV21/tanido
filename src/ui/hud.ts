@@ -250,6 +250,7 @@ export class Hud {
       const y = (0.5 - this.v.y * 0.5) * this.h;
       if (e.def.brain === 'campana' && !e.chime && distXZ(e.pos, p.pos) < 6.5 && sim.hostiles < 3) this.bellLabel(e, x, y, u);
       if (e.def.brain !== 'campana' && e !== sim.region?.boss.enemy && (e.sinceHit < 240 || p.lock === e)) this.bar(e, x, y, u);
+      if (e.poison) this.poison(x, y, e.poison.left, e.poison.total, u);
       if (p.lock === e) this.reticle(at, e, cam, u);
       if (p.counter > 0 && e.state === 'aturdido') this.counter(at, e, cam, p.counter / ticks(COUNTER_MS), u);
       if (this.debugLabels) {
@@ -275,6 +276,35 @@ export class Hud {
       g.fillStyle = '#c2904f';
       g.fillRect(x - w / 2, y - h - 1, w * (e.guard / e.def.guard), h - 2);
     }
+  }
+
+  /** Una pompa con los segundos de veneno que quedan, y su cuenta atrás alrededor. */
+  private poison(x: number, y: number, left: number, total: number, u: number): void {
+    const { g } = this;
+    const r = Math.max(9, 14 * u);
+    const cy = y - r - 9 * u;
+    g.beginPath();
+    g.arc(x, cy, r, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(38,38,8,.82)';
+    g.fill();
+    g.lineWidth = Math.max(2, 3.5 * u);
+    g.strokeStyle = 'rgba(200,192,60,.28)';
+    g.stroke();
+    g.beginPath();
+    g.arc(x, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (left / total));
+    g.strokeStyle = '#d8cc3c';
+    g.stroke();
+    g.beginPath();
+    g.arc(x, cy, r * 0.68, Math.PI * 1.08, Math.PI * 1.42);
+    g.lineWidth = Math.max(1, 2 * u);
+    g.strokeStyle = 'rgba(255,252,190,.75)';
+    g.stroke();
+    g.font = `700 ${Math.round(r * 1.15)}px "Alegreya Sans", sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#fbf6b4';
+    g.fillText(String(Math.ceil(left / 60)), x, cy + r * 0.08);
+    g.textBaseline = 'alphabetic';
   }
 
   private screen(at: Vector3, lift: number, cam: PerspectiveCamera): [number, number] {

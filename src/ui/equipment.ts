@@ -9,7 +9,7 @@ import { weaponProfile, type WeaponProfile } from '../sim/combat/profile';
 import type { WeaponId } from '../sim/combat/types';
 import { el } from './dom';
 import { WEAPON_ICON, controlGlyph, hintGlyphs, type Hint } from './glyphs';
-import { movesOf, type Move } from './moves';
+import { roomMoves, type Move } from './moves';
 
 const PROFILE = Object.fromEntries((Object.keys(WEAPONS) as WeaponId[]).map((w) => [w, weaponProfile(WEAPONS[w])])) as Record<WeaponId, WeaponProfile>;
 const num = (v: number, digits: number): string => v.toLocaleString('es', { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -41,6 +41,7 @@ export class Equipment {
   private column: Column = 'armas';
   private move = 0;
   private playing = -1;
+  private who!: Character;
   /** Armas del personaje de la partida. */
   private ids: readonly WeaponId[] = [];
   private selected!: WeaponId;
@@ -54,7 +55,7 @@ export class Equipment {
   private readonly hints: readonly FootHint[] = [
     { key: ['ArrowUp', 'ArrowDown'], pad: ['dpad'], label: () => 'Elegir' },
     { key: ['KeyQ', 'KeyE'], pad: [4, 5], label: () => 'Armas / Movimientos', act: () => this.go(this.column === 'armas' ? 'movimientos' : 'armas') },
-    { key: ['Enter'], pad: [0], label: () => (this.column === 'movimientos' ? (movesOf(this.selected)[this.move]!.locked ? 'Bloqueado' : 'Ver movimiento') : this.selected === this.active ? 'Ya equipada' : 'Equipar'), act: () => this.accept() },
+    { key: ['Enter'], pad: [0], label: () => (this.column === 'movimientos' ? (roomMoves(this.who, this.selected)[this.move]!.locked ? 'Bloqueado' : 'Ver movimiento') : this.selected === this.active ? 'Ya equipada' : 'Equipar'), act: () => this.accept() },
     { key: ['Drag'], pad: ['RS'], label: () => 'Girar' },
     { key: ['Wheel'], pad: [6, 7], label: () => 'Alejar / Acercar' },
     { key: ['KeyF'], pad: [3], label: () => (this.room?.inspecting ? 'Dejar de inspeccionar' : 'Inspeccionar'), act: () => this.inspect() },
@@ -84,6 +85,7 @@ export class Equipment {
 
   show(who: Character, active: WeaponId): void {
     this.open = true;
+    this.who = who;
     this.ids = who.def.weapons;
     this.root.style.setProperty('--acento', who.accent.base);
     this.active = this.selected = active;
@@ -161,7 +163,7 @@ export class Equipment {
       return { fill, mark, text };
     });
     const list = el('div', 'movimientos');
-    this.moveNodes = movesOf(this.selected).map((m, i) => this.moveRow(m, i));
+    this.moveNodes = roomMoves(this.who, this.selected).map((m, i) => this.moveRow(m, i));
     list.append(...this.moveNodes);
     // Con filas por encima, el borde de arriba también se desvanece.
     list.addEventListener('scroll', () => list.classList.toggle('sigue', list.scrollTop > 4));
@@ -220,7 +222,7 @@ export class Equipment {
       n.classList.toggle('activa', column === 'movimientos' && i === this.move);
       n.classList.toggle('sonando', i === this.playing);
     });
-    const m = movesOf(this.selected)[this.move]!;
+    const m = roomMoves(this.who, this.selected)[this.move]!;
     this.note.textContent = column === 'armas' ? 'Elige un movimiento para verlo.' : m.locked ? `Bloqueado. ${m.locked}` : m.note;
     this.foot.replaceChildren(...this.hints.map((h) => {
       const n = el(h.act ? 'button' : 'span', 'mandato');
@@ -271,7 +273,7 @@ export class Equipment {
       this.paint();
       return;
     }
-    const m = movesOf(this.selected)[this.move]!;
+    const m = roomMoves(this.who, this.selected)[this.move]!;
     this.onSound('elegir');
     if (m.locked || !m.combo) return;
     this.room?.play(m.combo, m.from);

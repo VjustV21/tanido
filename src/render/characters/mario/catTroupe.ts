@@ -1,11 +1,10 @@
-import { Color, Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, damp, dampAngle } from '../../../core/math';
 import { MAX_CATS, type Cat } from '../../../sim/cats';
-import { Batches, NO_FLASH, type Flash } from '../../batch';
-import { ghostMaterial } from '../../bodyRig';
+import { Batches, NO_FLASH } from '../../batch';
 import { cached } from '../../geo';
 import { wornMaterial } from '../../world/material';
-import { CAT, CAT_PARTS, buildCats, type CatPart } from './catBody';
+import { CAT, buildCats, type CatPart } from './catBody';
 
 /** Tamaño de los gatos en el juego: pequeños, pero que se lean desde la cámara. */
 export const CAT_SIZE = 1.45;
@@ -39,10 +38,7 @@ interface Shown {
 /** Dibuja gatos: los de la partida, los de la cadena y los de los menús. Todos salen de la misma malla. */
 export class CatTroupe {
   private readonly parts: Batches<`${CatPart}${number}`>;
-  private readonly ghost: Batches<CatPart> | null;
   private readonly shown = new Map<number, Shown>();
-  /** Dónde han quedado los ojos del último gato de luz. */
-  readonly eyes = [new Vector3(), new Vector3()] as const;
   private readonly body = new Matrix4();
   private readonly head = new Matrix4();
   private readonly m = new Matrix4();
@@ -53,26 +49,20 @@ export class CatTroupe {
   private readonly s = new Vector3();
   private readonly one = new Vector3(1, 1, 1);
 
-  constructor(scene: Object3D, big = true) {
-    const geos = cached('gatos', buildCats);
-    this.parts = new Batches(scene, geos, wornMaterial({ rim: 0.9 }), MAX_CATS * 4);
-    // El gigante es la misma malla, hecha de luz.
-    const own = cached('gatos-luz', () => Object.fromEntries(CAT_PARTS.map((k) => [k, geos[`${k}0`]!])) as Record<CatPart, (typeof geos)['cuerpo0']>);
-    this.ghost = big ? new Batches(scene, own, ghostMaterial(), 8, false) : null;
+  constructor(scene: Object3D) {
+    this.parts = new Batches(scene, cached('gatos', buildCats), wornMaterial({ rim: 0.9 }), MAX_CATS * 4);
   }
 
-  /** `at`: el suelo bajo el gato. Con `light`, hecho de luz de ese color. */
-  draw(coat: number, at: Vector3, yaw: number, size: number, o: CatPose, light?: Color): void {
-    const flash: Flash = light ? { r: light.r, g: light.g, b: light.b, boost: 0 } : NO_FLASH;
-    const put = (k: CatPart): void => (light ? this.ghost!.push(k, this.m, flash) : this.parts.push(`${k}${coat}`, this.m, flash));
+  /** `at`: el suelo bajo el gato. */
+  draw(coat: number, at: Vector3, yaw: number, size: number, o: CatPose): void {
+    const put = (k: CatPart): void => this.parts.push(`${k}${coat}`, this.m, NO_FLASH);
     this.p.set(at.x, at.y + (CAT.leg + o.lift) * size, at.z);
     this.body.compose(this.p, this.q.setFromEuler(this.e.set(-o.pitch, yaw, o.roll, 'YXZ')), this.s.set(size, size, size * o.long));
     this.m.copy(this.body);
     put('cuerpo');
     this.join(CAT.neck, -o.nod - o.pitch * -0.55, o.look, 0, o.long);
     put('cabeza');
-    if (light) this.eyes.forEach((v, i) => v.set(i ? -0.032 : 0.032, 0.018, 0.074).applyMatrix4(this.m));
-    if (o.lids && !light) {
+    if (o.lids) {
       this.head.copy(this.m);
       const open = 1 - o.lids;
       for (const s of [-1, 1]) {
@@ -125,7 +115,6 @@ export class CatTroupe {
 
   flush(): void {
     this.parts.flush();
-    this.ghost?.flush();
   }
 }
 
@@ -133,6 +122,11 @@ export class CatTroupe {
 function catPose(k: Cat, clock: number, slope: number): CatPose {
   const w = Math.sin(clock * 9 + k.id * 1.7);
   switch (k.act) {
+    case 'huye': {
+      // A tres patas: la cuarta, en la nariz. Los ojos, medio cerrados.
+      const a = clock * 29 + k.id * 1.3;
+      return { ...STAND, pitch: 0.1 + Math.cos(a) * 0.12, lift: Math.max(0, Math.sin(a + 1)) * 0.08, legs: [2.05, Math.sin(a) * 1.1, Math.sin(a + 2.3) * 1.05, Math.sin(a + 1.8) * 1.05], nod: 0.1, look: Math.sin(clock * 11 + k.id) * 0.2, tail: 1.5, curl: -0.1, wag: w * 0.3, lids: 0.6 };
+    }
     case 'corre': {
       // Galope: se encoge y se estira entero.
       const a = clock * 25 + k.id * 1.3;

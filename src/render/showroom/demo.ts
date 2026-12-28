@@ -96,6 +96,8 @@ export class Demo {
     if (this.i > 0 && !this.ready(seq[this.i - 1]!)) return;
     if (this.i === seq.length) return this.go('acaba');
     const a = seq[this.i++]!;
+    // Aquí no hay a quién golpear para llenarlo.
+    if (a === 'burst') p.sim.repique.charge = 1;
     this.serial = p.attackSerial;
     f.pressed = Act[a];
     if (this.combo!.hold) this.held = Act[a];
