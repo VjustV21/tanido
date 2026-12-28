@@ -73,7 +73,7 @@ export class Showroom {
     });
     this.performer.fx.flashScale = settings.flash * 0.3;
     this.performer.glare = 0.55;
-    this.performer.rig.present(who.look.rest, DRAW);
+    this.performer.present(DRAW);
     this.performer.onCue = (cue) => audio.cue(cue, 0.75);
     this.performer.onStep = (_, load = 0) => audio.step(false, load, 0.7);
     audio.setListener(0, 0, Math.PI);
@@ -161,6 +161,7 @@ export class Showroom {
       this.tick(input);
     }
     this.clock += dt;
+    this.performer.idle = !this.demo && !this.inspecting;
     this.performer.update(p, { alpha: clamp(this.acc / DT, 0, 1), dt, sdt: dt });
     this.frameCamera(dt);
     this.performer.updateFx(dt, this.camera);

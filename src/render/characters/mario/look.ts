@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import type { Look } from '../../look';
 import { MarioFlair } from './flair';
+import { MarioLounge } from './lounge';
 import { MarioRig } from './rig';
 
 const WHEAT = new Color(1, 0.68, 0.18);
@@ -32,5 +33,6 @@ export const MARIO_LOOK: Look = {
       rx: -0.13, rz: 0.06, fx: 0.15, fz: -0.03,
     },
   },
+  lounge: (scene, rig, say) => new MarioLounge(scene, rig as MarioRig, say),
   flair: (scene, fx, rig) => new MarioFlair(scene, fx, rig as MarioRig),
 };

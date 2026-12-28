@@ -1,4 +1,5 @@
 import { MARIO_LOOK } from '../render/characters/mario/look';
+import { THUMP } from '../render/characters/mario/rig';
 import { CHARACTERS } from '../sim/characters';
 import type { Character } from './types';
 
@@ -14,8 +15,9 @@ export const MARIO: Character = {
   },
   accent: { base: '#e2ad35', light: '#f3d584' },
   greet(audio) {
-    audio.play('clonc', { gain: 0.8 });
-    return 0;
+    // Un golpe de Barra en el suelo.
+    audio.play('clonc', { gain: 0.8, delay: THUMP });
+    return THUMP;
   },
   look: MARIO_LOOK,
 };

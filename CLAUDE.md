@@ -16,7 +16,7 @@ Plan y estado por fases: `docs/PLAN.md`. Licencias: `CREDITS.md` (actualízalo a
 - `npm run retrato -- <carpeta> [vista...]` — Yugen (o la Tañedora o Mario, con `TANIDO_QUIEN=tanedora` o `mario`) quieto con luz de estudio: frente, perfil, espalda, silueta, rostro, brazo y junto a la Tañedora. Dice su alto y sus triángulos
 - `VER=1 npx vitest run tests/balance.test.ts --disable-console-intercept` — cifras de los bots (medias de diez semillas; una sola engaña)
 
-`npm run e2e -- regionTanedora regionYugen` juega La Caída entera en el navegador con el piloto de los tests (`e2e/pilot.ts`), unos cuatro minutos.
+`npm run e2e -- regionTanedora regionYugen regionMario` juega La Caída entera en el navegador con el piloto de los tests (`e2e/pilot.ts`), unos cuatro minutos.
 
 Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación global si no hay local.
 
@@ -43,7 +43,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe.
   - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en `ZONES`), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común por capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
   - `geo.ts` — une primitivas. `Finish` les da cantos, desgaste y suavizado (`WROUGHT`, armas y enemigos); `cached` guarda las mallas por sesión. `enemyParts.ts` — piezas de los Mudos, tres hornadas por semilla.
-  - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Mario: `mario/body.ts`; su Barra se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. Gatos: `mario/catBody.ts` (una malla, cuatro pelajes), `catTroupe.ts` (posturas y dibujo por lotes), `flair.ts` (marcas, cadena del gancho y gigante). `CHARACTER_IDS` lo oculta del selector hasta que estén los menús. `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
+  - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Mario: `mario/body.ts`; su Barra se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. Gatos: `mario/catBody.ts` (una malla, cuatro pelajes), `catTroupe.ts` (posturas y dibujo por lotes), `flair.ts` (marcas, cadena del gancho y gigante). `lounge.ts`, lo que hace en los menús (`Look.lounge`: gato dormido y eructos). `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla y contorno.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
@@ -130,3 +130,5 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Los gatos no tienen cuerpo físico: siguen un camino medido en tiempo y sueltan lo que hacen al dar con una pared o quedarse sin suelo. Por eso no se atascan. Nunca más de seis: los que ya han acabado ceden el sitio, y el gancho (la cadena) los usa a todos. `tests/gatos.test.ts`.
 - Los arañazos usan los mismos `seals` que Yugen (`araña` los deja, `cobra` los gasta con `CLAW_BONUS`), pero sin onda: suman al propio golpe. Los que elevan no cambian su empuje.
 - Los gatos colgados frenan el paso, la embestida y el descanso entre ataques, nunca los tiempos del ataque: el destello debe seguir a 360 ms.
+- `Performer.present()` pone a un personaje en modo menú (portada, selector, Equipo) y es lo único que crea su `Lounge`: en la partida no existe. Solo hace de las suyas con `idle`; un golpe de muestra lo corta, y nunca espera a nadie ni toca la entrada.
+- Mario se hincha solo hacia delante: así la Barra de la espalda no se mueve ni se hunde. `tests/menuMario.test.ts`.

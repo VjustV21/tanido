@@ -46,6 +46,12 @@ export interface Flair {
   update(p: Player, f: PerformerFrame): void;
 }
 
+/** Lo que hace en los menús cuando nadie le pide nada. */
+export interface Lounge {
+  /** `free`: a la vista y sin nada entre manos. */
+  update(p: Player, dt: number, free: boolean): void;
+}
+
 /** Cómo se ve y se mueve un personaje. Lo leen `Performer`, Equipo y el selector. */
 export interface Look {
   rig(scene: Object3D): BodyRig;
@@ -58,6 +64,8 @@ export interface Look {
   lamp: number;
   /** Arma con la que se presenta en el selector. */
   shows: WeaponId;
+  /** Compañía y manías en la portada, el selector y Equipo. */
+  lounge?(scene: Object3D, rig: BodyRig, say: (sound: string) => void): Lounge;
   flair?(scene: Object3D, fx: Effects, rig: BodyRig): Flair;
   /** Hacia dónde barre el golpe que acaba de dar, si es ligero; `null`, si es de los que pesan. */
   sweep?(e: SimEvent, p: Player): number | null;

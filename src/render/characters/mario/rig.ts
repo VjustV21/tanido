@@ -1,9 +1,10 @@
 import { Color, Matrix4, Vector3, type Object3D } from 'three';
-import { clamp, lerp } from '../../../core/math';
+import { clamp, damp, lerp } from '../../../core/math';
 import type { Player } from '../../../sim/player/player';
 import { boneMatrix } from '../../anim/ik';
 import { attackPhase, type Pose } from '../../anim/pose';
 import { BodyRig, Carried, type ArmFrame } from '../../bodyRig';
+import type { Flash } from '../../batch';
 import type { Skin } from '../../clay';
 import type { Effects } from '../../fx/effects';
 import { cached } from '../../geo';
@@ -17,6 +18,11 @@ const TILT = 0.66;
 /** Segundos de calma hasta que la guarda. */
 const CALM = 2.6;
 const SPARK = new Color(1.5, 0.8, 0.3);
+/** Un eructo, en segundos: se hincha, sale y se queda tan ancho. */
+export const BURP = { out: 1.25, quiet: 2.05, end: 4.2 } as const;
+/** Golpe de Barra en el suelo al elegirlo: cuándo suena. */
+export const THUMP = 0.3;
+const BREATH = new Color(0.62, 0.66, 0.5);
 const io = (k: number): number => k * k * (3 - 2 * k);
 
 /** Sitio de la Barra en el pecho: apoyada en la chepa y en los riñones, sin hundirse en ninguna. */
@@ -56,6 +62,12 @@ export class MarioRig extends BodyRig {
   private cue: (cue: string) => void = () => {};
   private rasp = 0;
   private serial = -1;
+  private burpT: number = BURP.end;
+  private thumpT = 9;
+  /** Cuánto se ha hinchado, de 0 a 1, y cuánto tiene la Barra en vilo. */
+  swell = 0;
+  private lifted = 0;
+  private readonly puffed = new Matrix4();
   private readonly bar = new Carried();
   private readonly spike = new Carried();
   private readonly m = new Matrix4();
@@ -111,6 +123,59 @@ export class MarioRig extends BodyRig {
   }
   protected override get clearance(): number {
     return this.weapon === 'barra' && (this.restK > 0 || this.serial >= 0) ? BAR.r : 0.1;
+  }
+
+  // --- En los menús ---------------------------------------------------------
+
+  /** Empieza a eructar, o lo deja a medias. */
+  burp(on: boolean): void {
+    this.burpT = on ? 0 : BURP.end;
+  }
+  override greet(_seconds: number): void {
+    this.thumpT = 0;
+  }
+  protected override quirk(dt: number, o: Pose): void {
+    this.thumpT += dt;
+    this.lifted = this.thumpT < THUMP ? 0.15 * Math.sin(Math.min(1, this.thumpT / (THUMP * 0.72)) * Math.PI * 0.5) * (1 - clamp((this.thumpT / THUMP - 0.72) / 0.28, 0, 1) ** 2) : 0;
+    o.rhy += this.lifted;
+    if (this.burpT >= BURP.end) {
+      this.swell = damp(this.swell, 0, 12, dt);
+      return;
+    }
+    const before = this.burpT;
+    const t = (this.burpT += dt);
+    const { out, quiet, end } = BURP;
+    // Coge aire a tirones.
+    const fill = io(clamp(t / (out - 0.12), 0, 1)) + Math.sin(clamp(t / out, 0, 1) * Math.PI * 5) * 0.05 * (t < out ? 1 : 0);
+    this.swell = Math.max(0, fill * (1 - io(clamp((t - out) / 0.5, 0, 1))));
+    const blow = clamp((t - out) / 0.07, 0, 1) * (1 - io(clamp((t - quiet) / 0.3, 0, 1)));
+    const smug = io(clamp((t - quiet) / 0.35, 0, 1)) * (1 - io(clamp((t - end + 0.5) / 0.5, 0, 1)));
+    const shake = Math.sin(t * 58) * blow;
+    o.cp += -15 * this.swell + 7 * blow - 5 * smug;
+    o.kp += 7 * this.swell - 15 * blow + shake * 1.8 - 5 * smug;
+    o.hy += 0.02 * this.swell - 0.025 * blow;
+    o.hp += 3 * this.swell - 4 * smug;
+    // Mira hacia el otro lado, como si no fuera con él.
+    o.kw += -14 * smug + shake;
+    // La mano izquierda a la barriga, y dos palmaditas al acabar.
+    const hand = io(clamp((t - 0.25) / 0.5, 0, 1)) * (1 - io(clamp((t - end + 0.55) / 0.55, 0, 1)));
+    const pat = smug * Math.abs(Math.sin((t - quiet) * 7.5)) * 0.07;
+    o.lhx = lerp(o.lhx, -0.09, hand);
+    o.lhy = lerp(o.lhy, -0.4, hand);
+    o.lhz = lerp(o.lhz, 0.25 + this.swell * 0.05 + pat, hand);
+    if (blow > 0.3 && Math.floor(before * 14) !== Math.floor(t * 14)) {
+      // El aliento sale de la boca y se deshace delante.
+      const mouth = this.a.set(0, -0.03, 0.15).applyMatrix4(this.mHead).applyMatrix4(this.mRoot);
+      const v = this.b.set(Math.sin(this.yaw), 0.25, Math.cos(this.yaw)).multiplyScalar(0.7).clone();
+      this.fx?.particles.add('puff', mouth, { v, color: BREATH, size: 0.07, grow: 0.22, max: 0.45, drag: 3, alpha: 0.3, rot: t * 7 });
+    }
+  }
+  /** Al hincharse crece hacia delante: la espalda, y lo que lleva en ella, no se mueven. */
+  protected override emit(part: string, local: Matrix4, flash?: Flash): void {
+    if (this.swell < 1e-3 || (part !== 'chest' && part !== 'pelvis')) return super.emit(part, local, flash);
+    const k = this.swell * (part === 'chest' ? 1 : 0.55);
+    this.puffed.makeScale(1 + 0.09 * k, 1 + 0.02 * k, 1 + 0.32 * k).setPosition(0, 0, 0.12 * 0.32 * k);
+    super.emit(part, this.puffed.premultiply(local), flash);
   }
 
   // --- Posturas -------------------------------------------------------------
@@ -270,7 +335,7 @@ export class MarioRig extends BodyRig {
     if (!barred) this.m.multiplyMatrices(this.mChest, this.back);
     else {
       // Al apoyarse, la Barra resbala en la mano hasta dar con el suelo.
-      const slip = dir.y < -0.5 ? clamp((hand.y - BAR.r * 0.5) / -dir.y - BAR.top, 0, 0.32) * this.restK : 0;
+      const slip = dir.y < -0.5 ? clamp((hand.y - this.lifted - BAR.r * 0.5) / -dir.y - BAR.top, 0, 0.32) * this.restK : 0;
       this.a.copy(hand).addScaledVector(dir, slip);
       boneMatrix(this.a, this.b.copy(this.a).addScaledVector(dir, -1), this.wrist.set(0, 0.3, 1), this.m);
     }

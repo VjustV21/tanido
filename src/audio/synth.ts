@@ -21,6 +21,32 @@ const bell = (f: number, len: number) => (t: number): number => {
   return s * 0.3 * Math.min(1, t * 900);
 };
 
+/** Eructo: pulsos graves e irregulares que pasan por una boca que se abre. `gap`: un corte a mitad. */
+const belch = (len: number, pitch: readonly [number, number, number], mouth: readonly [number, number, number], flap: number, gap = 0) => (): Voice => {
+  let phase = 0;
+  let last = 0;
+  let wobble = 0;
+  const [slow, air] = [lowNoise(), lowNoise()];
+  const at = (v: readonly [number, number, number], k: number): number => (k < 0.4 ? v[0] + (v[1] - v[0]) * (k / 0.4) : v[1] + (v[2] - v[1]) * ((k - 0.4) / 0.6));
+  return (t, n) => {
+    const k = Math.min(1, t / len);
+    const x = n();
+    wobble = slow(0.004, x) * 5;
+    phase += at(pitch, k) * (1 + wobble) * (t - last);
+    last = t;
+    const f1 = at(mouth, k);
+    let s = 0;
+    for (let h = 1; h <= 18; h++) {
+      const f = at(pitch, k) * h;
+      s += Math.sin(TAU * phase * h) * (Math.exp(-(((f - f1) / 170) ** 2)) + 0.4 * Math.exp(-(((f - f1 * 2.3) / 260) ** 2)) + 0.35 / h);
+    }
+    // El gorgoteo: la garganta se abre y se cierra a trompicones.
+    const gurgle = 0.55 + 0.45 * Math.max(-1, Math.min(1, Math.sin(TAU * flap * t + wobble * 6) * 1.8));
+    const cut = gap && Math.abs(t - gap) < 0.07 ? 0.12 : 1;
+    return (s * gurgle + air(0.25, x) * 0.7 * gurgle) * cut * Math.min(1, t * 45) * Math.min(1, Math.max(0, (len - t) * 7));
+  };
+};
+
 /**
  * Maullido: una voz de garganta corta que abre la boca y la cierra, «mi-a-u». Los formantes se deslizan
  * por `mouth`, y `pitch` es la curva del tono: con eso basta para que cada gato tenga la suya.
@@ -420,6 +446,11 @@ export const SOUNDS = {
     const chest = lowNoise();
     return (t, n) => low(t, n) + chest(0.05, n()) * env(t, 0.08, 0.5) * 2.2 + sweep(t, 90, 44, 3) * env(t, 0.05, 0.5) * 0.7;
   }),
+  // Cuatro eructos: corto, largo, en dos tiempos y el que termina subiendo.
+  eructo0: def(0.55, 0.55, 0.04, 0.12, belch(0.5, [78, 96, 62], [420, 760, 380], 23)),
+  eructo1: def(1.15, 0.6, 0.03, 0.16, belch(1.1, [62, 84, 46], [360, 820, 330], 17)),
+  eructo2: def(0.95, 0.58, 0.04, 0.14, belch(0.9, [88, 70, 58], [520, 640, 400], 21, 0.36)),
+  eructo3: def(0.8, 0.52, 0.05, 0.14, belch(0.75, [66, 92, 148], [380, 700, 1050], 26)),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

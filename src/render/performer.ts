@@ -9,7 +9,7 @@ import { disposeScene } from './dispose';
 import { Effects, type FeelSink } from './fx/effects';
 import { Scarf } from './fx/scarf';
 import { Trail } from './fx/trail';
-import type { Flair, Look } from './look';
+import type { Flair, Look, Lounge } from './look';
 import { stylized } from './materials';
 
 const NOBODY: ReadonlyMap<number, Vector3> = new Map();
@@ -36,6 +36,9 @@ export class Performer {
   private readonly trail: Trail;
   private readonly scarves: Scarf[];
   private readonly flair: Flair | null;
+  private lounge: Lounge | null = null;
+  /** En los menús: no tiene nada entre manos y puede ir a lo suyo. */
+  idle = false;
   private readonly tmp = new Vector3();
   private heat = 0;
   private stepClock = 0;
@@ -57,6 +60,12 @@ export class Performer {
     const cloth = stylized({ instanced: false, rim: 0.4 });
     this.scarves = look.cloth.map((c) => new Scarf(group, cloth, c));
     this.flair = look.flair?.(group, this.fx, this.rig) ?? null;
+  }
+
+  /** Está en un menú: reposa con el arma y trae a su compañía. */
+  present(drawTime: number): void {
+    this.rig.present(this.look.rest, drawTime);
+    this.lounge = this.look.lounge?.(this.group, this.rig, (sound) => this.onCue(sound)) ?? null;
   }
 
   /** Oscurece cuerpo, armas y telas: 1 es a plena luz. El resplandor propio no cambia. */
@@ -101,6 +110,7 @@ export class Performer {
       s.update(tmp, rig.yaw, p.grounded ? rig.root.y : -99, sdt, this.clock);
     });
     this.flair?.update(p, f);
+    this.lounge?.update(p, dt, this.idle);
     if (sdt > 0) {
       if (p.state === 'suelo' && p.speed > 6 && rig.scrapes && rig.tip.y < rig.root.y + 0.36) fx.drag(rig.tip, rig.yaw);
       if (p.charge > 0.12) fx.chargeUp(rig.tip, p.charge);

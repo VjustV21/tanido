@@ -76,5 +76,10 @@ export const WEAPON_ICON: Record<WeaponId, () => SVGSVGElement> = {
   vigilia: (): SVGSVGElement => svg('0 0 48 48', '<path d="M5 9.5c3-2.5 6-3.5 8.5-1.5L20 31c1.5 6 4 9.5 8 9 4-.5 5-4 5-9"/><path class="lleno" d="m29 31 1-7-5.5-8.5c6 2 12 2 18.5-1L37.5 25l-.5 6.5c-.5 7-3.5 11.5-9 12-6 .5-10-4-11.5-10.5L11.5 11l3.5-1 5.5 21.5c1.2 4.5 3 7 5.5 6.5 2-.3 2.8-3 3-7z"/><path class="grieta" d="m17 20 2.5-.7M18.5 25.5l2.5-.7M30 21l4-1.5"/>'),
   cuerdas: (): SVGSVGElement => svg('0 0 48 48', '<ellipse cx="17" cy="19" rx="11" ry="13"/><ellipse cx="17" cy="19" rx="6.5" ry="8.5"/><path d="M27.5 23c6 2 9.5 6 6.5 10-2 3-6 2-5 6"/><path class="lleno" d="m26.5 38.5 5 .5-1.5 6.5h-2.5z"/><path class="grieta" d="M17 6V2.5M13.5 3h7"/>'),
   barra: (): SVGSVGElement => svg('0 0 48 48', '<path class="lleno" d="M6.5 38.5 37 6.5l4.5 4.2L11 43z"/><ellipse class="grieta" cx="39.3" cy="8.6" rx="3.2" ry="2.1" transform="rotate(43 39.3 8.6)"/><path class="grieta" d="m17.5 30 3.6 1M27 19.5l1.2 4.2"/>'),
-  trigo: (): SVGSVGElement => svg('0 0 48 48', '<path d="M8 45C16 36 23 27 28.5 17"/><path class="lleno" d="M28 18c-4-1-5.5-4.5-4.5-8 3 .5 5.5 3 5.5 6 .2-4 2-8 6-10.5 2.5 3.5 1.5 8-2.5 11 3-1 6-.5 8 1.5-2.5 3-6.5 3.5-9.5 1.5z"/><path class="grieta" d="m35 5.5 2-3.5M37 9l4-3M16 34.500c-1-4-4-6.5-8-7 .5 4 3.5 7 8 7z"/>'),
+  trigo: (): SVGSVGElement => {
+    // Una espiga: tallo, granos a pares y barbas.
+    const grain = (x: number, y: number, a: number): string => `<path class="lleno" style="stroke-width:.5" transform="translate(${x} ${y}) rotate(${a})" d="M0 0c-3.2-2-3.2-6 0-8.5 3.2 2.5 3.2 6.5 0 8.5z"/>`;
+    const pairs = [28, 21, 14].map((y) => grain(22.5, y, -38) + grain(25.5, y, 38)).join('');
+    return svg('0 0 48 48', `<g transform="rotate(34 24 24)"><path d="M24 50V12"/>${pairs}${grain(24, 9.5, 0)}<path class="grieta" d="M16 11 13 3M32 11l3-8M24 0v-6"/></g>`);
+  },
 };

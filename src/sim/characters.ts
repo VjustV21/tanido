@@ -60,8 +60,8 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     dodge: { ms: 250, dist: 5.1, burst: 1.4 }, thaw: { ms: 60, parry: false },
   },
 };
-/** Los que se pueden elegir. A Mario le faltan los menús. */
-export const CHARACTER_IDS: readonly CharacterId[] = (Object.keys(CHARACTERS) as CharacterId[]).filter((id) => id !== 'mario');
+/** Los que se pueden elegir, en el orden del selector. */
+export const CHARACTER_IDS: readonly CharacterId[] = Object.keys(CHARACTERS) as CharacterId[];
 /** Con quien se empieza y a quien pertenecen las partidas de antes de que hubiera más. */
 export const MAIN: CharacterId = 'tanedora';
 

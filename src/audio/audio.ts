@@ -287,6 +287,7 @@ export class AudioEngine {
     if (name === 'recoger') this.play('whip', { gain: 0.4 * gain, rate: 1.5 });
     else if (name === 'tajo' || name === 'tajo pesado') VOICES.meridiana.cut!((n, o) => this.play(n, { ...o, gain: (o?.gain ?? 1) * gain }), name === 'tajo pesado');
     else if (name === 'roce') this.play('scrape', { gain });
+    else if (name.startsWith('eructo')) this.play(name as SoundName, { gain });
   }
 
   onEvent(e: SimEvent): void {

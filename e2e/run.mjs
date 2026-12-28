@@ -99,11 +99,12 @@ const CUERDAS = ['Cadena de cuatro: c1 c2 c3 c4', 'Lazada: c1 clh', 'Molinillo: 
 const MERIDIANA = ['Cadena de cuatro: m1 m2 m3 m4', 'Detonar sellos: ', 'Hora en punto cargada: mh1', 'Cadena pesada: mh1 mh2 mh3', 'Minutero: m1 mlh', 'Rueda de escape: m1 m2 mllh', 'Amanecer: mlaunch', 'Cadena aérea: ma1 ma2 ma3', 'Contraluz: mrelift', 'Caída de la aguja: mplunge mland', 'Sombra: mdodge', 'Contratiempo: mcontra', 'Cadencia: v1 v2 mrel', 'Cadencia en vuelo: va1 marel'];
 const VIGILIA = ['Cadena de cuatro: v1 v2 v3 v4', 'Dejar sellos: ', 'Pedal: vh1', 'Nota larga: vh1 vlarga', 'Soplo: ', 'Glosa: v1 vlh', 'Trémolo: v1 v2 vllh', 'Pedal abierto: vh1 vh2', 'Escala: vlaunch', 'Cadena aérea: va1 va2 va3', 'Arpegio: vrelift', 'Octava baja: vpica', 'Fuga: vdodge', 'Contravoz: vcontra', 'Respuesta: m1 m2 vrel', 'Respuesta en vuelo: ma1 varel'];
 const ACT = Object.fromEntries([...readFileSync(new URL('../src/input/actions.ts', import.meta.url), 'utf8').matchAll(/^  (\w+): (\d+),$/gm)].map((m) => [m[1], Number(m[2])]));
-const asYugen = async (page, weapon) => {
-  await page.evaluate((w) => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'yugen', games: { yugen: { weapon: w } } })), weapon);
+const asPlayer = async (page, id, weapon) => {
+  await page.evaluate(([id, w]) => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: id, games: { [id]: { weapon: w } } })), [id, weapon]);
   await page.reload();
   await page.waitForFunction(() => window.tanido);
 };
+const asYugen = (page, weapon) => asPlayer(page, 'yugen', weapon);
 /** Una partida a medias: combo, enemigos cerca y algo de Resonancia. */
 const BRAWL = 'g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 4, Math.PI); g.camera.snap({ x: 0, y: 0, z: 4 }, Math.PI); g.sim.callEnemies(5);';
 const midCombo = async (page) => {
@@ -141,9 +142,10 @@ const hands = async (page, usePad) => {
 };
 /** Una partida entera: elegir, combatir, cambiar de arma, Equipo, morir, guardar, recargar y continuar. */
 const fullGame = (id, usePad) => async ({ page, shot, errors }) => {
-  const [first, second] = { tanedora: ['badajo', 'cuerdas'], yugen: ['meridiana', 'vigilia'] }[id];
-  const other = id === 'yugen' ? 'tanedora' : 'yugen';
-  const saved = { chosen: other, games: { [other]: { weapon: { tanedora: 'cuerdas', yugen: 'vigilia' }[other] } } };
+  const [first, second] = { tanedora: ['badajo', 'cuerdas'], yugen: ['meridiana', 'vigilia'], mario: ['barra', 'trigo'] }[id];
+  // Está justo a la izquierda en el selector, que da la vuelta.
+  const other = { tanedora: 'mario', yugen: 'tanedora', mario: 'yugen' }[id];
+  const saved = { chosen: other, games: { [other]: { weapon: { tanedora: 'cuerdas', yugen: 'vigilia', mario: 'trigo' }[other] } } };
   await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), saved);
   await page.reload();
   await page.waitForFunction(() => window.tanido);
@@ -287,6 +289,7 @@ const pilotCode = build({ configFile: false, logLevel: 'error', build: { write: 
 const cases = {
   regionTanedora: fullRegion('tanedora'),
   regionYugen: fullRegion('yugen'),
+  regionMario: fullRegion('mario'),
 
   async regionMenus({ page, shot, errors }) {
     // Con mando: empezar, pausar, volver a reunirse, salir, continuar, sala y borrar.
@@ -394,6 +397,8 @@ const cases = {
   partidaTanedoraMando: fullGame('tanedora', true),
   partidaYugen: fullGame('yugen', false),
   partidaYugenMando: fullGame('yugen', true),
+  partidaMario: fullGame('mario', false),
+  partidaMarioMando: fullGame('mario', true),
 
   async tiempoReal({ page, shot }) {
     // Sin modo manual: el bucle de verdad, con teclas sostenidas.
@@ -856,6 +861,35 @@ const cases = {
     await page.evaluate(() => window.tanido.ready);
     await advance(page, 5);
     assert.ok(await st(page, 'g.foyer !== null && g.menu.home === "inicio"'));
+    assert.deepEqual(errors, []);
+  },
+  async equipoMario({ page, errors }) {
+    await asPlayer(page, 'mario', 'barra');
+    await manual(page);
+    await page.getByText('Equipo', { exact: true }).click();
+    await room(page);
+    await advance(page, 60);
+    for (const [down, id] of [[false, 'barra'], [true, 'trigo']]) {
+      if (down) await page.keyboard.press('ArrowDown');
+      await advance(page, 90);
+      assert.equal(await st(page, 'g.showroom.performer.rig.weapon'), id);
+      await page.keyboard.press('KeyE');
+      const list = await playAll(page);
+      console.log(`    ${id}: ${JSON.stringify(list)}`);
+      assert.ok(list.length > 8);
+      await page.keyboard.press('KeyQ');
+    }
+    // Un eructo no estorba: se navega a la vez, y tocar un movimiento lo corta.
+    const L = 'g.showroom.performer';
+    await until(page, '!g.showroom.busy', 300);
+    await advance(page, 40);
+    await page.evaluate(() => { window.tanido.showroom.performer.lounge.next = 0; });
+    await until(page, `${L}.rig.swell > 0.5`, 120);
+    await page.keyboard.press('ArrowUp');
+    await until(page, `${L}.rig.weapon === 'barra'`, 30);
+    await page.locator('.mov').first().click();
+    await until(page, 'g.showroom.acting', 60);
+    await until(page, `${L}.rig.swell < 0.01`, 60);
     assert.deepEqual(errors, []);
   },
   async equipoYugen({ page, shot }) {

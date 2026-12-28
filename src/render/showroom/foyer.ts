@@ -13,8 +13,8 @@ import { BELL_FLOOR, BellRoom } from './bellRoom';
 import type { Stage } from './showroom';
 
 const FOV = 30;
-/** Separación entre personajes y pasos que da el elegido hacia la luz. */
-const GAP = 1.9;
+/** Separación entre personajes, según cuántos sean, y pasos que da el elegido hacia la luz. */
+const gap = (n: number): number => (n > 2 ? 1.55 : 1.9);
 const FRONT = 0.95;
 const BACK = -0.75;
 /** Luz que recibe quien espera su turno. */
@@ -65,10 +65,11 @@ export class Foyer {
       const sim = sims[i]!;
       const performer = new Performer(this.scene, who.look, { shake: () => {}, kick: () => {}, jolt: () => {}, screenFlash: () => {} });
       performer.fx.flashScale = settings.flash * 0.3;
-      performer.rig.present(who.look.rest, 0.28);
+      performer.present(0.28);
+      performer.onCue = (cue) => audio.cue(cue);
       performer.onStep = () => audio.play('step', { gain: 0.5 });
       sim.player.weapon = who.look.shows;
-      const x = (i - (cast.length - 1) / 2) * GAP;
+      const x = (i - (cast.length - 1) / 2) * gap(cast.length);
       sim.player.respawnAt(x, 0.02, who.def.id === chosen ? FRONT : BACK, 0);
       return { who, sim, performer, x, light: who.def.id === chosen ? 1 : DIM };
     });
@@ -146,7 +147,7 @@ export class Foyer {
     for (const a of this.actors) {
       const mine = a.who.def.id === this.chosen;
       if (mine) lead = a;
-      a.performer.group.visible = mine || cast;
+      a.performer.group.visible = a.performer.idle = mine || cast;
       const light = damp(a.light, mine ? 1 : DIM, 6, dt);
       if (Math.abs(light - a.light) > 1e-4) a.performer.shade((a.light = light));
       a.performer.update(a.sim.player, { alpha, dt, sdt: dt });
@@ -159,10 +160,11 @@ export class Foyer {
     lamp.intensity = go(lamp.intensity, lead.who.look.lamp, 6);
     lamp.position.set(go(lamp.position.x, root.x - 0.75, 6), 2.7, go(lamp.position.z, root.z + 1.5, 6));
 
-    want.set(cast ? 0 : root.x, cast ? 0.98 : 1.02, cast ? 0 : root.z);
-    look.set(go(look.x, want.x, 5), go(look.y, want.y, 5), go(look.z, want.z, 5));
+    // Con tres se abre el plano y se deja sitio a la derecha: al último lo acompaña un gato.
     const n = this.actors.length;
-    this.dist = go(this.dist, cast ? 5.6 + n * 0.75 : 5.2, 5);
+    want.set(cast ? (n > 2 ? 0.2 : 0) : root.x, cast ? 0.98 : 1.02, cast ? 0 : root.z);
+    look.set(go(look.x, want.x, 5), go(look.y, want.y, 5), go(look.z, want.z, 5));
+    this.dist = go(this.dist, cast ? 5.6 + n * 0.75 + Math.max(0, n - 2) * 0.75 : 5.2, 5);
     camera.position.set(look.x, look.y + this.dist * 0.05, look.z + this.dist);
     camera.up.set(0, 1, 0);
     camera.lookAt(look);

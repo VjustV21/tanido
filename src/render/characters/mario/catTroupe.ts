@@ -25,6 +25,8 @@ export interface CatPose {
   tail: number;
   curl: number;
   wag: number;
+  /** Párpados: 0 abiertos, 1 cerrados. A medias, mira mal. */
+  lids?: number;
 }
 export const STAND: CatPose = { pitch: 0, roll: 0, lift: 0, long: 1, legs: [0, 0, 0, 0], nod: 0, look: 0, tail: 0.5, curl: 0.3, wag: 0 };
 
@@ -42,6 +44,7 @@ export class CatTroupe {
   /** Dónde han quedado los ojos del último gato de luz. */
   readonly eyes = [new Vector3(), new Vector3()] as const;
   private readonly body = new Matrix4();
+  private readonly head = new Matrix4();
   private readonly m = new Matrix4();
   private readonly tight = new Matrix4();
   private readonly q = new Quaternion();
@@ -69,6 +72,16 @@ export class CatTroupe {
     this.join(CAT.neck, -o.nod - o.pitch * -0.55, o.look, 0, o.long);
     put('cabeza');
     if (light) this.eyes.forEach((v, i) => v.set(i ? -0.032 : 0.032, 0.018, 0.074).applyMatrix4(this.m));
+    if (o.lids && !light) {
+      this.head.copy(this.m);
+      const open = 1 - o.lids;
+      for (const s of [-1, 1]) {
+        const [x, y, z] = CAT.eye;
+        this.tight.compose(this.p.set(s * x, y + open * 0.021, z + 0.0015), this.q.setFromEuler(this.e.set(0, s * 0.42, s * Math.min(0.42, open), 'YXZ')), this.one);
+        this.m.multiplyMatrices(this.head, this.tight);
+        put('parpado');
+      }
+    }
     for (let i = 0; i < 4; i++) {
       const [x, y, z] = i < 2 ? CAT.front : CAT.rear;
       this.join([i % 2 ? -x : x, y, z], -o.legs[i]!, 0, 0, o.long);

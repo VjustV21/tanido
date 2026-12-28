@@ -3,11 +3,11 @@ import { Clay, ball, cord, type Mass } from '../../clay';
 import { Geo } from '../../geo';
 
 /** Piezas de un gato. Las patas y los tramos de cola se repiten. */
-export const CAT_PARTS = ['cuerpo', 'cabeza', 'pata', 'cola'] as const;
+export const CAT_PARTS = ['cuerpo', 'cabeza', 'pata', 'cola', 'parpado'] as const;
 export type CatPart = (typeof CAT_PARTS)[number];
 /** Medidas a escala 1, en metros: del suelo a la cadera, y dónde va cada pieza en el cuerpo. */
 export const CAT = {
-  leg: 0.148, neck: [0, 0.05, 0.175], front: [0.041, -0.02, 0.115], rear: [0.044, -0.012, -0.125], tail: [0, 0.028, -0.178], link: 0.088,
+  leg: 0.148, neck: [0, 0.05, 0.175], front: [0.041, -0.02, 0.115], rear: [0.044, -0.012, -0.125], tail: [0, 0.028, -0.178], link: 0.088, eye: [0.032, 0.018, 0.0635],
 } as const;
 
 const c = (hex: string): Color => new Color(hex);
@@ -70,6 +70,7 @@ const SHAPES: Record<CatPart, Mass> = {
     ],
   },
   pata: { cell: 0.0125, blend: 0.012, lumps: [cord('x', [[0, 0.012, 0, 0.029], [0, -0.06, 0.004, 0.021], [0, -0.122, -0.002, 0.0175]], FUR.sand), ball('x', [0, -0.131, 0.014], [0.023, 0.0165, 0.03], FUR.sand)] },
+  parpado: { cell: 0.0075, blend: 0.004, lumps: [ball('x', [0, 0, 0], [0.0215, 0.0215, 0.0135], FUR.sand)] },
   cola: { cell: 0.0125, blend: 0.008, lumps: [cord('x', [[0, 0, 0, 0.0165], [0, CAT.link, 0, 0.0155]], FUR.sand)] },
 };
 
@@ -86,6 +87,13 @@ function face(): BufferGeometry {
   return g.build(true);
 }
 
+/** El borde del párpado: cerrado, es una raya; a medio bajar, el ceño. */
+function lash(): BufferGeometry {
+  const g = new Geo({ bevel: 0, crease: 1.2 });
+  g.box(0.037, 0.0052, 0.008, FUR.black, { at: [0, -0.0125, 0.0095] });
+  return g.build(true);
+}
+
 export type CatGeos = Record<`${CatPart}${number}`, BufferGeometry>;
 /** Cuatro pelajes sobre una sola malla: comparten vértices, normales e índices, y solo cambia el color. */
 export function buildCats(): CatGeos {
@@ -93,6 +101,7 @@ export function buildCats(): CatGeos {
   for (const part of CAT_PARTS) {
     const clay = new Clay(new Map([['x', new Matrix4()]])).add(SHAPES[part]);
     if (part === 'cabeza') clay.pin('x', face());
+    if (part === 'parpado') clay.pin('x', lash());
     const { geometry: g } = clay.build();
     const [p, glow, base] = [g.getAttribute('position'), g.getAttribute('glow'), g.getAttribute('color')];
     // Lo que el modelado oscurece en los pliegues se conserva: es proporción sobre el color de partida.
@@ -101,7 +110,7 @@ export function buildCats(): CatGeos {
     COATS.forEach((paint, k) => {
       const tint = new Float32Array(p.count * 3);
       for (let i = 0; i < p.count; i++) {
-        const col = glow.getX(i) > 0 ? EYES[k]! : furry(i) ? paint(part, p.getX(i), p.getY(i), p.getZ(i)).clone().multiplyScalar(own(i)) : new Color(base.getX(i), base.getY(i), base.getZ(i));
+        const col = glow.getX(i) > 0 ? EYES[k]! : furry(i) ? (part === 'parpado' ? paint('cabeza', CAT.eye[0], 0.02, 0.05) : paint(part, p.getX(i), p.getY(i), p.getZ(i))).clone().multiplyScalar(own(i)) : new Color(base.getX(i), base.getY(i), base.getZ(i));
         col.toArray(tint, i * 3);
       }
       const q = new BufferGeometry();

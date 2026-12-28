@@ -261,6 +261,9 @@ export abstract class BodyRig {
   /** Tiñe lo propio con el color de la estela, según la Resonancia. */
   tint(_edge: Color, _k: number): void {}
 
+  /** Manías: lo último que toca la postura, por encima del reposo. */
+  protected quirk(_dt: number, _o: Pose): void {}
+
   /** Está presentándose: el reposo espera. */
   protected get greeting(): boolean {
     return false;
@@ -301,6 +304,7 @@ export abstract class BodyRig {
     this.target(p, t, dt, this.pose);
     this.adorn(p, t, dt, this.pose);
     if (this.rest) this.settle(p, dt, this.rest[this.weapon] ?? {}, this.pose);
+    this.quirk(dt, this.pose);
     if (this.blend < 1) {
       this.blend = Math.min(1, this.blend + dt / this.blendTime);
       blendFrom(this.from, this.blend * (2 - this.blend), this.pose);
