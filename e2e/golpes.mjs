@@ -16,7 +16,7 @@ const YUGEN = {
 const YUGEN_SCENES = ['y-rostro', 'y-boca', 'y-reposo', 'y-espalda', 'y-carrera', 'y-carrera-saxo', 'y-relevo', 'y-carga', 'y-cancela', 'y-cancela-saxo', 'y-gancho', 'y-gancho-saxo', 'y-sellos', 'y-repique', 'y-repique-saxo', 'y-paso', 'y-paso-saxo', 'y-tambaleo', 'y-caida', 'y-esquiva', 'y-esquiva-saxo', 'y-pared', 'y-pared-saxo'];
 const SCENES = ['reposo', 'carrera', 'saque', 'combo', 'combo-aereo', 'atraccion', 'gancho-trae', 'gancho-va', 'relevo', 'cancelaciones'];
 const MARIO = ['m-andares', 'm-tierra', 'm-aire', 'm-gatos', 'm-cadena', 'm-eructo', 'm-pelajes'];
-const INA = ['i-armas'];
+const INA = ['i-armas', 'i-oni'];
 const all = [...SCENES, ...MARIO, ...INA, ...WHIPS, ...YUGEN_SCENES, ...YUGEN.meridiana, ...YUGEN.vigilia];
 const wanted = only.length ? all.filter((n) => only.some((o) => n === o || YUGEN[o]?.includes(n) || (o === 'cuerdas' && (SCENES.includes(n) || WHIPS.includes(n))) || (o.endsWith('*') && n.startsWith(o.slice(0, -1))))) : all;
 
@@ -206,6 +206,13 @@ run['i-armas'] = `L.wide=6; const p=g.sim.player; const near=(w=2.3,y=0.98)=>{L.
   hit('rfan',[1.5],{dist:4},0.9,3.6); hit('rlaunch',[1.5]);
   L.reset({w:'penultima',foe:null}); L.move=[0,-1]; L.press('dodge'); L.step(6); look(1.3); near(3); L.snap('esquiva'); L.move=null;
   L.reset({w:'penultima',dist:9,foe:'muneco'}); L.press('hook'); L.until(()=>p.pos.z<3,60); L.step(2); look(1.3); L.focus={x:0,y:0,z:2.5}; near(5.5); L.snap('aparece');`;
+// Frenetismo: aparición, brazos, tiros, lo que se aparta y el final.
+run['i-oni'] = `L.wide=4; const p=g.sim.player; let clear=true; const S=(n)=>{if(clear)g.performer.flair.oni.uniforms.uVeil.value=0.9; L.snap(n);}; const near=(w=2.6,y=1.7)=>{L.dist=9;L.fov=2*Math.atan(w/2/9)*57.3;L.high=y;}; const look=(a)=>{L.views=[['',a]];};
+  const wake=(o={})=>{L.reset({w:'penultima',dist:3.2,...o}); g.sim.repique.charge=1; L.press('burst'); L.until(()=>g.sim.oni.on,90);};
+  L.reset({w:'penultima',foe:null}); g.sim.repique.charge=1; L.press('burst'); look(0.45); L.step(36); near(3.6,1.8); S('aparece'); L.until(()=>g.sim.oni.on,60); L.step(40); look(0.35); near(3.8,2); S('de frente'); look(2.6); S('de espaldas'); look(0.12); near(0.5,1.66); S('ojos');
+  wake(); L.step(30); look(1); near(5,1.9); L.press('light'); L.until(()=>g.sim.oni.cuts.length>0,40); S('corta Ina'); for(const n of [4,4,3,3]){L.step(n); S('+'+n);}
+  clear=false; wake({dist:4}); L.dist=6.6; L.fov=60; L.high=1.35; look(Math.PI); L.step(40); S('desde la cámara'); L.foe.fsm.go('ataque'); L.step(18); S('con aviso');
+  clear=true; wake({dist:4}); L.step(140); g.sim.oni.left=2; L.until(()=>p.state==='final',10); look(0.6); near(6,1.9); L.step(33); S('final'); L.step(3); S('+3');`;
 for (const name of wanted) {
   const url = await page.evaluate((src) => {
     const L = window.lam;

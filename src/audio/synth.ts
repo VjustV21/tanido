@@ -563,6 +563,22 @@ export const SOUNDS = {
     const k = t - 0.235;
     return k > 0 ? s + (n() + Math.sin(TAU * 900 * k)) * env(k, 0.0005, 0.018) : s;
   }),
+  // El Oni: dos gargantas a la vez, una octava por debajo de cualquiera, y un coro de metal que se abre al final.
+  oni: def(2, 1.05, 0.02, 0.6, () => {
+    const [chest, air] = [lowNoise(), lowNoise()];
+    let [a, b, last] = [0, 0, 0];
+    return (t, n) => {
+      const x = n();
+      const open = Math.min(1, t / 0.5) ** 2 * Math.exp(-Math.max(0, t - 0.9) / 0.4);
+      const f = 36 + 22 * Math.min(1, t / 0.8) + chest(0.01, x) * 120;
+      a += f * (t - last);
+      b += f * 1.498 * (t - last);
+      last = t;
+      const throat = Math.tanh(((1 - 2 * (a % 1)) + (1 - 2 * (b % 1)) * 0.6) * (1.4 + Math.sin(TAU * 19 * t) * 0.6));
+      const choir = (Math.sin(TAU * 311 * t) + Math.sin(TAU * 466 * t) * 0.7 + Math.sin(TAU * 739 * t) * 0.4) * Math.min(1, t / 0.9) ** 3;
+      return (throat * 0.9 + air(0.2, x) * 1.1 + choir * 0.14) * open;
+    };
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

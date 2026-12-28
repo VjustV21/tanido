@@ -22,11 +22,14 @@ export const VAINA = {
 export const ECO = {
   max: 6,
   /** Cada eco vale más cuantos más haya. */
-  each: 7,
-  more: 1.1,
+  each: 14,
+  more: 1.5,
   guard: 1.2,
   /** Desde cuántos levanta a los ligeros y para el tiempo un instante. */
   full: 6,
+  /** A quien no lleva ecos y está pegado a uno que estalla: metros y parte del daño, una sola vez. */
+  near: 3.2,
+  splash: 0.6,
 } as const;
 export const echoCut = (n: number): HitWindow => {
   const damage = Math.round(n * (ECO.each + ECO.more * (n - 1)));

@@ -1,5 +1,6 @@
 import { INA_LOOK } from '../render/characters/ina/look';
 import { CHARACTERS } from '../sim/characters';
+import { FRENETISMO } from '../sim/combat/frenetismo';
 import { ECO, TAMBOR } from '../sim/combat/tambor';
 import type { Portrait } from '../render/showroom/portraits';
 import type { Character } from './types';
@@ -15,7 +16,7 @@ export const INA: Character = {
     difficulty: { level: 3, word: 'Experta' },
     intro: 'Colecciona finales. Nadie recuerda haber visto a Ina con prisa, ni haber visto cómo llegó hasta aquí.',
     relay: `Cada bala de Última deja un eco, hasta ${ECO.max}. Cambia en mitad del combo y envaina Penúltima: estallan todos.`,
-    repique: `una sombra repite tus golpes, nada te interrumpe y curas el doble`,
+    repique: `Frenetismo: un segundo intocable y, durante ${FRENETISMO.ms / 1000}, un Oni a su espalda. Repite cada corte, dispara solo y todo rompe guardias. Al acabar, o al pulsar otra vez, envaina y estallan todos los ecos.`,
   },
   accent: { base: '#8f6bff', light: '#d3c8ff', wall: [0.118, 0.05, 0.678] },
   portrait: FACE,

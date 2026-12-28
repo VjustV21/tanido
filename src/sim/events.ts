@@ -40,6 +40,15 @@ export type SimEvent =
   /** Pano ruge; `bear`, el oso lo envuelve o se va. */
   | { type: 'bearStart'; pos: Vec3 }
   | { type: 'bear'; on: boolean; pos: Vec3 }
+  /** Ina baja la cabeza; `oni`, ya pelea a su espalda o se deshace. */
+  | { type: 'oniStart'; pos: Vec3 }
+  | { type: 'oni'; on: boolean; pos: Vec3 }
+  /** Las katanas del Oni repiten un corte; sus revólveres disparan (`side`: 1, el izquierdo). */
+  | { type: 'oniCut'; pos: Vec3; yaw: number }
+  | { type: 'oniShot'; pos: Vec3; yaw: number; side: 0 | 1 }
+  /** Empieza el final; `oniStrike`, los cuatro brazos a la vez. */
+  | { type: 'oniFinale'; pos: Vec3 }
+  | { type: 'oniStrike'; pos: Vec3; radius: number }
   /** Alguien queda enterrado hasta la cintura, o sale (`on` falso). */
   | { type: 'buried'; targetId: number; on: boolean; pos: Vec3 }
   /** Lo tiene agarrado. `dug`: lo ha arrancado del suelo. */
@@ -63,7 +72,7 @@ export type SimEvent =
   /** Onda que sale; `waveEnd`, que se apaga contra algo. */
   | { type: 'waveOut'; pos: Vec3; yaw: number; attack: string }
   /** `rock`: no se apaga, se hace pedazos. */
-  | { type: 'waveEnd'; pos: Vec3; yaw: number; rock?: boolean; bullet?: boolean }
+  | { type: 'waveEnd'; pos: Vec3; yaw: number; rock?: boolean; bullet?: boolean; oni?: boolean }
   /** Ina dispara: `left`, balas que quedan. `last`, la que pega el doble. */
   | { type: 'gunshot'; pos: Vec3; yaw: number; attack: string; left: number; last: boolean }
   /** Empieza a recargar o ya está. */

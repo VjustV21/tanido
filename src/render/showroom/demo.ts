@@ -28,8 +28,9 @@ export class Demo {
 
   constructor(private readonly p: Player, private readonly combo: Combo | null, private readonly from: WeaponId, private readonly onParry: (pos: Vec3) => void) {
     this.serial = p.attackSerial;
-    // Un oso de la muestra anterior no se cuela en esta.
+    // Un oso o un Oni de la muestra anterior no se cuela en esta.
     p.sim.bear.clear();
+    p.sim.oni.clear();
     if (!combo) this.phase = 'acaba';
   }
 
@@ -66,6 +67,7 @@ export class Demo {
         this.still = p.state === 'suelo' ? this.still + 1 : 0;
         if (this.still <= (combo ? 9 : 0) || this.quiet(f)) break;
         p.sim.bear.clear();
+        p.sim.oni.clear();
         this.go('vuelve');
         break;
       case 'vuelve': {

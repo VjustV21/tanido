@@ -114,8 +114,8 @@ export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', se
         }
       }
       // El eructo es para grupos: con el medidor lleno espera a tener a tres cerca, o a quien aguante de verdad.
-      const worth = d.sim.character.echo !== null || d.sim.bear.on || near.filter((e) => e.foe && !e.poison && distXZ(e.pos, p.pos) < 9 && e.hp > e.def.hp * 0.4).length >= 3 || (foe.def.rank === 'élite' && distXZ(foe.pos, p.pos) < 9);
-      if (d.sim.repique.charge >= 1 && worth && !d.sim.bear.on && hand !== 'machacón') press.push('burst');
+      const worth = d.sim.character.echo !== null || d.sim.bear.on || d.sim.oni.out || near.filter((e) => e.foe && !e.poison && distXZ(e.pos, p.pos) < 9 && e.hp > e.def.hp * 0.4).length >= 3 || (foe.def.rank === 'élite' && distXZ(foe.pos, p.pos) < 9);
+      if (d.sim.repique.charge >= 1 && worth && !d.sim.bear.on && !d.sim.oni.out && hand !== 'machacón') press.push('burst');
     }
     // Reacción al destello, con un fallo de cada cuatro. Quien machaca no mira.
     if (hand !== 'machacón') {
@@ -140,6 +140,6 @@ export async function campaign(hand: Hand, difficulty: Difficulty = 'normal', se
   const total = inRank.reduce((a, b) => a + b, 0);
   return {
     done: !d.sim.waves.active, wave: d.sim.waves.index, time: n / 60, finale: (n - last) / 60, minHp, deaths, swings, landed, damage, own, hits: d.count('playerHit'), peak: d.sim.style.peak,
-    repiques: d.log.filter((e) => e.type === 'burp' || (e.type === 'bear' && e.on) || (e.type === 'repique' && e.on)).length, ranks: inRank.map((r) => Math.round((r / total) * 100)),
+    repiques: d.log.filter((e) => e.type === 'burp' || ((e.type === 'bear' || e.type === 'oni') && e.on) || (e.type === 'repique' && e.on)).length, ranks: inRank.map((r) => Math.round((r / total) * 100)),
   };
 }

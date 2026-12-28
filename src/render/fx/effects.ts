@@ -251,12 +251,18 @@ export class Effects {
         break;
       case 'burpStart':
       case 'bearStart':
+      case 'oniStart':
         feel.kick(-4);
         break;
       case 'burp':
         feel.shake(0.85);
         feel.kick(6);
         break;
+      case 'oniStrike':
+        feel.shake(0.8);
+        feel.kick(6);
+        break;
+      case 'oni':
       case 'bear':
         if (!e.on) break;
         feel.shake(0.7);

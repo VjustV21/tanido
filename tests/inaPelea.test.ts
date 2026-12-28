@@ -5,7 +5,9 @@ import type { ActionName } from '../src/input/actions';
 import { attackById } from '../src/sim/combat/arsenal';
 import { ECO, TAMBOR, VAINA, echoCut } from '../src/sim/combat/tambor';
 import type { CharacterId } from '../src/sim/characters';
+import type { WeaponId } from '../src/sim/combat/types';
 import type { EnemyId } from '../src/sim/enemies/defs';
+import { campaign } from './bots';
 import { Driver, FLAT } from './helpers';
 
 async function ring(weapon: 'penultima' | 'ultima', dist = 2, kind: EnemyId = 'pabilo') {
@@ -212,4 +214,80 @@ describe('ecos y movilidad', () => {
     expect(await hurt('ina')).toBeCloseTo((await hurt('tanedora')) * 1.3);
     for (const id of ['k1', 'k3', 'kh1', 'kcarga', 'r1', 'rh1', 'rfan']) expect([attackById(id).armor, attackById(id).poise]).toEqual([undefined, undefined]);
   });
+});
+
+/** Daño por segundo a quien no se defiende, en doce segundos. `play` pulsa lo que toque en cada tick. */
+async function rate(who: CharacterId, weapon: WeaponId, foes: number, play: (d: Driver, t: number) => void): Promise<number> {
+  const d = await Driver.create(FLAT, 7, who);
+  d.sim.debug.freezeAi = true;
+  const all = Array.from({ length: foes }, (_, i) => d.enemy('pabilo', (i - (foes - 1) / 2) * 1.9, 2.6));
+  d.run(50);
+  // Aguantan lo que les echen, y siempre a tiro.
+  for (const e of all) e.hp = 1e6;
+  const homes = all.map((e) => ({ x: e.pos.x, z: e.pos.z }));
+  d.sim.player.weapon = weapon;
+  for (let t = 0; t < 720; t++) {
+    all.forEach((e, i) => Object.assign(e.pos, homes[i]!));
+    play(d, t);
+  }
+  return d.log.reduce((x, e) => x + (e.type === 'hit' ? e.damage : 0), 0) / 12;
+}
+/** Seis balas, cambio, y el corte cargado suelto al brillar la vaina: al cerrarse estallan los seis ecos. */
+function sharp(): (d: Driver) => void {
+  let charging = false;
+  let cut = false;
+  return (d) => {
+    const p = d.sim.player;
+    if (charging) {
+      if (p.attack && (p.attack.id === 'kh1' || (p.attack.id === 'kcarga' && p.charge < 1))) return d.tick();
+      d.release('heavy');
+      charging = false;
+      cut = true;
+      return d.tick();
+    }
+    if (p.weapon === 'ultima') return p.ammo === 0 ? ((cut = false), d.tick('swap')) : d.sim.tick % 7 ? d.tick() : d.tick('light');
+    if (cut) return p.blade || p.ammo < 6 ? d.tick() : d.tick('swap');
+    if (p.state === 'ataque') return d.tick();
+    d.hold('heavy');
+    charging = true;
+    d.tick('heavy');
+  };
+}
+const loop = (...keys: ActionName[]) => (d: Driver, t: number): void => (t % 9 ? d.tick() : d.tick(keys[(t / 9) % keys.length]!));
+
+describe('Ina: equilibrio', () => {
+  it('con precisión hace más daño que nadie; a botonazos, menos', async () => {
+    const out: Record<string, number[]> = {};
+    for (const n of [1, 3]) {
+      const add = async (id: string, v: Promise<number>): Promise<void> => void (out[id] ??= []).push(Math.round(await v));
+      await add('precisa', rate('ina', 'ultima', n, sharp()));
+      await add('sin mirar', rate('ina', 'penultima', n, loop('light')));
+      await add('variada', rate('ina', 'penultima', n, loop('light', 'light', 'heavy')));
+      await add('tañedora', rate('tanedora', 'badajo', n, loop('light', 'light', 'heavy')));
+      await add('yugen', rate('yugen', 'meridiana', n, loop('light', 'light', 'heavy')));
+      await add('mario', rate('mario', 'barra', n, loop('light', 'light', 'heavy')));
+    }
+    if (process.env['VER']) console.log(out);
+    for (const i of [0, 1]) {
+      const [best, blind] = [out['precisa']![i]!, out['sin mirar']![i]!];
+      for (const id of ['tañedora', 'yugen', 'mario']) expect(best, id).toBeGreaterThan(out[id]![i]! * 1.15);
+      expect(best).toBeGreaterThan(blind * 1.25);
+      expect(blind).toBeLessThan(out['tañedora']![i]!);
+    }
+  }, 60000);
+
+  it('termina las oleadas sin morir y sin ser la más rápida si no aprovecha los ecos; machacar le sale caro', async () => {
+    const run = async (hand: 'dos armas' | 'machacón', who: CharacterId) => {
+      const all = await Promise.all([101, 202, 303, 404].map((s) => campaign(hand, 'normal', s, 400, who)));
+      const mean = (f: (r: (typeof all)[number]) => number): number => all.reduce((x, r) => x + f(r), 0) / all.length;
+      return { done: all.every((r) => r.done), time: mean((r) => r.time), minHp: mean((r) => r.minHp), deaths: mean((r) => r.deaths) };
+    };
+    const [ina, base] = [await run('dos armas', 'ina'), await run('dos armas', 'tanedora')];
+    const [mash, baseMash] = [await run('machacón', 'ina'), await run('machacón', 'tanedora')];
+    if (process.env['VER']) console.log({ ina, base, mash, baseMash });
+    expect([ina.done, ina.deaths]).toEqual([true, 0]);
+    expect(ina.time).toBeGreaterThan(base.time);
+    expect(ina.time).toBeLessThan(base.time * 1.3);
+    expect(mash.minHp).toBeLessThan(baseMash.minHp);
+  }, 60000);
 });

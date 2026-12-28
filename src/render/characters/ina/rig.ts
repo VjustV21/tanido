@@ -1,5 +1,7 @@
 import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three';
 import { clamp, damp, lerp } from '../../../core/math';
+import { ticks } from '../../../core/time';
+import { FRENETISMO } from '../../../sim/combat/frenetismo';
 import type { WeaponId } from '../../../sim/combat/types';
 import type { SimEvent } from '../../../sim/events';
 import type { Player } from '../../../sim/player/player';
@@ -67,6 +69,7 @@ export class InaRig extends BodyRig {
   readonly guardAt = new Vector3();
   /** Brillo de los ojos tras los cristales, de 0 a 1. */
   gleam = 0;
+  readonly eyes = [new Vector3(), new Vector3()] as const;
   private readonly m = new Matrix4();
   private readonly w = new Matrix4();
   private readonly n = new Matrix4();
@@ -124,7 +127,7 @@ export class InaRig extends BodyRig {
   }
   /** Su gancho es un disparo: siempre con Última. */
   protected override wields(p: Player): WeaponId {
-    return p.state === 'gancho' ? GUN : super.wields(p);
+    return p.state === 'gancho' ? GUN : p.state === 'final' ? 'penultima' : super.wields(p);
   }
   override onEvent(e: SimEvent): void {
     super.onEvent(e);
@@ -189,6 +192,7 @@ export class InaRig extends BodyRig {
     this.fresh = false;
     this.spun = damp(this.spun, this.spin, 16, dt);
     this.cutting = cut !== null;
+    this.gleam = damp(this.gleam, p.sim.oni.out || p.state === 'frenetismo' ? 1 : 0, 6, dt);
   }
 
   protected override stance(p: Player): string {
@@ -223,6 +227,20 @@ export class InaRig extends BodyRig {
         }
         break;
       }
+      case 'frenetismo': {
+        // Baja la cabeza, nada más; en los últimos instantes la levanta.
+        const t = p.fsm.t / ticks(FRENETISMO.wake);
+        const down = smooth(t * 5) * (1 - smooth((t - 0.8) / 0.2));
+        Object.assign(o, base);
+        o.kp += 34 * down;
+        o.cp += 9 * down;
+        o.hy -= 0.03 * down;
+        break;
+      }
+      case 'final':
+        Object.assign(o, STANCES.desenvaina.pose, { hy: -0.05, two: 0, az: 10, el: 30, rhx: -0.1, rhy: -0.42, rhz: 0.34 });
+        o.kp += 14 * p.sheathing;
+        break;
       case 'esquiva': {
         const back = Math.cos(p.dodgeYaw - p.yaw) < 0 ? -1 : 1;
         Object.assign(o, base, { hy: -0.12, hp: 12 * back, cp: 4 * back, kp: -10 * back, rz: -0.34 * back, fz: 0.3 * back, rx: -0.14, fx: 0.14 });
@@ -425,8 +443,9 @@ export class InaRig extends BodyRig {
     this.tip.set(0, PENULTIMA.tip, sori(PENULTIMA.tip)).applyMatrix4(blade).applyMatrix4(this.mRoot);
     this.neck.set(0, 0.42, sori(0.42)).applyMatrix4(blade).applyMatrix4(this.mRoot);
     this.skirt();
-    this.emit('iris', this.mHead, this.gleam > 0 ? { r: 0.75 * this.gleam, g: 0.4 * this.gleam, b: 1.7 * this.gleam, boost: this.gleam * 2 } : undefined);
+    this.emit('iris', this.mHead, this.gleam > 0 ? { r: 0.6 * this.gleam, g: 0.28 * this.gleam, b: 1.9 * this.gleam, boost: 0 } : undefined);
     this.w.multiplyMatrices(this.mRoot, this.mHead);
+    this.eyes.forEach((v, i) => v.set((i ? 1 : -1) * EYE[0], EYE[1], EYE[2]).applyMatrix4(this.w));
     for (const p of this.panes) p.matrix.copy(this.w), (p.matrixWorldNeedsUpdate = true);
   }
   private readonly blade = new Matrix4();
@@ -497,4 +516,6 @@ const IN_HAND = new Matrix4().makeRotationZ(Math.PI).setPosition(0, -SKELETON.fo
 const IN_HAND_BACK = IN_HAND.clone().invert();
 /** Del espacio de la mano al de la katana: la hoja sale por el pulgar y el filo cae del lado de los dedos. */
 const BLADE_IN_HAND = new Matrix4().makeBasis(new Vector3(1, 0, 0), new Vector3(0, 0, 1), new Vector3(0, -1, 0)).setPosition(0, -SKELETON.fore, -GRIP);
+/** Delante de cada pupila, en la cabeza. */
+const EYE = [0.036, 0.0805, 0.1095] as const;
 const IN_FRAME = new Matrix4().makeTranslation(0, DRUM.y, DRUM.z);

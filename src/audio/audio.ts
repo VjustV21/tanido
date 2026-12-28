@@ -367,6 +367,29 @@ export class AudioEngine {
         if (e.on) this.play('quake', { gain: 0.9 });
         else this.play('toll', { rate: 0.8, gain: 0.5 });
         break;
+      case 'oniStart':
+        this.play('inhala', { gain: 0.7, rate: 0.8 });
+        this.play('oni', { delay: 0.12 });
+        break;
+      case 'oni':
+        if (e.on) this.play('bigToll', { gain: 0.7, rate: 0.7 });
+        else this.play('toll', { rate: 0.7, gain: 0.4 });
+        break;
+      case 'oniCut':
+        this.play('filo', { at: e.pos, gain: 0.75, rate: 0.62 });
+        break;
+      case 'oniShot':
+        this.play('disparo', { at: e.pos, gain: 0.42, rate: 0.68 });
+        break;
+      case 'oniFinale':
+        this.play('filo', { gain: 1, rate: 0.8 });
+        this.play('inhala', { gain: 0.6, rate: 1.5, delay: 0.1 });
+        break;
+      case 'oniStrike':
+        this.play('disparo', { gain: 1, rate: 0.55 });
+        for (let i = 0; i < 4; i++) this.play('filo', { gain: 1.1, rate: 0.55 + i * 0.12, delay: i * 0.03 });
+        this.play('quake', { gain: 0.8 });
+        break;
       case 'buried':
         this.play('dig', { at: e.pos, gain: e.on ? 1.1 : 0.7, rate: e.on ? 0.85 : 1.15 });
         break;

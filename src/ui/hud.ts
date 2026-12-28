@@ -140,10 +140,10 @@ export class Hud {
     const p = sim.player;
     this.arms.forEach((a, i) => a.classList.toggle('activa', sim.character.weapons[i] === p.weapon));
     this.charge.style.transform = `scaleX(${repique.charge.toFixed(4)})`;
-    this.life.classList.toggle('suena', repique.active || sim.bear.on);
+    this.life.classList.toggle('suena', repique.active || sim.bear.on || sim.oni.out);
     const b = this.s.bindings.burst;
     const key = this.device === 'mando' ? padName(b.pad) : keyName(b.key);
-    const text = repique.active ? 'Repique' : sim.bear.on ? 'Aura de Oso' : repique.ready ? `Repique: ${key}` : '';
+    const text = repique.active ? 'Repique' : sim.bear.on ? 'Aura de Oso' : sim.oni.out || p.state === 'frenetismo' ? 'Frenetismo' : repique.ready ? `Repique: ${key}` : '';
     if (this.call.textContent !== text) this.call.textContent = text;
     this.call.classList.toggle('lleno', repique.charge >= 1);
     this.goldK = damp(this.goldK, repique.active ? 0.55 : 0, 5, dt);

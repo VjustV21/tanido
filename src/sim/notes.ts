@@ -27,6 +27,8 @@ export interface Wave {
   left: number;
   range: number;
   target: Enemy | null;
+  /** Bala del Oni: no es un golpe de Ina. */
+  oni: boolean;
   /** Lo comparten las ondas de la misma nota. */
   done: Set<number>;
 }
@@ -50,10 +52,19 @@ export class NoteField {
       pos.y = p.pos.y + (w.bullet ? MUZZLE : MOUTH);
       pos.z = p.pos.z + Math.cos(p.yaw) * 0.5;
       copy(it.prev, pos);
-      this.items.push(Object.assign(it, { id: this.next++, attack: def.id, serial: p.attackSerial, hit, yaw, rise: 0, left: w.range, range: w.range, target: this.aim(p, yaw), done }));
+      this.items.push(Object.assign(it, { id: this.next++, attack: def.id, serial: p.attackSerial, hit, yaw, rise: 0, left: w.range, range: w.range, target: this.aim(p, yaw), oni: false, done }));
       // La bala ya se anuncia sola (`gunshot`).
       if (!w.bullet) this.sim.emit({ type: 'waveOut', pos: v3(pos.x, pos.y, pos.z), yaw, attack: def.id });
     }
+  }
+
+  /** Una bala que no dispara Ina, sino el Oni, desde donde tenga el revólver. */
+  shoot(from: Vec3, yaw: number, hit: HitWindow, target: Enemy): void {
+    const it = this.spare.pop() ?? ({ pos: v3(), prev: v3() } as Wave);
+    copy(it.pos, from);
+    copy(it.prev, from);
+    const { range } = hit.wave!;
+    this.items.push(Object.assign(it, { id: this.next++, attack: '', serial: 0, hit, yaw, rise: 0, left: range, range, target, oni: true, done: new Set<number>() }));
   }
 
   /** En abanico, cada onda busca a quien tenga más cerca de su rumbo; de frente, al objetivo. */
@@ -105,6 +116,10 @@ export class NoteField {
     w.left -= step;
     for (const e of sim.enemies) {
       if (!e.alive || e.immune || w.done.has(e.id) || !this.touches(w, e, def.radius)) continue;
+      if (w.oni) {
+        sim.oni.land(e, w.hit, w.yaw, w.id);
+        return this.fade(w);
+      }
       const p = sim.player;
       if (e.def.brain !== 'campana') p.heal(healFor(w.hit.power, w.done.size));
       w.done.add(e.id);
@@ -120,7 +135,7 @@ export class NoteField {
     return distXZ(w.pos, e.pos) < r + e.radius;
   }
   private fade(w: Wave): false {
-    this.sim.emit({ type: 'waveEnd', pos: v3(w.pos.x, w.pos.y, w.pos.z), yaw: w.yaw, ...(w.hit.wave!.rock && { rock: true }), ...(w.hit.wave!.bullet && { bullet: true }) });
+    this.sim.emit({ type: 'waveEnd', pos: v3(w.pos.x, w.pos.y, w.pos.z), yaw: w.yaw, ...(w.hit.wave!.rock && { rock: true }), ...(w.hit.wave!.bullet && { bullet: true }), ...(w.oni && { oni: true }) });
     return false;
   }
 }

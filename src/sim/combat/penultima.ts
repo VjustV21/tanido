@@ -19,7 +19,7 @@ const list: AttackDef[] = [
   {
     id: 'k1', name: 'Primera', weapon: 'penultima', step: 1,
     startup: 80, active: 70, recovery: 270,
-    hits: [light({ shape: arc(3, 80), damage: 12 })],
+    hits: [light({ shape: arc(3, 80), damage: 15 })],
     cancel: { attack: 170, jump: 150, parry: 0, move: 290 },
     next: { light: 'k2', heavy: 'klh' },
     lunge: { from: 0, to: 95, dist: 1.1, magnet: 3 },
@@ -27,7 +27,7 @@ const list: AttackDef[] = [
   {
     id: 'k2', name: 'Segunda', weapon: 'penultima', step: 2,
     startup: 75, active: 70, recovery: 320,
-    hits: [light({ shape: arc(3, 80), damage: 12 })],
+    hits: [light({ shape: arc(3, 80), damage: 15 })],
     cancel: { attack: 165, jump: 150, parry: 0, move: 300 },
     next: { light: 'k3', heavy: 'klh' },
     pause: { at: 340, into: 'kraf' },
@@ -36,7 +36,7 @@ const list: AttackDef[] = [
   {
     id: 'k3', name: 'Tercera, y la vaina', weapon: 'penultima', step: 0,
     startup: 110, active: 80, recovery: 400,
-    hits: [heavy({ shape: arc(3.2, 100), damage: 24, push: 5, hitstop: 110 })],
+    hits: [heavy({ shape: arc(3.2, 100), damage: 32, push: 5, hitstop: 110 })],
     cancel: { attack: 470, jump: 260, parry: 0, move: 480 },
     next: {},
     lunge: { from: 0, to: 120, dist: 1.2, magnet: 3.2 },
@@ -48,8 +48,8 @@ const list: AttackDef[] = [
     startup: 90, active: 390, recovery: 400,
     hits: FLURRY.map((from, i) =>
       i < 4
-        ? light({ from, to: from + 50, shape: arc(3.3, 95), damage: 8, hitstop: 33, push: 0.6, lift: 2 })
-        : heavy({ from, to: from + 60, shape: arc(3.6, 110), damage: 22, push: 6, lift: 5, hitstop: 110 }),
+        ? light({ from, to: from + 50, shape: arc(3.3, 95), damage: 10, hitstop: 33, push: 0.6, lift: 2 })
+        : heavy({ from, to: from + 60, shape: arc(3.6, 110), damage: 28, push: 6, lift: 5, hitstop: 110 }),
     ),
     cancel: { attack: 750, jump: 520, parry: 0, move: 760 },
     next: {},
@@ -60,7 +60,7 @@ const list: AttackDef[] = [
     // Un paso, una línea. Mantener lo convierte en el corte a distancia.
     id: 'kh1', name: 'Línea recta', weapon: 'penultima', step: 2,
     startup: 170, active: 70, recovery: 380,
-    hits: [heavy({ shape: line(5.6), damage: 34, guardDamage: 36, push: 5 })],
+    hits: [heavy({ shape: line(5.6), damage: 40, guardDamage: 40, push: 5 })],
     cancel: { attack: 420, jump: 300, parry: 0, move: 470 },
     next: { light: 'k3' },
     hold: { at: 150, into: 'kcarga' },
@@ -74,7 +74,7 @@ const list: AttackDef[] = [
     cancel: { attack: 390, jump: 260, parry: 0, move: 440 },
     next: {},
     // La vaina brilla al llenarse; soltar en ese momento es lo que paga.
-    charge: { at: 40, max: 480, damageMul: 1.9, radiusMul: 1.25, levels: 1, keep: 650, just: { window: 150, mul: 1.6 } },
+    charge: { at: 40, max: 420, damageMul: 1.9, radiusMul: 1.25, levels: 1, keep: 650, just: { window: 150, mul: 2.4 } },
     sheathe: 370,
     sight: 15,
   },
@@ -82,8 +82,8 @@ const list: AttackDef[] = [
     id: 'klh', name: 'Cruz', weapon: 'penultima', step: 0,
     startup: 140, active: 150, recovery: 380,
     hits: [
-      heavy({ from: 140, to: 190, shape: arc(3.3, 80), damage: 18, push: 1, hitstop: 70 }),
-      heavy({ from: 235, to: 290, shape: line(4.6, 0.9), damage: 28, push: 9, lift: 5 }),
+      heavy({ from: 140, to: 190, shape: arc(3.3, 80), damage: 22, push: 1, hitstop: 70 }),
+      heavy({ from: 235, to: 290, shape: line(4.6, 0.9), damage: 36, push: 9, lift: 5 }),
     ],
     cancel: { attack: 560, jump: 400, parry: 0, move: 570 },
     next: {},
@@ -121,7 +121,7 @@ const list: AttackDef[] = [
   {
     id: 'ka1', name: 'Tajo de subida', weapon: 'penultima', step: 1, aerial: true,
     startup: 70, active: 70, recovery: 220,
-    hits: [light({ shape: arc(3.1, 95, -1.3, 2.6), damage: 11, push: 1, lift: 4 })],
+    hits: [light({ shape: arc(3.1, 95, -1.3, 2.6), damage: 13, push: 1, lift: 4 })],
     cancel: { attack: 160, jump: 145, parry: 0, move: 320 },
     next: { light: 'ka2', heavy: 'kplunge' },
     lunge: { from: 0, to: 100, dist: 0.8, magnet: 2.8 },
@@ -130,7 +130,7 @@ const list: AttackDef[] = [
   {
     id: 'ka2', name: 'Tajo de vuelta', weapon: 'penultima', step: 2, aerial: true,
     startup: 70, active: 70, recovery: 220,
-    hits: [light({ shape: arc(3.1, 95, -1.3, 2.6), damage: 11, push: 1, lift: 4 })],
+    hits: [light({ shape: arc(3.1, 95, -1.3, 2.6), damage: 13, push: 1, lift: 4 })],
     cancel: { attack: 160, jump: 145, parry: 0, move: 320 },
     next: { light: 'ka3', heavy: 'kplunge' },
     lunge: { from: 0, to: 100, dist: 0.8, magnet: 2.8 },
@@ -139,7 +139,7 @@ const list: AttackDef[] = [
   {
     id: 'ka3', name: 'Tajo cerrado', weapon: 'penultima', step: 0, aerial: true,
     startup: 100, active: 80, recovery: 280,
-    hits: [heavy({ shape: arc(3.3, 180, -1.4, 2.6), damage: 22, push: 4, lift: 5 })],
+    hits: [heavy({ shape: arc(3.3, 180, -1.4, 2.6), damage: 28, push: 4, lift: 5 })],
     cancel: { attack: 330, jump: 240, parry: 0, move: 400 },
     next: { heavy: 'kplunge' },
     lunge: { from: 0, to: 110, dist: 0.6, magnet: 3 },
@@ -166,7 +166,7 @@ const list: AttackDef[] = [
   {
     id: 'kplunge_land', name: 'A tierra', weapon: 'penultima', step: 0,
     startup: 0, active: 70, recovery: 400,
-    hits: [heavy({ shape: line(4.6, 1), damage: 32, guardDamage: 40, push: 5, lift: 6 })],
+    hits: [heavy({ shape: line(4.6, 1), damage: 38, guardDamage: 42, push: 5, lift: 6 })],
     cancel: { attack: 390, jump: 130, parry: 100, move: 400 },
     next: { light: 'k3', heavy: 'kh1' },
     sheathe: 380,

@@ -13,7 +13,7 @@ export class Strips {
   private k = 0;
   private open = false;
 
-  constructor(scene: Object3D, private readonly cap: number) {
+  constructor(scene: Object3D, private readonly cap: number, order = 5) {
     this.pos = new Float32Array(cap * 3);
     this.dir = new Float32Array(cap * 4);
     this.col = new Float32Array(cap * 3);
@@ -34,7 +34,7 @@ void main(){ float e = 1.0 - abs(vS); gl_FragColor = vec4(vC * (e * e * 0.75 + s
     });
     this.mesh = new Mesh(geo, mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 5;
+    this.mesh.renderOrder = order;
     scene.add(this.mesh);
   }
 

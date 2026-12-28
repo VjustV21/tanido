@@ -13,6 +13,7 @@ import { Geo, WROUGHT } from '../../geo';
 import type { Flair } from '../../look';
 import { stylized } from '../../materials';
 import type { PerformerFrame } from '../../performer';
+import { SpiritOni } from './oni';
 import type { InaRig } from './rig';
 import { TONE } from './tones';
 
@@ -84,6 +85,12 @@ export class InaFlair implements Flair {
   /** Fogonazo pendiente: se dibuja cuando el cañón ya está en su sitio. */
   private flash = 0;
   private spent = 0;
+  private oni: SpiritOni | null = null;
+  /** Las cintas del Oni van por encima de él, que se dibuja después que las demás. */
+  private readonly arcs: Strips;
+  /** Segundos de aparición. */
+  private rising = -1;
+  private last: 0 | 1 = 0;
   private shine = 0;
   private clock = 0;
   private serial = -1;
@@ -97,8 +104,9 @@ export class InaFlair implements Flair {
   private readonly up = new Vector3(0, 1, 0);
   private readonly side = new Vector3(1, 0, 0);
 
-  constructor(scene: Object3D, private readonly fx: Effects, private readonly rig: InaRig) {
+  constructor(private readonly scene: Object3D, private readonly fx: Effects, private readonly rig: InaRig) {
     this.strips = new Strips(scene, 2200);
+    this.arcs = new Strips(scene, 480, 9);
     this.marks = new Pool(scene, new OctahedronGeometry(0.5), GLASS, CAP.marks, true);
     const shell = new Geo({ ...WROUGHT, seed: 2, bevel: 0 }).add(new CylinderGeometry(0.009, 0.009, 0.034, 8), TONE.bronze, { vary: 0.05 }).build(true);
     this.brass = new Batches(scene, { casquillo: shell }, stylized({ instanced: true, rim: 0.4 }), CAP.shells, false);
@@ -130,7 +138,7 @@ export class InaFlair implements Flair {
         if (!e.bullet) break;
         const s = this.shots.take();
         s.to.set(e.pos.x, e.pos.y, e.pos.z);
-        s.from.copy(this.rig.muzzle);
+        s.from.copy(e.oni && this.oni ? this.oni.muzzles[this.last] : this.rig.muzzle);
         s.life = 1;
         s.width = 0.045;
         particles.sparks(s.to, e.yaw + Math.PI, 4, 7, 1.6, VIOLET, 0.034, 0.5);
@@ -174,6 +182,39 @@ export class InaFlair implements Flair {
         particles.add('star', this.a, { color: e.count >= ECO.max ? SILVER : VIOLET, size: 1.2 + e.count * 0.3, grow: 0.6, max: 0.17, alpha: 0.3 + 0.5 * this.fx.flashScale });
         if (e.count >= ECO.max) particles.add('ring', this.a, { color: VIOLET, size: 3.6, max: 0.3, alpha: 0.7, face: e.yaw });
         break;
+      case 'oniStart':
+        this.rising = 0;
+        break;
+      case 'oni':
+        this.a.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
+        particles.add('ring', this.a, { color: VIOLET, size: e.on ? 9 : 4, max: 0.5, alpha: e.on ? 0.7 : 0.4 });
+        particles.sparks(this.a.setY(e.pos.y + 1.9), 0, e.on ? 34 : 18, e.on ? 12 : 6, 6.28, e.on ? SILVER : VIOLET, 0.05, 0.6);
+        if (e.on) this.fx.rubble.smash(e.pos, 1.8, this.rig.yaw, false, 0);
+        break;
+      case 'oniShot':
+        this.last = e.side ? 1 : 0;
+        this.oni?.recoil(this.last, e.yaw);
+        if (this.oni) this.blast(this.oni.muzzles[this.last], this.oni.barrels[this.last], 1.1);
+        break;
+      case 'oniCut':
+        // Dos tajos anchos cruzados, por delante del cuerpo.
+        this.a.set(e.pos.x - Math.sin(e.yaw) * 0.5, e.pos.y, e.pos.z - Math.cos(e.yaw) * 0.5);
+        for (const t of [0.6, -0.6]) this.slash(this.a, this.across(e.yaw, t, this.b), 2.3, 0.1, 0.18, t > 0 ? VIOLET : DEEP);
+        break;
+      case 'oniStrike': {
+        this.a.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
+        for (const [k, color] of [[2, SILVER], [1.3, VIOLET]] as const) particles.add('ring', this.a, { color, size: e.radius * k, max: 0.4, alpha: 0.35 });
+        // Una corona de tajos hasta donde llega de verdad.
+        for (let i = 0; i < 18; i++) {
+          const yaw = (i / 18) * 6.283 + 0.2;
+          const far = e.radius * (0.3 + 0.55 * ((i * 0.618) % 1));
+          this.c.set(e.pos.x + Math.sin(yaw) * far, e.pos.y + 0.6 + ((i * 0.37) % 1) * 1.5, e.pos.z + Math.cos(yaw) * far);
+          this.slash(this.c, this.across(yaw, -1 + ((i * 0.47) % 1) * 2, this.b), 3.6, 0.13, 0.3, i % 2 ? SILVER : VIOLET, i * 0.006);
+        }
+        this.fx.rubble.smash(e.pos, 3, this.rig.yaw, true, 0);
+        if (this.oni) for (const i of [0, 1] as const) this.blast(this.oni.muzzles[i], this.oni.barrels[i], 1.8);
+        break;
+      }
       case 'dodge':
         this.dashLife = 1;
         this.dashN = 0;
@@ -187,6 +228,7 @@ export class InaFlair implements Flair {
         this.vanish(this.a.copy(this.leap.to).setY(e.to.y + 0.95));
         break;
       case 'respawn':
+        this.rising = -1;
         this.spent = 0;
         this.dashLife = this.leap.life = 0;
     }
@@ -228,6 +270,8 @@ export class InaFlair implements Flair {
     this.echoes(f);
     this.steps(p, sdt);
     this.gleam(p, sdt);
+    this.frenzy(p, f);
+    this.eyes();
     this.strips.flush();
     this.marks.flush();
     this.brass.flush();
@@ -240,7 +284,9 @@ export class InaFlair implements Flair {
     if (p.attackSerial !== this.serial) (this.serial = p.attackSerial), (this.fired = 0);
     const next = def.hits[this.fired];
     if (!next || p.fsm.t <= ticks(next.from ?? def.startup)) return;
-    const far = FAR[def.id]?.[this.fired++];
+    if (def.weapon === 'penultima' && p.sim.oni.on) this.oni?.swing();
+    const far = FAR[def.id]?.[this.fired];
+    this.fired++;
     if (!far) return;
     const { root, yaw } = this.rig;
     const [length, plane] = far;
@@ -253,9 +299,50 @@ export class InaFlair implements Flair {
     for (let i = 0; i < 4; i++) this.fx.particles.sparks(this.c.set(root.x + s * (1 + i), root.y + 0.06, root.z + c * (1 + i)), yaw, 2, 6, 1.4, SILVER, 0.034, 1);
   }
 
+  /** El Oni: sale mientras Ina baja la cabeza y se queda hasta el final. */
+  private frenzy(p: Player, f: PerformerFrame): void {
+    const { rig } = this;
+    if (p.state !== 'frenetismo') this.rising = -1;
+    else if (this.rising >= 0) {
+      const before = this.rising;
+      this.rising += f.sdt;
+      if (Math.floor(before * 8) !== Math.floor(this.rising * 8) && this.rising < 0.9) {
+        // Anillos que se cierran sobre sus pies.
+        this.a.copy(rig.root).setY(rig.root.y + 0.1);
+        this.fx.particles.add('ring', this.a, { color: VIOLET, size: 5 * (1.1 - this.rising), grow: -0.7, max: 0.3, alpha: 0.45 });
+      }
+    }
+    const on = p.sim.oni.out || this.rising > 0.22;
+    // En la partida se modela al entrar, para que la aparición no dé un tirón; en los menús, solo si se enseña.
+    if ((on || f.enemies !== undefined) && !this.oni) this.oni = new SpiritOni(this.scene);
+    this.oni?.update(p, rig, on, f, this.arcs, { edge: SILVER, glow: DEEP });
+    this.arcs.flush();
+    if (p.sim.oni.on && f.sdt > 0 && Math.random() < 0.5) {
+      const a = Math.random() * 6.28;
+      this.a.set(rig.root.x + Math.sin(a) * 0.9, rig.root.y + 0.4 + Math.random() * 2, rig.root.z + Math.cos(a) * 0.9);
+      this.fx.particles.add('spark', this.a, { v: this.b.set(0, 1.3 + Math.random(), 0), color: VIOLET, size: 0.04, max: 0.5, drag: 1 });
+    }
+  }
+
+  /** Los ojos, tras los cristales: un punto que se alarga a los lados. */
+  private eyes(): void {
+    const { gleam, eyes, yaw } = this.rig;
+    if (gleam < 0.02) return;
+    this.b.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    for (const at of eyes) for (const [l, w, c] of [[0.075, 0.011, VIOLET], [0.018, 0.006, SILVER]] as const) {
+      this.strips.begin();
+      for (let i = 0; i <= 6; i++) {
+        const u = i / 3 - 1;
+        this.strips.to(this.a.copy(at).addScaledVector(this.b, u * l * gleam), this.b, w * gleam * (1 - u * u) + 0.0004, c, 0.85 * gleam);
+      }
+    }
+  }
+
   private muzzle(): void {
-    const { muzzle, barrel } = this.rig;
-    const k = this.flash;
+    this.blast(this.rig.muzzle, this.rig.barrel, this.flash);
+    this.flash = 0;
+  }
+  private blast(muzzle: Vector3, barrel: Vector3, k: number): void {
     const { particles } = this.fx;
     const yaw = Math.atan2(barrel.x, barrel.z);
     this.a.copy(muzzle).addScaledVector(barrel, 0.08);
@@ -263,7 +350,6 @@ export class InaFlair implements Flair {
     particles.sparks(this.a, yaw, Math.round(5 * k), 14, 0.5, FIRE, 0.03, 0.2);
     particles.puffs(this.a, 2, 0.04, 0.7, SMOKE, 0.2 * k, 0.12);
     this.slash(this.a.addScaledVector(barrel, 0.18 * k), barrel, 0.55 * k, 0.07 * k, 0.06, FIRE);
-    this.flash = 0;
   }
 
   private bullets(p: Player): void {

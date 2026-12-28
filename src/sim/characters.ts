@@ -48,6 +48,8 @@ export interface CharacterDef {
   echo: { delay: number; share: number } | null;
   /** Su Repique es el aura de Oso (`bear.ts`). */
   bear?: boolean;
+  /** Y el suyo, Frenetismo (`oni.ts`). */
+  oni?: boolean;
   /** Su gancho no trae a nadie: siempre va él. */
   hauls?: boolean;
   /** No recorre el camino: aparece. En la esquiva, `share` de la distancia en los primeros `ms`; el gancho, de un tirón. */
@@ -92,7 +94,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     dodge: { ms: 380, dist: 3.9, burst: 1.5 }, thaw: { ms: 130, parry: true },
   },
   ina: {
-    id: 'ina', name: 'Ina', weapons: ['penultima', 'ultima'], echo: { delay: 9, share: 0.4 }, hauls: true,
+    id: 'ina', name: 'Ina', weapons: ['penultima', 'ultima'], echo: null, oni: true, hauls: true,
     handling: {}, dodge: { ms: 280, dist: 5.2, burst: 1.1 }, blink: { ms: 67, share: 0.7 }, frail: 1.3, thaw: { ms: 60, parry: false },
   },
 };

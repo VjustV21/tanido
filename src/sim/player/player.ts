@@ -31,6 +31,7 @@ import {
 } from '../combat/defense';
 import { ERUCTO } from '../combat/eructo';
 import { OSO } from '../combat/oso';
+import { FRENETISMO } from '../combat/frenetismo';
 import { overlaps, type Hurtbox } from '../combat/shapes';
 import { TAMBOR, VAINA } from '../combat/tambor';
 import { attackLength, type AttackDef, type HitWindow, type WeaponId } from '../combat/types';
@@ -39,7 +40,7 @@ import type { CharacterBody } from '../physics';
 import type { Simulation } from '../sim';
 import { LOCK_BREAK, cycleTarget, hookCandidate, lockCandidate, softTarget } from './targeting';
 
-export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'eructo' | 'rugido' | 'muerta';
+export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'eructo' | 'rugido' | 'frenetismo' | 'final' | 'muerta';
 
 /** Sensación de movimiento. Metros y segundos. El peso de cada personaje, en `characters.ts`, lo modula. */
 export const MOVE = {
@@ -208,6 +209,7 @@ export class Player implements Hurtbox {
   /** Cuánto lleva de envainar: 0 con la hoja fuera, 1 con la vaina cerrada. */
   get sheathing(): number {
     if (!this.blade) return 1;
+    if (this.state === 'final') return clamp((this.fsm.t - ticks(FRENETISMO.finale.strike - VAINA.slide)) / ticks(VAINA.slide), 0, 1);
     const at = this.state === 'ataque' ? this.attack?.sheathe : VAINA.idle;
     if (at === undefined) return 0;
     return clamp(((this.state === 'ataque' ? this.fsm.t : this.calm) - ticks(at - VAINA.slide)) / ticks(VAINA.slide), 0, 1);
@@ -226,7 +228,7 @@ export class Player implements Hurtbox {
     this.buffer.press(input.pressed);
     this.updateLock(input);
     // Ni el arma ni el Repique esperan turno: salen incluso en pleno hitstop.
-    if (this.alive && this.state !== 'eructo' && this.state !== 'rugido' && input.pressed & Act.swap) this.swapWeapon();
+    if (this.alive && !CEREMONY.has(this.state) && input.pressed & Act.swap) this.swapWeapon();
     if (this.alive && input.pressed & Act.burst) this.sim.toggleRepique();
     if (this.freeze > 0) {
       // La esquiva manda incluso sobre el hitstop: se nota el golpe, pero no roba el control.
@@ -243,11 +245,21 @@ export class Player implements Hurtbox {
     if (this.memory && this.state !== 'ataque' && --this.memory.ttl <= 0) this.memory = null;
     this.dodgeAge++;
     this.fsm.update(1);
+    if (this.sim.oni.on && this.state === 'ataque') this.hurry();
     this.tend();
     this.integrate();
     this.buffer.tick();
     if (this.pos.y < this.sim.level.voidY && this.alive) this.sim.respawnPlayer(false);
   }
+
+  /** Con el Oni ataca más deprisa: de vez en cuando, un tick de más. */
+  private hurry(): void {
+    this.rush += FRENETISMO.haste - 1;
+    if (this.rush < 1 - 1e-9) return;
+    this.rush -= 1;
+    if (this.freeze === 0) this.fsm.update(1);
+  }
+  private rush = 0;
 
   /** El tambor se llena solo y la hoja vuelve a su vaina cuando no hay prisa. */
   private tend(): void {
@@ -260,7 +272,7 @@ export class Player implements Hurtbox {
       this.reloading = ticks(TAMBOR.reload);
       this.sim.emit({ type: 'reload', on: true });
     }
-    if (this.blade && this.state !== 'ataque' && ++this.calm >= ticks(VAINA.idle)) this.sheathe();
+    if (this.blade && this.state !== 'ataque' && this.state !== 'final' && ++this.calm >= ticks(VAINA.idle)) this.sheathe();
   }
 
   /** Cierra la vaina: todos los ecos estallan. */
@@ -1113,6 +1125,7 @@ export class Player implements Hurtbox {
     this.fsm.go('suelo');
     this.sim.burp.clear();
     this.sim.bear.clear();
+    this.sim.oni.clear();
   }
 
   // --- Carrera por paredes ------------------------------------------------
@@ -1179,6 +1192,9 @@ export class Player implements Hurtbox {
 }
 
 const any = (): boolean => true;
+
+/** Aquí no se cambia de arma. */
+const CEREMONY: ReadonlySet<PlayerState> = new Set(['eructo', 'rugido', 'frenetismo', 'final']);
 
 const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
   suelo: {
@@ -1259,6 +1275,35 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
       p.act(any);
     },
   },
+  // Ina baja la cabeza, y algo se levanta detrás.
+  frenetismo: {
+    update(p) {
+      p.brake(70);
+      if (p.grounded) p.vel.y = -1;
+      else p.fall(1.8);
+      if (p.fsm.t < ticks(FRENETISMO.wake)) return;
+      p.sim.oni.wake();
+      p.fsm.go(p.grounded ? 'suelo' : 'aire');
+      p.act(any);
+    },
+  },
+  // El final: envaina, y cuando la vaina suena atacan los cuatro brazos. En el aire apenas cae.
+  final: {
+    enter(p) {
+      p.blade = true;
+      p.vel.y = Math.max(-1.5, p.vel.y * 0.3);
+    },
+    update(p) {
+      p.brake(60);
+      if (p.grounded) p.vel.y = -1;
+      else p.fall(p.fsm.t < ticks(FRENETISMO.finale.strike) ? 0.12 : 1);
+      if (p.fsm.t === ticks(FRENETISMO.finale.strike)) p.sim.oni.strike();
+      if (p.fsm.t < ticks(FRENETISMO.finale.ms)) return;
+      p.sim.oni.leave();
+      p.fsm.go(p.grounded ? 'suelo' : 'aire');
+      p.act(any);
+    },
+  },
   pared: {
     enter: (p) => p.startWall(),
     update: (p) => p.updateWall(),
@@ -1269,6 +1314,7 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
       p.sim.director.reset();
       p.sim.burp.clear();
       p.sim.bear.clear();
+      p.sim.oni.clear();
       p.sim.emit({ type: 'playerDeath', pos: v3(p.pos.x, p.pos.y, p.pos.z) });
     },
     update(p) {

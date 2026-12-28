@@ -1,6 +1,8 @@
 import { distXZ, v3, wrapAngle, yawTo, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
 import { Bear } from './bear';
+import { fierce } from './combat/frenetismo';
+import { Oni } from './oni';
 import { Burp } from './burp';
 import { CatField } from './cats';
 import { ticks } from '../core/time';
@@ -82,6 +84,7 @@ export class Simulation {
   readonly cats: CatField;
   readonly burp: Burp;
   readonly bear: Bear;
+  readonly oni: Oni;
   readonly waves: WaveRunner;
   readonly rings: RingField;
   /** Por dónde rondan los enemigos si nadie dice otra cosa. */
@@ -121,6 +124,7 @@ export class Simulation {
     this.cats = new CatField(this);
     this.burp = new Burp(this);
     this.bear = new Bear(this);
+    this.oni = new Oni(this);
     this.waves = new WaveRunner(this);
     this.rings = new RingField(this);
     this.wax = new WaxField(this);
@@ -157,6 +161,7 @@ export class Simulation {
     this.cats.step();
     this.burp.step();
     this.bear.step();
+    this.oni.step();
     this.ringEchoes();
     this.separate();
     this.waves.tick();
@@ -192,6 +197,7 @@ export class Simulation {
   toggleRepique(): void {
     const p = this.player;
     if (this.character.bear) return this.bear.start();
+    if (this.character.oni) return this.oni.start();
     if (!this.character.echo) return this.burp.start();
     if (this.repique.active) {
       // Cerrarlo a tiempo guarda lo que quede.
@@ -227,6 +233,7 @@ export class Simulation {
     const bell = e.def.brain === 'campana';
     if (mine && !bell && e.seals > 0) hit = this.collect(e, hit, yaw, mod);
     if (mine && this.bear.on) hit = clawed(hit);
+    if (mine && this.oni.on) hit = fierce(hit);
     if (hit.bowl) yaw = this.aimBowl(e, yaw);
     const boost = this.style.damage * (this.repique.active ? 1.2 : 1);
     const res = e.takeHit(hit, yaw, mod.source === 'eco' ? mod : { ...mod, mul: (mod.mul ?? 1) * boost });
@@ -238,6 +245,7 @@ export class Simulation {
       this.repique.gain((hit.power === 'ligero' ? 0.005 : hit.power === 'pesado' ? 0.01 : 0.04) * (1 + this.style.rank * 0.12));
       const { echo } = this.character;
       if (echo && this.repique.active) this.echoes.push({ at: this.tick + echo.delay + Math.ceil((hit.hitstop * 60) / 1000), target: e, damage: res.damage * echo.share, yaw });
+      if (this.oni.on && attackById(by.id).weapon === 'penultima') this.oni.follow(e, res.damage, yaw, hit.hitstop);
     }
     if (res.reaction === 'rotura') this.style.bonus(26);
     const lethal = e.hp <= 0;
@@ -356,17 +364,26 @@ export class Simulation {
   /** La vaina se cierra: cada eco se convierte en un corte. Devuelve cuántos había. */
   burstEchoes(): number {
     let total = 0;
+    const burst: { pos: Vec3; n: number }[] = [];
+    const clean = this.enemies.filter((e) => e.alive && !e.immune && e.foe && e.seals === 0);
     for (const e of [...this.enemies]) {
       const n = e.seals;
       if (!e.alive || e.immune || n === 0) continue;
       e.seals = 0;
       total += n;
+      burst.push({ pos: v3(e.pos.x, e.pos.y, e.pos.z), n });
       const yaw = yawTo(this.player.pos, e.pos);
       this.emit({ type: 'echoBurst', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.55, e.pos.z), count: n, yaw });
       this.style.feat(`ecos${Math.ceil(n / 2)}`, 4 * n);
       this.repique.gain(0.004 * n);
       if (n >= ECO.full) this.slow(0.4, 5);
       this.hitEnemy(e, echoCut(n), yaw, { source: 'sello' });
+    }
+    // Los de al lado reciben parte del mayor que tengan cerca.
+    for (const e of clean) {
+      let best: (typeof burst)[number] | null = null;
+      for (const b of burst) if (distXZ(b.pos, e.pos) < ECO.near + e.radius && Math.abs(b.pos.y - e.pos.y) < 2.5 && b.n > (best?.n ?? 0)) best = b;
+      if (best && e.alive) this.hitEnemy(e, echoCut(best.n), yawTo(best.pos, e.pos), { source: 'sello', mul: ECO.splash });
     }
     return total;
   }
