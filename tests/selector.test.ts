@@ -113,7 +113,7 @@ describe('Selector: retratos y voces', () => {
       expect(actors.filter((x) => x.performer.group.visible)).toEqual([actors[0]]);
       expect(Math.abs(rig.root.y)).toBeLessThan(0.006);
     }
-    expect(new Set(IDS.map((id) => JSON.stringify(CAST[id].portrait))).size).toBe(4);
+    expect(new Set(IDS.map((id) => JSON.stringify(CAST[id].portrait))).size).toBe(IDS.length);
     foyer.dispose();
   });
 
@@ -123,7 +123,7 @@ describe('Selector: retratos y voces', () => {
       CAST[id].call(audio);
       return log.join(' ');
     });
-    expect(new Set(said).size).toBe(4);
+    expect(new Set(said).size).toBe(IDS.length);
     expect(said[IDS.indexOf('mario')]).toMatch(/eructo/);
   });
 });

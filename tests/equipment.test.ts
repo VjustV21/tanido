@@ -53,7 +53,8 @@ describe('Demostraciones', () => {
       }
       // El golpe de cerca y lo que sigue a un agarrón necesitan a alguien pegado: se explican, no se enseñan.
       const grabs = Object.values(WEAPONS[id].attacks).flatMap((a) => a.hits.flatMap((h) => (h.grab ? [h.grab.into, h.grab.heavy] : [])));
-      const shown = Object.keys(WEAPONS[id].attacks).filter((a) => a !== WEAPONS[id].close?.id && !grabs.includes(a));
+      // La última bala en el aire es el mismo tiro con el tambor a punto de vaciarse: enseñarla pediría seis saltos.
+      const shown = Object.keys(WEAPONS[id].attacks).filter((a) => a !== WEAPONS[id].close?.id && !grabs.includes(a) && a !== 'ra6');
       expect([...seen].sort(), id).toEqual(shown.sort());
     }
   });

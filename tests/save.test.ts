@@ -29,11 +29,12 @@ describe('guardado por personaje', () => {
     }
     const mario = { weapon: CHARACTERS.mario.weapons[1] };
     const pano = { weapon: CHARACTERS.pano.weapons[1] };
-    expect(loadSave().games).toEqual({ tanedora: { weapon: 'cuerdas' }, yugen: { weapon: 'vigilia' }, mario, pano });
+    const ina = { weapon: CHARACTERS.ina.weapons[1] };
+    expect(loadSave().games).toEqual({ tanedora: { weapon: 'cuerdas' }, yugen: { weapon: 'vigilia' }, mario, pano, ina });
     const s = loadSave();
     s.games.yugen = { weapon: 'meridiana' };
     writeSave(s);
-    expect(loadSave()).toEqual({ chosen: 'pano', games: { tanedora: { weapon: 'cuerdas' }, yugen: { weapon: 'meridiana' }, mario, pano } });
+    expect(loadSave()).toEqual({ chosen: 'ina', games: { tanedora: { weapon: 'cuerdas' }, yugen: { weapon: 'meridiana' }, mario, pano, ina } });
   });
 
   it('elegir a Yugen sin partida no le presta la de la Tañedora', () => {

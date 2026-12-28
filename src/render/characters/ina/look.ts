@@ -1,6 +1,7 @@
 import { Color } from 'three';
-import type { WeaponId } from '../../../sim/combat/types';
 import type { Look } from '../../look';
+import { attackById } from '../../../sim/combat/arsenal';
+import { InaFlair } from './flair';
 import { STANCES } from './poses';
 import { InaRig } from './rig';
 
@@ -13,7 +14,10 @@ export const INA_LOOK: Look = {
   tones: { main: VIOLET, hot: HOT, gold: SILVER, flare: 0.4, snap: new Color(0.5, 0.4, 0.9), spark: new Color(0.85, 0.8, 1.3), rank: [VIOLET, VIOLET, HOT, HOT, SILVER, SILVER] },
   trail: { rank: [VIOLET, VIOLET, HOT, HOT, SILVER, SILVER], ringing: HOT },
   cloth: [],
+  flair: (scene, fx, rig) => new InaFlair(scene, fx, rig as InaRig),
+  // Solo los remates levantan el impacto grande: una bala o un corte rápido, no.
+  sweep: (e) => (e.type === 'hookGrab' ? 0 : e.type === 'hit' && e.power === 'ligero' && e.attack && ['penultima', 'ultima'].includes(attackById(e.attack).weapon) ? 0 : null),
   lamp: 12,
-  shows: 'penultima' as WeaponId,
-  rest: { penultima: STANCES.quieto.pose, ultima: STANCES.listo.pose } as Look['rest'],
+  shows: 'penultima',
+  rest: { penultima: STANCES.quieto.pose, ultima: STANCES.listo.pose },
 };

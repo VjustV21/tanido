@@ -55,6 +55,8 @@ export interface BodyDef {
   clips: Readonly<Record<string, Clip>>;
   /** Copias que deja al esquivar y en los ataques de `ghostly`. */
   ghost: Tint;
+  /** Luz que coge el cuerpo al cargar un golpe. */
+  charged?: Tint;
   ghostly: readonly string[];
   /** Con él, los pies se plantan en el suelo y no patinan. Sin él, siguen la zancada de siempre. */
   gait?: Gait;
@@ -152,6 +154,7 @@ export type Rest = Partial<Record<WeaponId, Partial<Pose>>>;
 /** Segundos que tarda el arma en ir de la espalda o la cadera a la mano. */
 const DRAW = 0.1;
 
+const CHARGED: Tint = [0.12, 0.03, 0];
 /**
  * Convierte el estado de la simulación en matrices de piezas: posturas, zancada, cinemática inversa,
  * faldones y copias. Es común a todos los personajes; cada uno deriva de aquí y solo añade sus armas.
@@ -608,9 +611,10 @@ export abstract class BodyRig {
     const chargeGlow = p.charge * 1.6 + (p.counter > 0 ? 1.4 : 0) + this.heat + this.swapFlash * 2;
     const cold = p.state === 'parada' && p.fsm.t < 9 ? 0.55 : 0;
     const sw = this.swapFlash * this.swapFlash;
-    this.flashColor.r = this.flash * 0.9 + p.charge * 0.12 + cold * 0.5 + sw * 0.3;
-    this.flashColor.g = this.flash * 0.18 + p.charge * 0.03 + cold * 0.8 + sw * 0.12;
-    this.flashColor.b = this.flash * 0.16 + cold + sw * 0.09;
+    const [cr, cg, cb] = this.body.charged ?? CHARGED;
+    this.flashColor.r = this.flash * 0.9 + p.charge * cr + cold * 0.5 + sw * 0.3;
+    this.flashColor.g = this.flash * 0.18 + p.charge * cg + cold * 0.8 + sw * 0.12;
+    this.flashColor.b = this.flash * 0.16 + p.charge * cb + cold + sw * 0.09;
     this.flashColor.boost = chargeGlow;
 
     // Raíz: rumbo + giro de ataque; las volteretas pivotan en la cadera.

@@ -59,7 +59,7 @@ const FORESLEEVE = [[0.055, 0.074], [0.01, 0.093], [-0.07, 0.095], [-0.15, 0.09]
 /** Los cuatro cuartos del vuelo: delante derecha, delante izquierda, detrás derecha y detrás izquierda. */
 export const FLOW = [[-1, 1], [1, 1], [-1, -1], [1, -1]] as const;
 /** Forro en el canto de la abertura; por fuera, ni una mancha. */
-const lined = (deep: (x: number, y: number, z: number) => number) => (x: number, y: number, z: number) => (deep(x, y, z) > 0.006 ? TONE.violet : TONE.brown);
+const lined = (deep: (x: number, y: number, z: number) => number) => (x: number, y: number, z: number) => (deep(x, y, z) > 0.0095 ? TONE.violet : TONE.brown);
 /** Del cuello al bajo, una sola pieza: maciza sobre el talle, donde la llena el cuerpo, y hueca y con forro en el vuelo. */
 function body(): Mass {
   const top = trunk('chest', cuts(FOLD + 0.03, 0.69, UP), lined((x, y, z) => coatDepth(x, y + UP, z)), { square: SQUARE, puff: (y, a) => fall(y + UP, a), k: 0.003 });
@@ -104,18 +104,18 @@ function edge(y: number): readonly [number, number, number] {
   const pow = high ? 2 : 2 / SQUARE;
   return [c, y, at('z') + (at('rz') + (high ? 0 : fall(y, Math.atan2(c, 0.18)))) * (1 - (c / at('rx')) ** pow) ** (1 / pow) - 0.006];
 }
-/** Hasta dónde llega el ribete que se mueve con el talle; de ahí al cuello va prendido al pecho. */
-const HAND_OVER = FOLD + 0.1;
+/** Donde el ribete que dobla con el talle deja paso al del cuello: ya en el pecho, donde ninguno de los dos se mueve. */
+const HAND_OVER = FOLD + 0.23;
 /** Ribete del vuelo y del talle. */
 function piping(): Mass {
   const run = (bone: string, s: number, from: number, to: number): Lump => {
     const n = Math.ceil((to - from) / 0.035);
     return cord(bone, Array.from({ length: n + 1 }, (_, i) => {
       const [x, y, z] = edge(from + ((to - from) * i) / n);
-      return [s * x, y, z, 0.0115] as const;
+      return [s * x, bone === 'chest' ? y - UP : y, z, 0.0116] as const;
     }), TONE.brown);
   };
-  return { cell: 0.0095, blend: 0.003, grip: 0.028, lumps: BOTH.flatMap((s) => [run('pelvis', s, FOLD - 0.015, HAND_OVER + 0.02), run(s < 0 ? 'vuelo0' : 'vuelo1', s, HEM + 0.008, FOLD)]) };
+  return { cell: 0.0095, blend: 0.003, grip: 0.028, lumps: BOTH.flatMap((s) => [run('pelvis', s, FOLD - 0.015, FOLD + 0.11), run('chest', s, FOLD + 0.03, HAND_OVER + 0.02), run(s < 0 ? 'vuelo0' : 'vuelo1', s, HEM + 0.008, FOLD)]) };
 }
 /** Un solo ribete liso sube por un lado, da la vuelta al cuello y baja por el otro. En el pecho. */
 export function collarPiping(): BufferGeometry {

@@ -20,13 +20,12 @@ const HILT = rod(14, PENULTIMA.end, PENULTIMA.guard, 0.0165, () => 0);
 const GUN = ['revolver', 'tambor', 'funda'] as const;
 
 async function stage(name: StanceName | null) {
-  const d = await Driver.create(FLAT, 7, 'tanedora');
+  const d = await Driver.create(FLAT, 7, 'ina');
   const rig = INA_LOOK.rig(new Scene()) as unknown as Inner;
   rig.hold(name);
   const run = (n: number, each?: () => void): void => {
     for (let i = 0; i < n; i++) {
       d.tick();
-      d.sim.player.weapon = 'penultima' as never;
       rig.update(d.sim.player, 1, 1 / 60, [], new Map());
       each?.();
     }

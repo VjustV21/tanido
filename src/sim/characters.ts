@@ -1,6 +1,6 @@
 import type { WeaponId } from './combat/types';
 
-export type CharacterId = 'tanedora' | 'yugen' | 'mario' | 'pano';
+export type CharacterId = 'tanedora' | 'yugen' | 'mario' | 'pano' | 'ina';
 
 /** Cómo se corre con un arma en las manos. Factores sobre `MOVE`: 1 es la referencia, la Tañedora. */
 export interface Handling {
@@ -50,6 +50,10 @@ export interface CharacterDef {
   bear?: boolean;
   /** Su gancho no trae a nadie: siempre va él. */
   hauls?: boolean;
+  /** No recorre el camino: aparece. En la esquiva, `share` de la distancia en los primeros `ms`; el gancho, de un tirón. */
+  blink?: { ms: number; share: number };
+  /** Por cuánto se multiplica el daño que recibe. */
+  frail?: number;
   handling: Readonly<Partial<Record<WeaponId, Handling>>>;
   dodge: DodgeDef;
   /** Sin él, el cuerpo de siempre. */
@@ -86,6 +90,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     handling: { pala: { speed: 0.765, start: 0.9, stop: 1, turn: 0.9, load: 1 }, manos: { speed: 0.765, start: 1, stop: 1, turn: 1, load: 0.85 } },
     // Carga de hombro: corta y con todo el empuje al salir.
     dodge: { ms: 380, dist: 3.9, burst: 1.5 }, thaw: { ms: 130, parry: true },
+  },
+  ina: {
+    id: 'ina', name: 'Ina', weapons: ['penultima', 'ultima'], echo: { delay: 9, share: 0.4 }, hauls: true,
+    handling: {}, dodge: { ms: 280, dist: 5.2, burst: 1.1 }, blink: { ms: 67, share: 0.7 }, frail: 1.3, thaw: { ms: 60, parry: false },
   },
 };
 /** Los que se pueden elegir, en el orden del selector. */

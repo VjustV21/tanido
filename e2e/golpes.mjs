@@ -1,5 +1,5 @@
 // Láminas de animación: cada golpe de un arma en sus fases, de frente, de lado y de espaldas.
-// Uso: npm run golpes -- <carpeta> [lámina... | arma]   (compila antes). Armas: cuerdas, meridiana, vigilia. Mario: `m-*`, láminas resumen
+// Uso: npm run golpes -- <carpeta> [lámina... | arma]   (compila antes). Armas: cuerdas, meridiana, vigilia. Mario: `m-*`, láminas resumen. Ina: `i-*`
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { OUT, launch, manual } from './lib.mjs';
@@ -16,13 +16,14 @@ const YUGEN = {
 const YUGEN_SCENES = ['y-rostro', 'y-boca', 'y-reposo', 'y-espalda', 'y-carrera', 'y-carrera-saxo', 'y-relevo', 'y-carga', 'y-cancela', 'y-cancela-saxo', 'y-gancho', 'y-gancho-saxo', 'y-sellos', 'y-repique', 'y-repique-saxo', 'y-paso', 'y-paso-saxo', 'y-tambaleo', 'y-caida', 'y-esquiva', 'y-esquiva-saxo', 'y-pared', 'y-pared-saxo'];
 const SCENES = ['reposo', 'carrera', 'saque', 'combo', 'combo-aereo', 'atraccion', 'gancho-trae', 'gancho-va', 'relevo', 'cancelaciones'];
 const MARIO = ['m-andares', 'm-tierra', 'm-aire', 'm-gatos', 'm-cadena', 'm-eructo', 'm-pelajes'];
-const all = [...SCENES, ...MARIO, ...WHIPS, ...YUGEN_SCENES, ...YUGEN.meridiana, ...YUGEN.vigilia];
+const INA = ['i-armas'];
+const all = [...SCENES, ...MARIO, ...INA, ...WHIPS, ...YUGEN_SCENES, ...YUGEN.meridiana, ...YUGEN.vigilia];
 const wanted = only.length ? all.filter((n) => only.some((o) => n === o || YUGEN[o]?.includes(n) || (o === 'cuerdas' && (SCENES.includes(n) || WHIPS.includes(n))) || (o.endsWith('*') && n.startsWith(o.slice(0, -1))))) : all;
 
 const g = await launch({ width: 960, height: 640 });
 const { page } = g;
 await manual(page);
-const who = wanted.some((n) => SCENES.includes(n) || WHIPS.includes(n)) ? 'tanedora' : wanted.some((n) => MARIO.includes(n)) ? 'mario' : 'yugen';
+const who = wanted.some((n) => SCENES.includes(n) || WHIPS.includes(n)) ? 'tanedora' : wanted.some((n) => MARIO.includes(n)) ? 'mario' : wanted.some((n) => INA.includes(n)) ? 'ina' : 'yugen';
 if (who !== 'tanedora') {
   await page.evaluate((chosen) => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen, games: {} })), who);
   await page.reload();
@@ -189,6 +190,22 @@ run['m-pelajes'] = `L.wide=4; L.views=[['',0.9]]; const p=g.sim.player; L.reset(
 run['m-andares'] = `L.wide=7; L.views=[['lado',1.4],['espaldas',2.7]]; const p=g.sim.player; const near=()=>{L.dist=4;L.high=0.95;};
   L.reset({w:'barra',foe:null}); near(); L.step(200); L.snap('quieto'); L.move=[0,-0.35]; L.press(); L.step(40); for(let i=0;i<3;i++){L.step(9);L.snap('anda '+p.speed.toFixed(1));} L.move=[0,-1]; L.step(30); for(let i=0;i<3;i++){L.step(6);L.snap('corre '+p.speed.toFixed(1));}
   L.reset({w:'barra',dist:-9}); near(); L.step(30); L.snap('en guardia'); L.move=[0,-0.35]; L.press(); L.step(50); L.snap('al hombro'); L.move=[0,-1]; L.press('dodge'); L.step(4); L.snap('esquiva +4'); L.step(5); L.snap('+9'); L.move=[0,0]; L.step(30); L.press('parry'); L.step(4); L.snap('parada'); L.step(40); L.press('jump'); L.step(9); L.snap('salto'); L.step(16); L.snap('caída');`;
+// Ina: las dos armas y cómo se mueve, en una sola lámina.
+run['i-armas'] = `L.wide=6; const p=g.sim.player; const near=(w=2.3,y=0.98)=>{L.dist=9;L.fov=2*Math.atan(w/2/9)*57.3;L.high=y;}; const look=(a)=>{L.views=[['',a]];};
+  const mid=()=>{L.focus=L.foe?{x:(p.pos.x+L.foe.pos.x)/2,y:Math.min(p.pos.y,L.foe.pos.y+1),z:(p.pos.z+L.foe.pos.z)/2}:null;};
+  const hit=(id,f,o={},a=1.1,w=3)=>{L.reset({w:id[0]==='r'?'ultima':'penultima',dist:2.4,...o}); look(a); p.startAttack(id); for(const k of f){L.until(()=>L.phase()>=k,90); mid(); near(w,1.1); L.snap(id+' '+k);} };
+  look(2.75); L.reset({w:'penultima',foe:null}); L.step(30); near(2.2); L.snap('espalda');
+  hit('k1',[0.15,1.3],{},0.9); hit('k3',[1.02]); L.until(()=>p.sheathing>0.75,60); L.focus=null; look(0.6); near(2.2); L.snap('envaina');
+  hit('kraf',[1.79]); hit('kh1',[1.2],{dist:4.6},1.2,4.2);
+  L.reset({w:'penultima',dist:6}); L.held='heavy'; L.press('heavy'); L.until(()=>p.charge>=1,90); L.focus=null; look(-0.7); near(2.2); L.snap('carga'); L.held=null; L.until(()=>L.phase()>=1.05,30); L.step(3); look(1.2); mid(); near(5); L.snap('corte a distancia');
+  hit('kplunge_land',[0.4]); L.reset({w:'penultima',foe:null}); L.move=[0,-1]; L.press(); L.step(40); L.focus=null; look(1.3); near(2.3); L.snap('corre'); L.move=null; L.step(30);
+  look(2.5); near(2.2); L.press('swap'); L.step(9); L.snap('a la espalda'); L.step(5); L.snap('saca'); look(0.5); L.step(40); L.snap('lista');
+  L.move=[0,-1]; L.press(); L.step(40); look(1.3); near(2.3); L.snap('corre, arma arriba'); L.move=null;
+  L.reset({w:'ultima',dist:4.4,foe:'sacristan'}); L.step(30); look(1.2); L.press('light'); L.step(1); mid(); near(3.6,1.2); L.snap('tiro'); L.step(4); L.snap('retroceso');
+  for(let i=0;i<5;i++){L.step(8);L.press('light');L.step(4);} mid(); L.snap('ecos '+L.foe.seals); L.step(30); L.press('swap'); L.step(10); L.press('light'); for(let i=0;i<90&&L.foe.seals;i++)L.step(); L.step(4); mid(); near(4,1.3); L.snap('estallan');
+  hit('rfan',[1.5],{dist:4},0.9,3.6); hit('rlaunch',[1.5]);
+  L.reset({w:'penultima',foe:null}); L.move=[0,-1]; L.press('dodge'); L.step(6); look(1.3); near(3); L.snap('esquiva'); L.move=null;
+  L.reset({w:'penultima',dist:9,foe:'muneco'}); L.press('hook'); L.until(()=>p.pos.z<3,60); L.step(2); look(1.3); L.focus={x:0,y:0,z:2.5}; near(5.5); L.snap('aparece');`;
 for (const name of wanted) {
   const url = await page.evaluate((src) => {
     const L = window.lam;

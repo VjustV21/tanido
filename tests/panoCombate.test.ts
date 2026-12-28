@@ -376,7 +376,9 @@ describe('Pano: aura de Oso', () => {
   });
 });
 
-it('lo que ya había no cambia: solo Pano ruge, y solo él va siempre con el gancho', () => {
-  expect(Object.values(CHARACTERS).filter((c) => c.bear || c.hauls).map((c) => c.id)).toEqual(['pano']);
+it('lo que ya había no cambia: solo Pano ruge, y solo Ina y él van siempre con el gancho', () => {
+  expect(Object.values(CHARACTERS).filter((c) => c.bear).map((c) => c.id)).toEqual(['pano']);
+  // Ina tampoco trae a nadie: aparece junto a ellos.
+  expect(Object.values(CHARACTERS).filter((c) => c.hauls).map((c) => c.id)).toEqual(['pano', 'ina']);
   expect(handlingOf(CHARACTERS.pano, 'pala').speed).toBeCloseTo(handlingOf(CHARACTERS.yugen, 'meridiana').speed * 0.9, 3);
 });

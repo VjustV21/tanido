@@ -12,14 +12,14 @@ export const LOCK_BREAK = 32;
  * El rival actual tiene ventaja: sin tocar el stick, un combo no salta de uno a otro.
  * Las campanas de llamada cuentan menos para no golpearlas sin querer en plena pelea.
  */
-export function softTarget(pos: Vec3, aimYaw: number, steering: boolean, airborne: boolean, enemies: readonly Enemy[], current: Enemy | null = null): Enemy | null {
+export function softTarget(pos: Vec3, aimYaw: number, steering: boolean, airborne: boolean, enemies: readonly Enemy[], current: Enemy | null = null, range = SOFT_RANGE): Enemy | null {
   let best: Enemy | null = null;
   let bestScore = Infinity;
   for (const e of enemies) {
     if (!e.alive) continue;
     const d = distXZ(pos, e.pos);
     const dy = Math.abs(e.pos.y - pos.y);
-    if (d > SOFT_RANGE || dy > 6) continue;
+    if (d > range || dy > 6) continue;
     const off = Math.abs(wrapAngle(yawTo(pos, e.pos) - aimYaw));
     if (steering && off > 1.3 && d > 1.4) continue;
     let score = d + off * (steering ? 3.2 : 1.6) + dy * 0.5;

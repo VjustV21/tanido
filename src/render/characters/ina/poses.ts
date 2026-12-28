@@ -19,13 +19,13 @@ export interface Stance {
 type V3 = readonly [x: number, y: number, z: number];
 
 /** De pie, sin más: recta, el peso repartido y la vista al frente. */
-const CALM: Partial<Pose> = {
+export const CALM: Partial<Pose> = {
   hx: 0, hy: 0.062, hz: 0, hp: 0, hw: -4, hr: 0, cp: -1, cw: 3, cr: 0, kp: 2, kw: 1, two: 0,
   rhx: -0.15, rhy: -0.6, rhz: 0.05, lhx: 0.04, lhy: -0.475, lhz: 0.2, az: -20, el: -62,
   rx: -0.12, rz: -0.02, fx: 0.125, fz: 0.045,
 };
 /** Algo de lado, con la cabeza al frente. */
-const SIDE: Partial<Pose> = { ...CALM, hw: -18, cw: -7, kw: 25, rx: -0.13, rz: -0.085, fx: 0.12, fz: 0.09 };
+export const SIDE: Partial<Pose> = { ...CALM, hw: -18, cw: -7, kw: 25, rx: -0.13, rz: -0.085, fx: 0.12, fz: 0.09 };
 
 export const STANCES = {
   /** Quieta con las dos armas guardadas: la izquierda descansa en la katana. */

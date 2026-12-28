@@ -191,4 +191,39 @@ export const VOICES: Record<WeaponId, WeaponVoice> = {
       play('boom', { at, gain: 0.7, rate: 1.2 - radius * 0.06 });
     },
   },
+  penultima: {
+    draw: 'drawBlade',
+    // En su gancho siempre dispara, lleve lo que lleve.
+    cast: { name: 'disparo', gain: 0.8, rate: 1.15 },
+    swing(play, e) {
+      play('filo', { rate: e.power === 'ligero' ? 1.15 : 0.85, gain: e.power === 'ligero' ? 0.9 : 1.2 });
+      if (e.attack === 'kraf') for (const i of [1, 2, 3, 4]) play('filo', { rate: 1.1 + i * 0.07, gain: 0.8, delay: i * 0.07 });
+    },
+    // Corta, no golpea: metal fino encima y poco cuerpo.
+    hit(play, e) {
+      const at = e.pos;
+      const light = e.power === 'ligero';
+      play('blade', { at, gain: light ? 0.6 : 0.9, rate: light ? 1.5 : 1.15 });
+      play('snap', { at, gain: light ? 0.35 : 0.6, rate: 1.5 });
+      play('thump', { at, gain: light ? 0.4 : 0.8, rate: 1.15 });
+      if (light) return;
+      play('boom', { at, gain: 0.4, rate: 1.35 });
+      if (e.power === 'devastador') play('bigToll', { at, rate: 1.6 });
+    },
+  },
+  ultima: {
+    draw: 'tambor',
+    cast: { name: 'disparo', gain: 0.8, rate: 1.15 },
+    // El estampido lo pone cada bala (`gunshot`), no el gesto.
+    swing: (play, e) => void (e.attack === 'rlaunch' || e.attack === 'rrelift' ? play('whooshL', { rate: 1.3 }) : undefined),
+    hit(play, e) {
+      const at = e.pos;
+      const light = e.power === 'ligero';
+      play('thump', { at, gain: light ? 0.5 : 0.9, rate: 1.1 });
+      play('crack', { at, gain: light ? 0.55 : 0.85, rate: 1.25 });
+      if (light) return;
+      play('boom', { at, gain: 0.45, rate: 1.2 });
+      if (e.power === 'devastador') play('bigToll', { at, rate: 1.7 });
+    },
+  },
 };

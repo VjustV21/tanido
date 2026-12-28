@@ -1,4 +1,5 @@
 import type { CharacterId } from '../sim/characters';
+import { INA } from './ina';
 import { MARIO } from './mario';
 import { PANO } from './pano';
 import { TANEDORA } from './tanedora';
@@ -11,4 +12,5 @@ export const CAST: Record<CharacterId, Character> = {
   yugen: YUGEN,
   mario: MARIO,
   pano: PANO,
+  ina: INA,
 };

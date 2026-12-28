@@ -1,4 +1,4 @@
-import { DEG, clamp, distXZ, v3, wrapAngle, yawTo, type Vec3 } from '../core/math';
+import { DEG, clamp, copy, distXZ, v3, wrapAngle, yawTo, type Vec3 } from '../core/math';
 import { DT } from '../core/time';
 import { healFor } from './combat/damage';
 import type { AttackDef, HitWindow } from './combat/types';
@@ -8,6 +8,10 @@ import type { Simulation } from './sim';
 
 /** Altura de la campana del saxofón: de ahí salen y a esa altura viajan. */
 const MOUTH = 1.15;
+/** Y la del cañón de Última. */
+const MUZZLE = 1.35;
+/** Una bala recorre más de un metro por tick: se mira varias veces por el camino. */
+const SUB = 3;
 
 export interface Wave {
   id: number;
@@ -30,6 +34,8 @@ export interface Wave {
 /** Ondas de Vigilia en vuelo. No las frena nadie: las gasta la distancia, una pared o un enemigo. */
 export class NoteField {
   readonly items: Wave[] = [];
+  /** Las gastadas se vuelven a usar. */
+  private readonly spare: Wave[] = [];
   private next = 1;
   constructor(private readonly sim: Simulation) {}
 
@@ -38,9 +44,15 @@ export class NoteField {
     const w = hit.wave!;
     for (const off of w.fan) {
       const yaw = p.yaw + off * DEG;
-      const pos = v3(p.pos.x + Math.sin(p.yaw) * 0.5, p.pos.y + MOUTH, p.pos.z + Math.cos(p.yaw) * 0.5);
-      this.items.push({ id: this.next++, attack: def.id, serial: p.attackSerial, hit, pos, prev: v3(pos.x, pos.y, pos.z), yaw, rise: 0, left: w.range, range: w.range, target: this.aim(p, yaw), done });
-      this.sim.emit({ type: 'waveOut', pos: v3(pos.x, pos.y, pos.z), yaw, attack: def.id });
+      const it = this.spare.pop() ?? ({ pos: v3(), prev: v3() } as Wave);
+      const { pos } = it;
+      pos.x = p.pos.x + Math.sin(p.yaw) * 0.5;
+      pos.y = p.pos.y + (w.bullet ? MUZZLE : MOUTH);
+      pos.z = p.pos.z + Math.cos(p.yaw) * 0.5;
+      copy(it.prev, pos);
+      this.items.push(Object.assign(it, { id: this.next++, attack: def.id, serial: p.attackSerial, hit, yaw, rise: 0, left: w.range, range: w.range, target: this.aim(p, yaw), done }));
+      // La bala ya se anuncia sola (`gunshot`).
+      if (!w.bullet) this.sim.emit({ type: 'waveOut', pos: v3(pos.x, pos.y, pos.z), yaw, attack: def.id });
     }
   }
 
@@ -61,17 +73,23 @@ export class NoteField {
   }
 
   step(): void {
-    for (let i = this.items.length - 1; i >= 0; i--) if (!this.advance(this.items[i]!)) this.items.splice(i, 1);
+    for (let i = this.items.length - 1; i >= 0; i--) if (!this.advance(this.items[i]!)) this.spare.push(...this.items.splice(i, 1));
   }
 
   private advance(w: Wave): boolean {
+    copy(w.prev, w.pos);
+    const n = w.hit.wave!.bullet ? SUB : 1;
+    for (let i = 0; i < n; i++) if (!this.move(w, DT / n)) return false;
+    return true;
+  }
+
+  private move(w: Wave, dt: number): boolean {
     const { sim } = this;
     const def = w.hit.wave!;
-    const step = def.speed * DT;
-    w.prev = v3(w.pos.x, w.pos.y, w.pos.z);
+    const step = def.speed * dt;
     const t = w.target;
     if (t?.alive) {
-      const max = def.turn * DEG * DT;
+      const max = def.turn * DEG * dt;
       const off = wrapAngle(yawTo(w.pos, t.pos) - w.yaw);
       // Una vez rebasado no da la vuelta: seguimiento suave, no un misil.
       if (Math.abs(off) < 1.7) w.yaw += clamp(off, -max, max);
@@ -102,7 +120,7 @@ export class NoteField {
     return distXZ(w.pos, e.pos) < r + e.radius;
   }
   private fade(w: Wave): false {
-    this.sim.emit({ type: 'waveEnd', pos: v3(w.pos.x, w.pos.y, w.pos.z), yaw: w.yaw, ...(w.hit.wave!.rock && { rock: true }) });
+    this.sim.emit({ type: 'waveEnd', pos: v3(w.pos.x, w.pos.y, w.pos.z), yaw: w.yaw, ...(w.hit.wave!.rock && { rock: true }), ...(w.hit.wave!.bullet && { bullet: true }) });
     return false;
   }
 }

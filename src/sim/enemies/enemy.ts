@@ -490,11 +490,11 @@ export class Enemy implements Hurtbox {
   }
 
   /** Un ataque deja un sello. Una nota larga vuelve a sellar pasado un rato. */
-  addSeal(serial: number): boolean {
+  addSeal(serial: number, max = MAX_SEALS): boolean {
     if (serial === this.sealBy && SEAL_LIFE - this.sealLeft < SEAL_AGAIN && this.seals > 0) return false;
     this.sealBy = serial;
     this.sealLeft = SEAL_LIFE;
-    if (this.seals >= MAX_SEALS) return false;
+    if (this.seals >= max) return false;
     this.seals++;
     return true;
   }

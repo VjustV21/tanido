@@ -13,7 +13,7 @@ export type HitShape =
       offset: readonly [number, number, number];
     };
 
-export type WeaponId = 'badajo' | 'cuerdas' | 'meridiana' | 'vigilia' | 'barra' | 'trigo' | 'pala' | 'manos';
+export type WeaponId = 'badajo' | 'cuerdas' | 'meridiana' | 'vigilia' | 'barra' | 'trigo' | 'pala' | 'manos' | 'penultima' | 'ultima';
 export type Power = 'ligero' | 'pesado' | 'devastador';
 
 /** El golpe no nace pegado al cuerpo: viaja como una onda y busca al objetivo con un giro suave. */
@@ -29,6 +29,8 @@ export interface WaveDef {
   pierce?: boolean;
   /** No es una nota: es un pedazo de suelo. */
   rock?: boolean;
+  /** Una bala: sale de la boca del arma y gasta una del tambor. */
+  bullet?: boolean;
 }
 
 export interface HitWindow {
@@ -74,6 +76,8 @@ export interface HitWindow {
   grab?: { into: string; heavy: string };
   /** Suelta a quien lleve en las manos: el golpe es para él. */
   toss?: boolean;
+  /** El golpe no nace en quien lo da, sino sobre el objetivo, si está a esta distancia. */
+  remote?: { range: number };
 }
 
 /** Qué hacen los gatos que acuden y cuántos se piden (nunca hay más de seis). */
@@ -134,7 +138,18 @@ export interface AttackDef {
     keep?: number;
     /** Mientras carga, los golpes de hasta este daño no interrumpen. */
     poise?: number;
+    /** Soltar en este rato tras llenarse multiplica además el daño. */
+    just?: { window: number; mul: number };
   };
+  /** El ligero que llega desde este momento, sin haber encadenado antes, es otro. */
+  pause?: { at: number; into: string };
+  /** Momento en que la hoja vuelve a la vaina: ahí estallan los ecos. */
+  sheathe?: number;
+  /** Balas que gasta: sin ellas no sale. `last`, el que ocupa su lugar si es la última. */
+  ammo?: number;
+  last?: string;
+  /** Busca objetivo hasta esta distancia, si no es la común. */
+  sight?: number;
   /** Seguir pulsando en `at` convierte este ataque en otro. */
   hold?: { at: number; into: string };
   /** Mantener el botón repite la fase activa hasta `max` ms. `turn`: grados por segundo al barrer. */

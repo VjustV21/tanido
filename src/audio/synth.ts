@@ -528,6 +528,41 @@ export const SOUNDS = {
       return (wind - b(0.02 + 0.08 * rise, wind)) * swell * 3.4 + Math.sin(TAU * (70 + 60 * rise) * t) * swell * 0.18;
     };
   }),
+  // Última: un estampido seco con cuerpo y, detrás, el aire de la sala.
+  disparo: def(0.62, 1, 0.05, 0.4, () => {
+    const [body, tail] = [lowNoise(), lowNoise()];
+    return (t, n) => {
+      const x = n();
+      return x * env(t, 0.0004, 0.011) * 1.2 + body(0.22, x) * env(t, 0.0008, 0.045) * 3 + sweep(t, 240, 44, 34) * env(t, 0.0008, 0.085) * 1.2 + tail(0.07, x) * env(t, 0.01, 0.17) * 1.8;
+    };
+  }),
+  // La boca de la vaina contra la guarda: dos golpecitos de laca y una cola de campana partida.
+  vaina: def(0.7, 0.6, 0.02, 0.35, () => (t, n) => {
+    const tick = (at: number, f: number): number => (t < at ? 0 : (Math.sin(TAU * f * (t - at)) * 0.7 + n() * 0.5) * env(t - at, 0.0005, 0.008));
+    return tick(0, 1900) * 0.5 + tick(0.038, 1250) + (Math.sin(TAU * 2093 * t) + Math.sin(TAU * 2217 * t) * 0.8 + Math.sin(TAU * 5210 * t) * 0.3) * env(t, 0.002, 0.16) * 0.16;
+  }),
+  // Una hoja fina que pasa: siseo que sube y se corta de golpe.
+  filo: def(0.24, 0.55, 0.12, 0.16, () => {
+    const [a, b] = [lowNoise(), lowNoise()];
+    return (t, n) => {
+      const x = n();
+      const open = Math.min(1, t / 0.07);
+      return (a(0.35 + 0.4 * open, x) - b(0.14 + 0.2 * open, x)) * Math.sin(Math.min(1, t / 0.13) * Math.PI) ** 1.5 * 2 + Math.sin(TAU * (3300 + 2600 * open) * t) * env(t, 0.03, 0.05) * 0.07;
+    };
+  }),
+  // Casquillos contra la piedra: tres botes cada vez más juntos.
+  casquillo: def(0.55, 0.3, 0.14, 0.2, () => (t) => {
+    let s = 0;
+    for (const [at, f, g] of [[0, 3900, 1], [0.13, 4350, 0.6], [0.21, 4100, 0.4]] as const) if (t > at) s += (Math.sin(TAU * f * (t - at)) + Math.sin(TAU * f * 1.52 * (t - at)) * 0.5) * env(t - at, 0.0005, 0.045) * g;
+    return s;
+  }),
+  // El tambor gira y encaja: seis dientes y un cierre.
+  tambor: def(0.36, 0.45, 0.04, 0.12, () => (t, n) => {
+    let s = 0;
+    for (let i = 0; i < 6; i++) if (t > i * 0.034) s += (n() * 0.6 + Math.sin(TAU * 2600 * (t - i * 0.034)) * 0.5) * env(t - i * 0.034, 0.0004, 0.005) * (0.4 + i * 0.06);
+    const k = t - 0.235;
+    return k > 0 ? s + (n() + Math.sin(TAU * 900 * k)) * env(k, 0.0005, 0.018) : s;
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

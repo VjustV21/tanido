@@ -10,6 +10,8 @@ export interface Combo {
   air?: boolean;
   /** El botón se mantiene pulsado. */
   hold?: boolean;
+  /** Antes de la última pulsación se espera a que pase la pausa del golpe. */
+  pause?: boolean;
 }
 export interface Move {
   name: string;
@@ -42,7 +44,9 @@ export const ultimateOf = ({ def, text }: Character): Move =>
 /** Lo que hace cualquiera, lleve el arma que lleve. */
 const SHARED = (c: Character): readonly Move[] => [
   { name: 'Relevo', input: seq('light', 'swap', 'light'), note: c.text.relay },
-  ...(c.def.hauls
+  ...(c.def.blink
+    ? [{ name: 'Disparo y salto', input: (n: N) => n('hook'), note: 'Dispara a un enemigo o a una argolla y aparece allí. Llega a los mismos sitios que un gancho.' }]
+    : c.def.hauls
     ? [{ name: 'Gancho', input: (n: N) => n('hook'), note: 'Clava la Pala, atada a la toga, en un enemigo o en una argolla y tira de sí mismo. Se puede atacar, saltar o esquivar en pleno vuelo.' }]
     : [
         { name: 'Gancho', input: (n: N) => n('hook'), note: 'Trae a un enemigo ligero. A los pesados, a los que tienen guardia y a las argollas vas tú.' },
@@ -168,6 +172,30 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('nplunge'), ...keys(['heavy'], { air: true }), note: 'Los dos puños contra el suelo, con onda de choque.' },
     { name: nm('ndodge'), ...keys(['dodge', 'light']), note: 'Sigue la carga y embiste con el hombro.' },
     { name: nm('ncontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
+  ],
+  penultima: [
+    { name: 'Tres y a la vaina', ...keys(['light', 'light', 'light']), note: `${nm('k1')}, ${nm('k2')} y ${nm('k3')}. Al envainar, los ecos de las balas estallan en cortes.` },
+    { name: nm('kraf'), combo: { seq: ['light', 'light', 'light'], pause: true }, input: (n) => `${n('light')}  ›  ${n('light')}  ›  espera  ›  ${n('light')}`, note: 'Cinco cortes seguidos, si se hace una pausa tras el segundo.' },
+    { name: nm('kh1'), ...keys(['heavy']), note: 'Desenvaina y corta todo lo que haya en línea.' },
+    { name: nm('kcarga'), ...keys(['heavy'], { hold: true }), note: 'El corte aparece sobre el objetivo, a distancia. Suelta justo al brillar la vaina para hacer más daño.' },
+    { name: nm('klh'), ...keys(['light', 'heavy']), note: 'Dos cortes cruzados. También tras dos golpes ligeros.' },
+    { name: nm('klaunch'), ...keys(['launcher']), note: 'Lanza al aire. Mantén el botón para subir, o salta al conectar.' },
+    { name: 'Tres en el aire', ...keys(['light', 'light', 'light'], { air: true }), note: `${nm('ka1')}, ${nm('ka2')} y ${nm('ka3')}.` },
+    { name: nm('krelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
+    { name: nm('kplunge'), ...keys(['heavy'], { air: true }), note: 'Cae en vertical y parte el suelo en línea.' },
+    { name: nm('kdodge'), ...keys(['dodge', 'light']), note: 'Corte largo al salir de la esquiva.' },
+    { name: nm('kcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
+  ],
+  ultima: [
+    { name: 'Seis balas', ...keys(['light', 'light', 'light', 'light', 'light', 'light']), note: 'Tiros rápidos que mantienen en el aire a quien ya vuela. La sexta pega el doble. Se recarga sola.' },
+    { name: 'Dejar ecos', input: () => 'acierta con una bala', note: 'Cada bala deja uno, hasta seis por enemigo. Duran ocho segundos. Estallan todos al envainar Penúltima.' },
+    { name: nm('rh1'), ...keys(['heavy']), note: 'Atraviesa a todos los que haya en línea.' },
+    { name: nm('rfan'), ...keys(['heavy'], { hold: true }), note: 'Vacía el tambor en abanico.' },
+    { name: nm('rlaunch'), ...keys(['launcher']), note: 'Lanza al aire. Mantén el botón para subir, o salta al conectar.' },
+    { name: 'Tiros en el aire', ...keys(['light', 'light', 'light'], { air: true }), note: 'Mientras dispara, casi no cae.' },
+    { name: nm('rah'), ...keys(['heavy'], { air: true }), note: 'Perforante, desde arriba.' },
+    { name: nm('rrelift'), ...keys(['launcher'], { air: true }), note: 'Dispara hacia abajo y sube con quien tenga cerca. Una vez por vuelo.' },
+    { name: nm('rcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. No gasta bala y rompe toda guardia.' },
   ],
 };
 

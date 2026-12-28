@@ -29,6 +29,8 @@ export type SimEvent =
   | { type: 'hookCast'; target: Vec3 | null }
   /** El gancho muerde: `traer` arrastra a la víctima; `ir` lleva a la Tañedora. */
   | { type: 'hookGrab'; pos: Vec3; mode: 'traer' | 'ir' }
+  /** Aparece en otro sitio sin pasar por el camino. */
+  | { type: 'blink'; from: Vec3; to: Vec3 }
   | { type: 'rank'; rank: number; up: boolean }
   | { type: 'repique'; on: boolean; pos: Vec3 }
   | { type: 'echo'; pos: Vec3 }
@@ -61,11 +63,22 @@ export type SimEvent =
   /** Onda que sale; `waveEnd`, que se apaga contra algo. */
   | { type: 'waveOut'; pos: Vec3; yaw: number; attack: string }
   /** `rock`: no se apaga, se hace pedazos. */
-  | { type: 'waveEnd'; pos: Vec3; yaw: number; rock?: boolean }
+  | { type: 'waveEnd'; pos: Vec3; yaw: number; rock?: boolean; bullet?: boolean }
+  /** Ina dispara: `left`, balas que quedan. `last`, la que pega el doble. */
+  | { type: 'gunshot'; pos: Vec3; yaw: number; attack: string; left: number; last: boolean }
+  /** Empieza a recargar o ya está. */
+  | { type: 'reload'; on: boolean }
+  /** La hoja vuelve a la vaina. `echoes`: cuántos han estallado en total. */
+  | { type: 'sheathe'; echoes: number }
+  | { type: 'echoBurst'; targetId: number; pos: Vec3; count: number; yaw: number }
+  /** Soltado justo al brillar la vaina. */
+  | { type: 'just'; pos: Vec3 }
+  /** Un corte que aparece lejos de quien lo da. */
+  | { type: 'farCut'; pos: Vec3; yaw: number; radius: number; just: boolean }
   /** Llega un gato, o se va en una nube de polvo. */
   | { type: 'cat'; on: boolean; pos: Vec3; coat: number }
   /** `claw`: no es un sello de Yugen, es un arañazo. */
-  | { type: 'seal'; targetId: number; pos: Vec3; count: number; claw?: boolean }
+  | { type: 'seal'; targetId: number; pos: Vec3; count: number; claw?: boolean; echo?: boolean }
   /** La Barra cobra los arañazos que hubiera. */
   | { type: 'collect'; pos: Vec3; count: number; yaw: number }
   | { type: 'detonate'; pos: Vec3; count: number; radius: number; yaw: number }

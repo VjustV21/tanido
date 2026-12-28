@@ -10,7 +10,7 @@ import type { Progress } from '../src/sim/level/types';
 import { Simulation } from '../src/sim/sim';
 import { Driver } from './helpers';
 
-const REACH: Record<WeaponId, number> = { badajo: 3.6, cuerdas: 5, meridiana: 4, vigilia: 7, barra: 3.6, trigo: 6.5, pala: 3, manos: 2.6 };
+const REACH: Record<WeaponId, number> = { badajo: 3.6, cuerdas: 5, meridiana: 4, vigilia: 7, barra: 3.6, trigo: 6.5, pala: 3, manos: 2.6, penultima: 3.4, ultima: 7 };
 const PLAN: ActionName[] = ['light', 'light', 'heavy', 'swap', 'light', 'heavy', 'light', 'light', 'swap', 'light', 'light', 'light', 'heavy', 'heavy', 'launcher', 'light', 'light', 'swap', 'light', 'heavy'];
 
 /** `sabe`: responde a los destellos. `novato`: falla casi la mitad y tarda más. `machaca`: solo pega. */
@@ -275,7 +275,8 @@ export const LEGS: Record<string, (b: Pilot) => void> = {
     b.hook(pt(40, 15.5, -116));
     b.hook(pt(51, 20, -119));
     b.drift('tendederos', pt(60, 14, -119));
-    b.d.until(() => b.d.sim.hostiles > 0);
+    // Quien cae más adentro los despierta al llegar, y ya los ha vencido por el camino.
+    b.d.until(() => b.d.sim.hostiles > 0 || b.run.progress.cleared.includes('telas'));
     b.fight();
     b.ring('este');
     b.goTo('vuelve', pt(58, 14, -116));

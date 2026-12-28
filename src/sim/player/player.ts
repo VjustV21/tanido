@@ -32,6 +32,7 @@ import {
 import { ERUCTO } from '../combat/eructo';
 import { OSO } from '../combat/oso';
 import { overlaps, type Hurtbox } from '../combat/shapes';
+import { TAMBOR, VAINA } from '../combat/tambor';
 import { attackLength, type AttackDef, type HitWindow, type WeaponId } from '../combat/types';
 import type { Enemy } from '../enemies/enemy';
 import type { CharacterBody } from '../physics';
@@ -74,6 +75,9 @@ export const DUG_BONUS = 1.7;
 const HOOK_CAST = ticks(150);
 const HOOK_FAIL = ticks(300);
 const HOOK_SPEED = 34;
+/** Quien aparece en vez de volar cruza todo el camino en unos pocos ticks. */
+const HOOK_BLINK = 240;
+const BLINK_JUMP = 10.6;
 const HOOK_MAX = ticks(800);
 const HOOK_REST = ticks(260);
 const HOOK_HIT: HitWindow = {
@@ -149,6 +153,16 @@ export class Player implements Hurtbox {
   lock: Enemy | null = null;
   /** Último atacante parado: objetivo natural del contraataque. */
   private parriedBy: Enemy | null = null;
+  /** Balas en el tambor, ticks que faltan para recargarlo y ticks desde el último tiro. */
+  ammo: number = TAMBOR.size;
+  reloading = 0;
+  sinceShot = 9999;
+  /** Tiene la hoja de Penúltima fuera de la vaina, y ticks de calma con ella fuera. */
+  blade = false;
+  private calm = 0;
+  /** Ha soltado la carga en el momento justo. */
+  just = false;
+  private readonly hookFrom = v3();
 
   constructor(
     readonly sim: Simulation,
@@ -187,6 +201,18 @@ export class Player implements Hurtbox {
     return (this.sim.bear.on ? OSO.speed : 1) * (this.grounded ? this.sim.wax.grip(this.pos) : 1);
   }
 
+  /** Mientras dispara y un poco después, no baja el arma. */
+  get aiming(): boolean {
+    return this.sinceShot < ticks(TAMBOR.aim);
+  }
+  /** Cuánto lleva de envainar: 0 con la hoja fuera, 1 con la vaina cerrada. */
+  get sheathing(): number {
+    if (!this.blade) return 1;
+    const at = this.state === 'ataque' ? this.attack?.sheathe : VAINA.idle;
+    if (at === undefined) return 0;
+    return clamp(((this.state === 'ataque' ? this.fsm.t : this.calm) - ticks(at - VAINA.slide)) / ticks(VAINA.slide), 0, 1);
+  }
+
   /** Mientras dura la ventana perfecta también cuenta el sitio desde el que se esquivó. */
   hurtboxes(): Hurtbox[] {
     if (this.state !== 'esquiva' || this.fsm.t >= ticks(150)) return [this];
@@ -217,9 +243,40 @@ export class Player implements Hurtbox {
     if (this.memory && this.state !== 'ataque' && --this.memory.ttl <= 0) this.memory = null;
     this.dodgeAge++;
     this.fsm.update(1);
+    this.tend();
     this.integrate();
     this.buffer.tick();
     if (this.pos.y < this.sim.level.voidY && this.alive) this.sim.respawnPlayer(false);
+  }
+
+  /** El tambor se llena solo y la hoja vuelve a su vaina cuando no hay prisa. */
+  private tend(): void {
+    this.sinceShot++;
+    if (this.reloading > 0) {
+      if (this.state === 'esquiva' || --this.reloading > 0) return;
+      this.ammo = TAMBOR.size;
+      this.sim.emit({ type: 'reload', on: false });
+    } else if (this.ammo === 0 || (this.ammo < TAMBOR.size && this.sinceShot >= ticks(TAMBOR.idle))) {
+      this.reloading = ticks(TAMBOR.reload);
+      this.sim.emit({ type: 'reload', on: true });
+    }
+    if (this.blade && this.state !== 'ataque' && ++this.calm >= ticks(VAINA.idle)) this.sheathe();
+  }
+
+  /** Cierra la vaina: todos los ecos estallan. */
+  sheathe(): void {
+    if (!this.blade) return;
+    this.blade = false;
+    this.sim.emit({ type: 'sheathe', echoes: this.sim.burstEchoes() });
+  }
+
+  /** Gasta una bala. Devuelve si era la última. */
+  private spend(def: AttackDef): boolean {
+    const last = def.ammo !== undefined && this.ammo === 1;
+    if (def.ammo) this.ammo -= def.ammo;
+    this.sinceShot = this.reloading = 0;
+    this.sim.emit({ type: 'gunshot', pos: v3(this.pos.x, this.pos.y + 1.35, this.pos.z), yaw: this.yaw, attack: def.id, left: this.ammo, last });
+    return last;
   }
 
   private integrate(): void {
@@ -395,10 +452,22 @@ export class Player implements Hurtbox {
   }
 
   private chain(button: AttackButton): string | null {
+    const id = this.link(button);
+    const def = id === null ? null : attackById(id);
+    if (!def?.ammo) return id;
+    if (this.ammo < def.ammo) return null;
+    // La última bala del tambor tiene su propio golpe, y solo sale cuando de verdad es la última.
+    if (this.ammo === def.ammo) return def.last ?? id;
+    return Object.values(WEAPONS[def.weapon].attacks).find((a) => a.last === id)?.id ?? id;
+  }
+
+  private link(button: AttackButton): string | null {
+    const current = this.state === 'ataque' ? this.attack : (this.memory?.def ?? null);
     return nextAttackId(button, {
       airborne: !this.grounded,
       weapon: this.weapon,
-      current: this.state === 'ataque' ? this.attack : (this.memory?.def ?? null),
+      current,
+      late: current?.pause !== undefined && (this.state !== 'ataque' || this.fsm.t >= ticks(current.pause.at)),
       counterReady: this.counter > 0,
       fromDodge: this.state === 'esquiva' || this.dodgeAge < ticks(130),
       airLauncherUsed: this.airLauncher,
@@ -426,7 +495,9 @@ export class Player implements Hurtbox {
     this.connected = false;
     this.swapped = false;
     this.charge = this.chargeT = this.sustained = this.beam = 0;
-    this.charging = false;
+    this.charging = this.just = false;
+    this.calm = 0;
+    if (def.weapon === 'penultima') this.blade = true;
     this.sprint = false;
     this.hitSets.length = 0;
     for (let i = 0; i < def.hits.length; i++) this.hitSets.push(new Set());
@@ -435,12 +506,30 @@ export class Player implements Hurtbox {
     const steering = this.stick > 0.25;
     const aim = steering ? Math.atan2(this.input.mx, this.input.mz) : this.yaw;
     if (this.counter > 0 && this.parriedBy?.alive) this.target = this.parriedBy;
-    else if (this.lock && distXZ(this.pos, this.lock.pos) < 14) this.target = this.lock;
-    else this.target = softTarget(this.pos, aim, steering, !this.grounded, this.sim.enemies, this.target);
+    else if (this.lock && distXZ(this.pos, this.lock.pos) < Math.max(14, def.sight ?? 0)) this.target = this.lock;
+    else this.target = softTarget(this.pos, aim, steering, !this.grounded, this.sim.enemies, this.target, def.sight);
     this.aimYaw = this.target ? yawTo(this.pos, this.target.pos) : aim;
     this.counter = 0;
     this.fsm.go('ataque');
     this.sim.emit({ type: 'swing', attack: id, weapon: def.weapon, power: def.hits[0]!.power });
+    // Un tiro no espera: sale en este mismo tick, ya mirando al objetivo.
+    if (def.startup === 0 && def.hits[0]!.wave) {
+      this.yaw = this.aimYaw;
+      this.fire(def, 0);
+    }
+  }
+
+  /** Lanza la onda o la bala de esta ventana, una sola vez. */
+  private fire(def: AttackDef, i: number): void {
+    const h = def.hits[i]!;
+    const done = this.hitSets[i]!;
+    if (done.has(-1)) return;
+    done.add(-1);
+    if (!h.wave!.bullet) return this.sim.notes.launch(this, def, h);
+    if (def.ammo && this.ammo < def.ammo) return;
+    this.sim.notes.launch(this, def, this.spend(def) ? { ...h, damage: h.damage * TAMBOR.last } : h);
+    // Tambor vacío a media ráfaga: no queda más que dar.
+    if (def.ammo && this.ammo === 0 && i < def.hits.length - 1) this.fsm.t = Math.max(this.fsm.t, ticks(def.startup + def.active));
   }
 
   updateAttack(): void {
@@ -448,7 +537,8 @@ export class Player implements Hurtbox {
     const t0 = ticks(def.startup);
     this.updateCharge(def);
     const t = this.fsm.t;
-    if (def.hold && t === ticks(def.hold.at) && this.input.held & Act[this.attackButton]) return this.startAttack(def.hold.into);
+    if (def.sheathe && t === ticks(def.sheathe)) this.sheathe();
+    if (def.hold && t === ticks(def.hold.at) && (!def.ammo || this.ammo > 0) && this.input.held & Act[this.attackButton]) return this.startAttack(def.hold.into);
 
     // Orientación: rápida durante el arranque, fija después.
     if (t <= t0 + 1 && !this.sustained) {
@@ -513,7 +603,13 @@ export class Player implements Hurtbox {
   private updateCharge(def: AttackDef): void {
     this.charging = false;
     const c = def.charge;
-    if (!c || this.fsm.t !== ticks(c.at) || !(this.input.held & Act[this.attackButton])) return;
+    if (!c || this.fsm.t !== ticks(c.at)) return;
+    if (!(this.input.held & Act[this.attackButton])) {
+      const since = this.chargeT - ticks(c.max);
+      this.just = c.just !== undefined && since >= 0 && since <= ticks(c.just.window);
+      if (this.just) this.sim.emit({ type: 'just', pos: v3(this.pos.x, this.pos.y + 0.9, this.pos.z) });
+      return;
+    }
     if (this.chargeT >= ticks(c.max + (c.keep ?? 0))) return;
     // Congela el ataque en la pose de carga mientras se mantenga el botón.
     this.fsm.t -= 1;
@@ -600,7 +696,12 @@ export class Player implements Hurtbox {
         continue;
       }
       if (h.wave) {
-        if (t === from + 1) this.sim.notes.launch(this, def, h);
+        if (t === from + 1) this.fire(def, i);
+        continue;
+      }
+      if (def.ammo && t === from + 1) this.spend(def);
+      if (h.remote) {
+        this.cutAt(def, h, this.hitSets[i]!, t === from + 1);
         continue;
       }
       if (def.sustain) this.beam = this.clearAhead(h);
@@ -616,6 +717,31 @@ export class Player implements Hurtbox {
       }
       this.strike(def, h, this.hitSets[i]!, reach);
     }
+  }
+
+  private readonly far = v3();
+  /** El corte aparece sobre el objetivo; sin él, a media distancia por delante. */
+  private cutAt(def: AttackDef, h: HitWindow, done: Set<number>, opens: boolean): void {
+    const charge = this.power(def);
+    const reach = 1 + ((def.charge?.radiusMul ?? 1) - 1) * charge;
+    if (opens) {
+      const t = this.target?.alive && distXZ(this.pos, this.target.pos) <= h.remote!.range ? this.target : null;
+      const d = h.remote!.range * 0.35;
+      this.far.x = t ? t.pos.x : this.pos.x + Math.sin(this.yaw) * d;
+      this.far.y = t ? t.pos.y : this.pos.y;
+      this.far.z = t ? t.pos.z : this.pos.z + Math.cos(this.yaw) * d;
+      const r = h.shape.kind === 'sphere' ? h.shape.radius * reach : 2;
+      this.sim.emit({ type: 'farCut', pos: v3(this.far.x, this.far.y + 1, this.far.z), yaw: this.yaw, radius: r, just: this.just });
+    }
+    const first = done.size === 0;
+    for (const e of this.sim.enemies) {
+      if (!e.alive || e.immune || done.has(e.id) || !overlaps(h.shape, this.far, this.yaw, e, reach)) continue;
+      if (e.def.brain !== 'campana') this.heal(healFor(h.power, done.size));
+      done.add(e.id);
+      this.connected = true;
+      this.sim.hitEnemy(e, h, this.yaw, { charge, chargeMul: def.charge?.damageMul, source: 'ataque', mul: this.just ? def.charge!.just!.mul : 1 });
+    }
+    if (first && done.size > 0) this.freeze = Math.max(this.freeze, ticks(h.hitstop));
   }
 
   /** Con el oso, las zarpas llegan más lejos. */
@@ -738,6 +864,8 @@ export class Player implements Hurtbox {
   // --- Armas y gancho -----------------------------------------------------
 
   private swapWeapon(): void {
+    // Nunca lleva las dos en la mano: para sacar una, guarda la otra.
+    this.sheathe();
     this.weapon = otherWeapon(this.weapon);
     const combo = this.state === 'ataque' && this.connected && !this.swapped;
     if (this.state === 'ataque') this.swapped = true;
@@ -748,6 +876,7 @@ export class Player implements Hurtbox {
   startHook(): void {
     // El gancho de Mario son sus gatos: hacen falta los seis.
     this.sim.cats.dismiss();
+    this.sheathe();
     this.hook = { ...hookCandidate(this.sim, this), mode: 'lanzar' };
     this.memory = null;
     const at = this.hookPoint();
@@ -783,19 +912,23 @@ export class Player implements Hurtbox {
 
     // En vuelo hacia el blanco. Todo lo puede cortar; un ataque, ya a tiro.
     const d = at ? Math.hypot(at.x - this.pos.x, at.y - this.pos.y - 0.9, at.z - this.pos.z) : 0;
+    const near = 1.5 + (h.enemy?.radius ?? 0);
+    const { blink } = this.sim.character;
+    const pace = blink ? Math.min(HOOK_BLINK, Math.max(1, (d - near + 0.1) / DT)) : HOOK_SPEED;
     if (at && d > 0.01) {
-      this.vel.x = ((at.x - this.pos.x) / d) * HOOK_SPEED;
-      this.vel.y = ((at.y - this.pos.y - 0.9) / d) * HOOK_SPEED;
-      this.vel.z = ((at.z - this.pos.z) / d) * HOOK_SPEED;
+      this.vel.x = ((at.x - this.pos.x) / d) * pace;
+      this.vel.y = ((at.y - this.pos.y - 0.9) / d) * pace;
+      this.vel.z = ((at.z - this.pos.z) / d) * pace;
       this.yaw = yawTo(this.pos, at);
     }
     this.grounded = false;
     if (this.act((a) => a === 'dodge' || a === 'jump' || (a !== 'hook' && d < 4.2))) return;
-    const near = 1.5 + (h.enemy?.radius ?? 0);
     // Sin avanzar pese a la velocidad: hay un muro de por medio.
-    const stuck = t > HOOK_CAST + 3 && this.moved < HOOK_SPEED * DT * 0.2;
+    const stuck = t > HOOK_CAST + 3 && this.moved < pace * DT * 0.2;
     if (at && d > near && !stuck && t < HOOK_CAST + HOOK_MAX) return;
-    const k = h.anchor ? 0.32 : 0.1;
+    // Quien aparece sale con el mismo impulso que quien vuela: llega a los mismos sitios.
+    const k = (h.anchor ? 0.32 : 0.1) * (HOOK_SPEED / pace);
+    if (blink) this.sim.emit({ type: 'blink', from: v3(this.hookFrom.x, this.hookFrom.y, this.hookFrom.z), to: v3(this.pos.x, this.pos.y, this.pos.z) });
     this.vel.x *= k;
     this.vel.z *= k;
     // La argolla te catapulta; el enemigo te deja encima, lista para golpear.
@@ -813,6 +946,7 @@ export class Player implements Hurtbox {
     const heavy = !e || e.def.anchored || e.guard > 0 || (e.def.mass ?? 1) >= 3;
     if (heavy || this.sim.character.hauls || this.input.held & Act.hook) {
       h.mode = 'ir';
+      copy(this.hookFrom, this.pos);
       this.grounded = false;
       this.sim.emit({ type: 'hookGrab', pos: v3(at.x, at.y, at.z), mode: 'ir' });
       return;
@@ -850,11 +984,19 @@ export class Player implements Hurtbox {
     const { ms, dist, burst } = this.sim.character.dodge;
     const n = ticks(ms);
     const t = this.fsm.t;
-    const k = 1 + burst / 2 - (burst * t) / n;
+    const { blink } = this.sim.character;
+    const m = blink ? ticks(blink.ms) : n;
+    const k = blink ? (t <= m ? blink.share / (m / n) : (1 - blink.share) / (1 - m / n)) : 1 + burst / 2 - (burst * t) / n;
     const s = (dist / (n * DT)) * k * (this.sim.bear.on ? 0.65 : 1);
     this.vel.x = Math.sin(this.dodgeYaw) * s;
     this.vel.z = Math.cos(this.dodgeYaw) * s;
     if (!this.grounded && (t > n * 0.6 || this.vel.y < 0)) this.fall();
+    if (blink && t > m && this.buffer.has('jump') && this.speed > 1) {
+      // Ya no lleva la inercia de quien viene corriendo: el salto se la devuelve, y llega igual de lejos.
+      const boost = BLINK_JUMP / this.speed;
+      this.vel.x *= boost;
+      this.vel.z *= boost;
+    }
     if (
       this.act((a) => {
         if (a === 'jump') return t >= ticks(80);
@@ -923,7 +1065,7 @@ export class Player implements Hurtbox {
     if (outcome === 'evitado' || this.sim.debug.invincible) return 'evitado';
 
     const bear = this.sim.bear.on;
-    const taken = damage * this.sim.difficulty.enemyDamage * (bear ? OSO.hurt : 1);
+    const taken = damage * this.sim.difficulty.enemyDamage * (bear ? OSO.hurt : 1) * (this.sim.character.frail ?? 1);
     this.hp -= taken;
     this.invuln = ticks(500);
     this.sim.style.hurt();
@@ -964,6 +1106,10 @@ export class Player implements Hurtbox {
     this.counter = 0;
     this.buffer.clear();
     this.refreshAir();
+    this.blade = false;
+    this.ammo = TAMBOR.size;
+    this.reloading = 0;
+    this.sinceShot = 9999;
     this.fsm.go('suelo');
     this.sim.burp.clear();
     this.sim.bear.clear();

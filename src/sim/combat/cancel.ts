@@ -24,6 +24,8 @@ export interface ChainContext {
   counterReady: boolean;
   fromDodge: boolean;
   airLauncherUsed: boolean;
+  /** Ha dejado pasar la pausa del ataque en curso (`AttackDef.pause`). */
+  late?: boolean;
   /** Metros hasta el Mudo más cercano que haya delante. */
   gap?: number;
 }
@@ -47,6 +49,7 @@ export function nextAttackId(button: AttackButton, c: ChainContext): string | nu
   }
   if (button === 'launcher') return r.launcher;
   if (c.fromDodge && button === 'light') return r.dodgeLight;
+  if (cur?.pause && same && c.late && button === 'light') return cur.pause.into;
   if (cur && !cur.aerial) {
     const chained = same ? cur.next[button] : (button === 'light' ? w.ground : w.finish)[cur.step];
     if (chained) return chained;

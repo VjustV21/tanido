@@ -216,9 +216,12 @@ const place = (at: Vector3, along: Vector3, top: Vector3, origin: number): Matri
 export const SHEATHED = place(new Vector3(0.277, 0.052, 0.085), new Vector3(0.085, -0.4, -0.91), new Vector3(0, 1, 0), PENULTIMA.blade + 0.02);
 /** La hoja sale resbalando por su propia curva: `out` metros fuera de la vaina. */
 export function drawnBy(out: number, io: Matrix4): Matrix4 {
-  const R = 0.82 ** 2 / 0.14;
-  const c = new Vector3(0, PENULTIMA.guard, -R);
-  return io.copy(SHEATHED).multiply(new Matrix4().makeTranslation(c)).multiply(new Matrix4().makeRotationX(out / R)).multiply(new Matrix4().makeTranslation(c.negate()));
+  return io.multiplyMatrices(PIVOT, TURN.makeRotationX(out / BEND)).multiply(BACK);
 }
+/** Radio de la curva y su centro: la hoja gira a su alrededor. */
+const BEND = 0.82 ** 2 / 0.14;
+const PIVOT = SHEATHED.clone().multiply(new Matrix4().makeTranslation(0, PENULTIMA.guard, -BEND));
+const BACK = new Matrix4().makeTranslation(0, -PENULTIMA.guard, BEND);
+const TURN = new Matrix4();
 /** Última en los riñones, bajo la chaqueta: tumbada, con la culata a la derecha. */
 export const HOLSTERED = place(new Vector3(-0.129, 0.01, -0.138), new Vector3(1, 0, 0), new Vector3(0, 1, 0), 0);

@@ -1,0 +1,33 @@
+import { INA_LOOK } from '../render/characters/ina/look';
+import { CHARACTERS } from '../sim/characters';
+import { ECO, TAMBOR } from '../sim/combat/tambor';
+import type { Portrait } from '../render/showroom/portraits';
+import type { Character } from './types';
+
+/** Apenas pone cara: mira de reojo y alza una ceja tres milímetros. */
+const FACE: Portrait = { pose: { kp: 3, kw: 13, cw: 11, hw: 7 }, tugs: [{ at: [0.037, 0.108, 0.104], r: 0.03, move: [0.001, 0.0032, 0] }] };
+
+export const INA: Character = {
+  def: CHARACTERS.ina,
+  text: {
+    phrase: '«Siempre hay una última bala. Lo importante es saber cuál era la penúltima».',
+    style: 'Dispara, corta y envaina: el orden importa',
+    difficulty: { level: 3, word: 'Experta' },
+    intro: 'Colecciona finales. Nadie recuerda haber visto a Ina con prisa, ni haber visto cómo llegó hasta aquí.',
+    relay: `Cada bala de Última deja un eco, hasta ${ECO.max}. Cambia en mitad del combo y envaina Penúltima: estallan todos.`,
+    repique: `una sombra repite tus golpes, nada te interrumpe y curas el doble`,
+  },
+  accent: { base: '#8f6bff', light: '#d3c8ff', wall: [0.118, 0.05, 0.678] },
+  portrait: FACE,
+  call(audio) {
+    // La vaina que se cierra.
+    audio.play('vaina', { gain: 1.3 });
+  },
+  greet(audio) {
+    // Un tajo al aire y a la vaina.
+    audio.play('filo', { gain: 0.9 });
+    audio.play('vaina', { gain: 1.2, delay: TAMBOR.reload / 1000 });
+    return TAMBOR.reload / 1000 + 0.3;
+  },
+  look: INA_LOOK,
+};

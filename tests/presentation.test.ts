@@ -4,6 +4,7 @@ import { BOSS, HIVE, LAYERS, MOTHER, REGION_SCORES, STEPS, STEPS_PER_BAR, chordA
 import { DEFAULT_BINDINGS, mergeBindings } from '../src/input/bindings';
 import { CLIPS, STANCE, sampleClip } from '../src/render/anim/pose';
 import { PLAYED, degree, longNote, phraseOf, ringingPhrase } from '../src/audio/phrases';
+import { GUN_CLIPS, KATANA_CLIPS } from '../src/render/characters/ina/clips';
 import { MANOS_CLIPS, PALA_CLIPS } from '../src/render/characters/pano/clips';
 import { BAR_CLIPS, WHEAT_CLIPS } from '../src/render/characters/mario/clips';
 import { HORN_CLIPS, SWORD_CLIPS } from '../src/render/characters/yugen/clips';
@@ -101,7 +102,7 @@ describe('frases del saxofón', () => {
 
 describe('presentación completa', () => {
   it('cada ataque de cada arma tiene su animación', () => {
-    const clips = { badajo: CLIPS, cuerdas: WHIP_CLIPS, meridiana: SWORD_CLIPS, vigilia: HORN_CLIPS, barra: BAR_CLIPS, trigo: WHEAT_CLIPS, pala: PALA_CLIPS, manos: MANOS_CLIPS };
+    const clips = { badajo: CLIPS, cuerdas: WHIP_CLIPS, meridiana: SWORD_CLIPS, vigilia: HORN_CLIPS, barra: BAR_CLIPS, trigo: WHEAT_CLIPS, pala: PALA_CLIPS, manos: MANOS_CLIPS, penultima: KATANA_CLIPS, ultima: GUN_CLIPS };
     for (const [id, a] of Object.entries(ATTACKS)) expect(clips[a.weapon][id], id).toBeDefined();
   });
   it('mientras Yugen ataca con Vigilia, la boquilla está en la boca en el contacto', () => {

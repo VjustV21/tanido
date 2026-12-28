@@ -427,6 +427,32 @@ export class AudioEngine {
         VOICES[e.weapon].swing(this.say, e);
         if (VOICES[e.weapon].plays) this.perform(e.attack);
         break;
+      case 'gunshot':
+        this.play('disparo', { gain: e.last ? 1.25 : 0.85, rate: e.last ? 0.74 : 1 });
+        if (e.last) this.play('toll', { gain: 0.4, rate: 1.9 });
+        this.play('casquillo', { gain: 0.7, delay: 0.24 + Math.random() * 0.08 });
+        break;
+      case 'reload':
+        if (!e.on) this.play('tambor', { gain: 0.9 });
+        break;
+      case 'sheathe':
+        this.play('vaina', { gain: e.echoes > 0 ? 1.2 : 0.8, rate: e.echoes > 0 ? 0.92 : 1 });
+        break;
+      case 'echoBurst':
+        this.play('filo', { at: e.pos, gain: 1.1, rate: 0.95 });
+        for (let i = 1; i < Math.min(4, e.count); i++) this.play('filo', { at: e.pos, gain: 0.9, rate: 1 + i * 0.12, delay: i * 0.04 });
+        this.play('shards', { at: e.pos, gain: 0.35 + e.count * 0.1 });
+        if (e.count >= 6) this.play('bigToll', { at: e.pos, gain: 0.55, rate: 1.7 });
+        break;
+      case 'just':
+        this.play('glass', { gain: 0.9, rate: 1.5 });
+        break;
+      case 'farCut':
+        this.play('filo', { at: e.pos, gain: 1.3, rate: e.just ? 0.7 : 0.85 });
+        break;
+      case 'blink':
+        this.play('dodge', { rate: 1.5, gain: 1.1 });
+        break;
       case 'attackEnd':
         // Lo que corta el ataque corta la nota; si ha acabado solo o sigue la frase, se queda sonando.
         if (e.to !== 'suelo' && e.to !== 'aire' && e.to !== 'ataque') this.horn?.cut('solo', 0.07);
@@ -435,6 +461,10 @@ export class AudioEngine {
         this.horn?.cut('solo', 0.12);
         break;
       case 'seal':
+        if (e.echo) {
+          this.play('glass', { at: e.pos, gain: 0.28, rate: 1.3 + e.count * 0.13 });
+          break;
+        }
         if (e.claw) {
           this.play('zarpa', { at: e.pos, gain: 0.5, rate: 1.3 + e.count * 0.2 });
           break;

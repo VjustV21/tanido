@@ -11,6 +11,7 @@ import { Repique, Resonance } from './combat/resonance';
 import { SLOW_SCALE } from './combat/defense';
 import { WEAPONS, attackById } from './combat/arsenal';
 import { clawed } from './combat/oso';
+import { ECO, echoCut } from './combat/tambor';
 import type { HitWindow } from './combat/types';
 import { DebrisField } from './debris';
 import { ENEMIES, type EnemyId, type HostileId, type Squad } from './enemies/defs';
@@ -264,7 +265,10 @@ export class Simulation {
       e.die(yaw);
     }
     if (!weapon || bell) return;
-    if (weapon.seals === 'detona' && e.seals > 0) this.detonate(e, yaw);
+    if (weapon.seals === 'eco') {
+      // Cada bala cuenta, también las del mismo abanico.
+      if (!lethal && e.addSeal(--this.bullets, ECO.max)) this.emit({ type: 'seal', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z), count: e.seals, echo: true });
+    } else if (weapon.seals === 'detona' && e.seals > 0) this.detonate(e, yaw);
     else if ((weapon.seals === 'deja' || weapon.seals === 'araña') && !lethal && e.addSeal(by!.serial)) {
       this.emit({ type: 'seal', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.6, e.pos.z), count: e.seals, ...(weapon.seals === 'araña' && { claw: true }) });
     }
@@ -346,6 +350,25 @@ export class Simulation {
     const near = [...this.enemies].filter((o) => o !== e && o.alive && o.def.brain !== 'campana' && distXZ(o.pos, e.pos) < radius + o.radius && Math.abs(o.pos.y - e.pos.y) < 3);
     if (e.alive) this.hitEnemy(e, hit, yaw, { source: 'sello' });
     for (const o of near) this.hitEnemy(o, hit, yawTo(e.pos, o.pos), { source: 'sello', mul: 0.5 });
+  }
+
+  private bullets = 0;
+  /** La vaina se cierra: cada eco se convierte en un corte. Devuelve cuántos había. */
+  burstEchoes(): number {
+    let total = 0;
+    for (const e of [...this.enemies]) {
+      const n = e.seals;
+      if (!e.alive || e.immune || n === 0) continue;
+      e.seals = 0;
+      total += n;
+      const yaw = yawTo(this.player.pos, e.pos);
+      this.emit({ type: 'echoBurst', targetId: e.id, pos: v3(e.pos.x, e.pos.y + e.height * 0.55, e.pos.z), count: n, yaw });
+      this.style.feat(`ecos${Math.ceil(n / 2)}`, 4 * n);
+      this.repique.gain(0.004 * n);
+      if (n >= ECO.full) this.slow(0.4, 5);
+      this.hitEnemy(e, echoCut(n), yaw, { source: 'sello' });
+    }
+    return total;
   }
 
   onEnemyDeath(e: Enemy, yaw: number): void {

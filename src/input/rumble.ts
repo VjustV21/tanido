@@ -56,6 +56,12 @@ export function buzzFor(e: SimEvent): Buzz | null {
       return [1, 0.4, 380];
     case 'bossPhase':
       return [1, 0.8, 320];
+    case 'gunshot':
+      return e.last ? [0.6, 0.5, 110] : [0.22, 0.4, 55];
+    case 'just':
+      return [0, 0.9, 90];
+    case 'echoBurst':
+      return [Math.min(0.9, 0.2 + e.count * 0.1), 0.5, 80 + e.count * 15];
     case 'crumble':
       return [1, 0.7, 900];
     case 'finale':

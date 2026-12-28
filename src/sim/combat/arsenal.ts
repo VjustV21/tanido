@@ -4,8 +4,10 @@ import { CUERDAS } from './cuerdas';
 import { MERIDIANA } from './meridiana';
 import { MANOS } from './manos';
 import { PALA } from './pala';
+import { PENULTIMA } from './penultima';
 import type { AttackDef, WeaponId } from './types';
 import { TRIGO } from './trigo';
+import { ULTIMA } from './ultima';
 import { VIGILIA } from './vigilia';
 
 type Roots = Record<keyof typeof ROOTS, string>;
@@ -25,8 +27,9 @@ export interface WeaponDef {
   close?: { id: string; range: number };
   /** Ligero que enlaza al llegar desde la otra arma en mitad de un combo. Sin él, sigue la cadena. */
   relay?: { ground: string; air: string };
-  /** Marcas en el enemigo: sellos que esta arma deja o detona, o arañazos que deja (`araña`) o cobra. */
-  seals?: 'deja' | 'detona' | 'araña' | 'cobra';
+  /** Marcas en el enemigo: sellos que esta arma deja o detona, o arañazos que deja (`araña`) o cobra.
+   * `eco`: hasta seis, y no los detona un golpe sino la vaina al cerrarse. */
+  seals?: 'deja' | 'detona' | 'araña' | 'cobra' | 'eco';
 }
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
@@ -108,6 +111,26 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     },
     ground: ['n1', 'n2', 'n3', 'n4'], air: ['na1', 'na2', 'na3', 'na3'], finish: ['nh1', 'nh1', 'nh1', 'nh1'],
   },
+  penultima: {
+    id: 'penultima', name: 'Penúltima', style: 'corta y envaina',
+    about: 'Katana de vaina blanca con ondas grabadas. Al cerrarla estallan en cortes todos los ecos que haya dejado Última.',
+    attacks: PENULTIMA,
+    roots: {
+      light: 'k1', heavy: 'kh1', launcher: 'klaunch', airLight: 'ka1', airHeavy: 'kplunge', airLauncher: 'krelift',
+      dodgeLight: 'kdodge', counter: 'kcontra',
+    },
+    ground: ['k1', 'k2', 'k3', 'k3'], air: ['ka1', 'ka2', 'ka3', 'ka3'], finish: ['kh1', 'klh', 'klh', 'klh'],
+  },
+  ultima: {
+    id: 'ultima', name: 'Última', style: 'marca y sostiene',
+    about: 'Revólver de cañón largo y tambor en forma de campanilla. Seis balas: cada una deja un eco y la sexta pega el doble.',
+    attacks: ULTIMA,
+    roots: {
+      light: 'r1', heavy: 'rh1', launcher: 'rlaunch', airLight: 'ra1', airHeavy: 'rah', airLauncher: 'rrelift',
+      dodgeLight: 'r1', counter: 'rcontra',
+    },
+    ground: ['r1', 'r2', 'r1', 'r6'], air: ['ra1', 'ra2', 'ra1', 'ra6'], finish: ['rh1', 'rh1', 'rh1', 'rh1'], seals: 'eco',
+  },
 };
 
 export const ATTACKS: Readonly<Record<string, AttackDef>> = Object.assign({}, ...Object.values(WEAPONS).map((w) => w.attacks));
@@ -120,7 +143,7 @@ export const attackById = (id: string): AttackDef => {
 /** Remates: lo que cierra una cadena (la ligera, la aérea y las pesadas que siguen a algún ligero) y todo lo devastador. */
 const FINISHERS = new Set(
   Object.values(WEAPONS).flatMap((w) => [
-    w.ground.at(-1)!, w.air.at(-1)!, ...w.finish.slice(1), ...Object.values(w.attacks).filter((a) => a.hits.some((h) => h.power === 'devastador')).map((a) => a.id),
+    w.ground.at(-1)!, w.air.at(-1)!, ...w.finish.slice(1).filter((id) => !w.attacks[id]!.ammo), ...Object.values(w.attacks).filter((a) => a.hits.some((h) => h.power === 'devastador')).map((a) => a.id),
   ]),
 );
 export const isFinisher = (attack: string | undefined): boolean => attack !== undefined && FINISHERS.has(attack);

@@ -132,6 +132,7 @@ export class Demo {
     }
     if (p.attackSerial === this.serial) return false;
     const def = p.attack;
+    if (this.combo!.pause && def?.pause) return p.fsm.t >= ticks(def.pause.at);
     return !def || p.fsm.t >= ticks(def.cancel.attack) - 3;
   }
 }
