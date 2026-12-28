@@ -5,6 +5,8 @@ import { TONE } from '../render/characters/yugen/tones';
 import { YugenRig } from '../render/characters/yugen/rig';
 import { CHARACTERS } from '../sim/characters';
 import { attackById } from '../sim/combat/arsenal';
+import type { Portrait } from '../render/showroom/portraits';
+import { CALL_LINE } from '../audio/phrases';
 import type { Character } from './types';
 
 const JADE = new Color(0.16, 0.72, 0.52);
@@ -14,6 +16,16 @@ const GOLD = new Color(1.2, 0.8, 0.32);
 const tail = (side: number, phase: number, length: number): Cloth => ({
   from: TONE.jadeDeep, to: TONE.jadeDeep, side, phase, width: 0.011, flare: 0.006, length, glow: 0, knot: true, drag: 0.87,
 });
+
+/** Una ceja arriba y la otra no: no se cree nada de lo que oye. */
+const FACE: Portrait = {
+  pose: { kp: 4, kw: 18, cw: 12, hw: 8 },
+  tugs: [
+    { at: [0.045, 0.108, 0.1], r: 0.036, move: [0.002, 0.015, 0] },
+    { at: [-0.045, 0.107, 0.1], r: 0.034, move: [0.004, -0.0075, 0.002] },
+    { at: [-0.026, 0.017, 0.105], r: 0.026, move: [-0.006, 0.008, -0.001] },
+  ],
+};
 
 export const YUGEN: Character = {
   def: CHARACTERS.yugen,
@@ -25,8 +37,10 @@ export const YUGEN: Character = {
     relay: 'Cambia en mitad del combo y ataca: cada arma entra con un golpe propio. Con Vigilia sellas al grupo; con Meridiana detonas los sellos.',
     repique: 'un espadón espectral repite tus golpes, nada te interrumpe y curas el doble',
   },
-  accent: { base: '#2fc79a', light: '#8fe8cb' },
+  accent: { base: '#2fc79a', light: '#8fe8cb', wall: [0.017, 0.255, 0.144] },
+  portrait: FACE,
   tune: (audio) => audio.tuneSax(),
+  call: (audio) => audio.phrase(CALL_LINE),
   greet: (audio) => audio.greetSax(),
   look: {
     rig: (scene) => new YugenRig(scene),

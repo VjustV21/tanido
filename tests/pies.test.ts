@@ -8,14 +8,14 @@ import type { Performer } from '../src/render/performer';
 import type { Skin } from '../src/render/clay';
 import { BELL_FLOOR } from '../src/render/showroom/bellRoom';
 import { Foyer } from '../src/render/showroom/foyer';
-import { Showroom } from '../src/render/showroom/showroom';
+import { movesOf } from '../src/ui/moves';
 import type { CharacterId } from '../src/sim/characters';
 import { SKIN } from '../src/sim/physics';
 import { Simulation } from '../src/sim/sim';
 import { TEST_ROOM } from '../src/sim/level/testRoom';
 
 const DEFAULTS = defaults();
-/** Los pies de los tres, en el suelo: en la portada, en el selector y en Equipo. */
+/** Los pies de los cuatro, en el suelo: en la portada, al elegir y viendo su equipo. */
 const IDS = Object.keys(CAST) as CharacterId[];
 const silent = new Proxy({}, { get: () => () => 0 }) as AudioEngine;
 /** Seis milímetros de altura y un centímetro de suela: por debajo no se ve. */
@@ -75,65 +75,57 @@ const enter = async (chosen: CharacterId): Promise<{ foyer: Foyer; watch: (label
 
 describe('Pies en el suelo', () => {
   for (const id of IDS) {
-    it(`${id}: seleccionar, saludar, confirmar, salir y volver a entrar`, async () => {
+    it(`${id}: señalar, confirmar, saludar, volver a las caras, salir y volver a entrar`, async () => {
       const first = await enter(IDS.find((o) => o !== id)!);
       first.watch('portada', 20);
-      first.foyer.setMode('elenco');
-      first.foyer.pick(id);
+      first.foyer.setMode('elegir');
+      first.watch('caras', 20);
+      first.foyer.pick(id, 1);
+      first.watch('señalado', 50);
+      first.foyer.setMode('equipo');
       first.foyer.greet(4.4);
       first.watch('saludo', 330);
       first.still();
+      first.foyer.setMode('elegir');
+      first.watch('de vuelta a las caras', 40);
+      first.still();
       first.foyer.setMode('portada');
-      first.watch('confirmado', 30);
+      first.watch('en la portada', 30);
       first.foyer.dispose();
       const again = await enter(id);
       again.watch('de vuelta', 40);
       again.still();
       again.foyer.dispose();
     }, 30000);
+
+    it(`${id}: con las dos armas, y tras dejar un movimiento a medias`, async () => {
+      const { foyer, watch, still } = await enter(id);
+      foyer.setMode('equipo');
+      for (const w of CAST[id].def.weapons) {
+        foyer.select(w);
+        watch(w, 120);
+        still();
+        foyer.play(movesOf(w)[0]!.combo!);
+        for (let i = 0; i < 45; i++) foyer.update(1 / 60);
+        foyer.setMode('elegir');
+        watch(`${w}, abandonado`, 60);
+        still();
+        foyer.setMode('equipo');
+      }
+      foyer.dispose();
+    }, 30000);
   }
 
-  it('da igual cuánto se espere antes de elegir', async () => {
-    for (const wait of [80, 85, 90, 95]) {
-      const { foyer, watch } = await enter('tanedora');
-      watch('espera', wait);
-      foyer.setMode('elenco');
-      foyer.pick('yugen');
-      watch(`tras ${wait}`, 60);
-      foyer.dispose();
-    }
-  }, 30000);
-
-  it('diez cambios rápidos seguidos', async () => {
+  it('cuarenta cambios seguidos, muy rápido', async () => {
     const { foyer, watch, still } = await enter('tanedora');
-    foyer.setMode('elenco');
-    for (let i = 1; i <= 10; i++) {
-      foyer.pick(IDS[i % 3]!);
-      foyer.greet(4.4);
-      watch(`cambio ${i}`, 9 + (i % 4) * 5);
+    foyer.setMode('elegir');
+    for (let i = 1; i <= 40; i++) {
+      foyer.pick(IDS[i % 4]!, i % 7 ? 1 : -1);
+      watch(`cambio ${i}`, 1 + (i % 5) * 2);
     }
-    watch('al final', 330);
+    watch('al final', 60);
     still();
     foyer.dispose();
-  }, 30000);
-
-  it('en Equipo, con las dos armas', async () => {
-    for (const id of IDS) {
-      const who = CAST[id];
-      const room = await Showroom.create(DEFAULTS, who, who.def.weapons[0], silent);
-      const { performer } = room as unknown as { performer: Performer };
-      const soles = new Soles(performer);
-      for (const w of who.def.weapons) {
-        room.select(w);
-        for (let i = 0; i < 120; i++) {
-          room.update(1 / 60);
-          expect(Math.abs(performer.rig.root.y), `${id}, ${w}, cuadro ${i}`).toBeLessThan(NEAR);
-          expect(Math.min(...soles.read()), `${id}, ${w}, cuadro ${i}`).toBeGreaterThan(-0.01);
-        }
-        soles.read().forEach((y) => expect(Math.abs(y), `${id}, ${w}`).toBeLessThan(NEAR));
-      }
-      room.dispose();
-    }
   }, 30000);
 
   it('la causa: andar por el eje de un suelo redondo no hunde a nadie', async () => {

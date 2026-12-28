@@ -3,7 +3,7 @@ import type { WeaponId } from '../sim/combat/types';
 import type { SimEvent } from '../sim/events';
 import { Music } from './music';
 import { COMBAT, LAYERS, REGION_SCORES, mix } from './score';
-import { CHORD_OF_SEALS, GREETING_LINE, GREETING_SECONDS, degree, longNote, phraseOf, ringingPhrase } from './phrases';
+import { type Note, CHORD_OF_SEALS, GREETING_LINE, GREETING_SECONDS, degree, longNote, phraseOf, ringingPhrase } from './phrases';
 import { Sax } from './sax';
 import { SOUNDS, render, type SoundName } from './synth';
 import { VOICES, contactOf, type PlayOptions } from './voices';
@@ -19,6 +19,10 @@ export class AudioEngine {
   /** Lo que llega a los altavoces. */
   out!: AudioNode;
   private fxBus!: GainNode;
+  /** Por aquí sale todo lo que no es música: `hush` corta lo que esté sonando sin tocar lo que venga después. */
+  private lane!: { dry: GainNode; wet: GainNode };
+  /** Cuántas veces se ha mandado callar: lo que se preparaba para antes ya no suena. */
+  private hushes = 0;
   private musicBus!: GainNode;
   private wet!: GainNode;
   private readonly bank = new Map<SoundName, AudioBuffer>();
@@ -67,6 +71,7 @@ export class AudioEngine {
     conv.buffer = this.impulse(ctx, 2.4);
     this.wet.connect(conv).connect(this.fxBus);
     this.fxBus.connect(this.filter);
+    this.lane = this.newLane(ctx);
     this.musicBus.connect(this.filter);
     // Techo: por debajo de 0,9 no toca nada; por encima dobla sin llegar a 1. El compresor solo no frena los picos cortos.
     const [into, ceiling] = [ctx.createGain(), ctx.createWaveShaper()];
@@ -202,9 +207,27 @@ export class AudioEngine {
     if (wet > 0) {
       const s = ctx.createGain();
       s.gain.value = wet * gain;
-      src.connect(s).connect(this.wet);
+      src.connect(s).connect(bus === this.lane.dry ? this.lane.wet : this.wet);
     }
     src.start(ctx.currentTime + delay);
+  }
+  private newLane(ctx: AudioContext): { dry: GainNode; wet: GainNode } {
+    const lane = { dry: ctx.createGain(), wet: ctx.createGain() };
+    lane.dry.connect(this.fxBus);
+    lane.wet.connect(this.wet);
+    return lane;
+  }
+  /** Calla en el acto lo que suene o esté por sonar, menos la música. En el selector, al cambiar de personaje. */
+  hush(): void {
+    this.hushes++;
+    this.hushSax(0.05);
+    const { ctx } = this;
+    if (!ctx) return;
+    const { dry, wet } = this.lane;
+    for (const g of [dry, wet]) g.gain.setTargetAtTime(0, ctx.currentTime, 0.018);
+    setTimeout(() => (dry.disconnect(), wet.disconnect()), 200);
+    this.lane = this.newLane(ctx);
+    this.last.clear();
   }
 
   play(name: SoundName, opts: PlayOptions = {}): void {
@@ -226,7 +249,7 @@ export class AudioEngine {
       near = 1 / (1 + Math.max(0, dist - 5) * 0.09);
     }
     const rate = (opts.rate ?? 1) * (1 + (Math.random() - 0.5) * 2 * d.vary);
-    this.playRaw(name, d.gain * (opts.gain ?? 1) * near, rate, pan, this.fxBus, opts.delay);
+    this.playRaw(name, d.gain * (opts.gain ?? 1) * near, rate, pan, this.lane.dry, opts.delay);
   }
 
   /** Saxofón listo para tocar, o `null` si aún no hay sonido. */
@@ -243,18 +266,23 @@ export class AudioEngine {
   }
   /** Frase de presentación. Devuelve los segundos que dura, suene o no. */
   greetSax(): number {
-    const { sax, ctx } = this;
-    if (!sax || !ctx) return GREETING_SECONDS;
-    const from = ctx.currentTime;
-    void sax.ready.then(() => {
-      const late = ctx.currentTime - from;
-      sax.play(GREETING_LINE.filter((n) => n.at > late), -late);
-    });
+    this.phrase(GREETING_LINE);
     return GREETING_SECONDS;
   }
-  hushSax(): void {
-    this.horn?.cut('solo', 0.18);
-    this.horn?.cut('melodía', 0.18);
+  /** Una frase suelta en los menús. Si se manda callar antes de tener las muestras, no llega a sonar. */
+  phrase(line: readonly Note[]): void {
+    const { sax, ctx, hushes } = this;
+    if (!sax || !ctx) return;
+    const from = ctx.currentTime;
+    void sax.ready.then(() => {
+      if (hushes !== this.hushes) return;
+      const late = ctx.currentTime - from;
+      sax.play(late < 0.02 ? line : line.filter((n) => n.at > late), -late);
+    });
+  }
+  hushSax(fade = 0.18): void {
+    this.horn?.cut('solo', fade);
+    this.horn?.cut('melodía', fade);
   }
 
   /** Un ataque de instrumento: la frase cae en el acorde de la música y en el instante del contacto. */

@@ -17,7 +17,7 @@ import { WaxPools } from './render/fx/waxPools';
 import { RegionScenery } from './render/regionScenery';
 import { Scenery, type Stage } from './render/scenery';
 import { Foyer } from './render/showroom/foyer';
-import { Showroom } from './render/showroom/showroom';
+import { facesOf } from './render/showroom/portraits';
 import { View } from './render/view';
 import { CHARACTER_IDS, measured, type CharacterId } from './sim/characters';
 import { RANKS } from './sim/combat/resonance';
@@ -28,9 +28,8 @@ import type { Progress, RegionDef } from './sim/level/types';
 import { newProgress, type RegionRun } from './sim/region';
 import { Simulation } from './sim/sim';
 import { DebugPanel } from './ui/debugPanel';
-import { Equipment } from './ui/equipment';
 import { Hud } from './ui/hud';
-import { Menu, type Journey } from './ui/menu';
+import { Menu, status, type Journey } from './ui/menu';
 import { Selector } from './ui/selector';
 
 function journeyOf(r: RegionDef, p: Progress | undefined): Journey | null {
@@ -42,6 +41,9 @@ function journeyOf(r: RegionDef, p: Progress | undefined): Journey | null {
   };
 }
 const MAX_STEPS = 5;
+/** La región que cuenta en una partida: la última en la que se ha jugado, si sigue abierta. */
+const hereOf = (save?: SaveGame | null): RegionId => REGION_IDS.find((id) => id === save?.last && isOpen(id, save.regions ?? {})) ?? REGION_IDS[0]!;
+
 /** Une simulación (60 Hz fijos) y presentación (a la frecuencia de la pantalla). */
 export class Game {
   readonly settings = loadSettings();
@@ -67,9 +69,6 @@ export class Game {
   private perf = { fps: 60, simMs: 0, frameMs: 16, draws: 0, tris: 0, ratio: 1 };
   /** Personaje elegido y una partida por personaje. */
   readonly saves = loadSave();
-  /** Pantalla de Equipo. Mientras está abierta, la partida ni avanza ni se dibuja. */
-  readonly equipment: Equipment;
-  showroom: Showroom | null = null;
   /** Personajes tras el menú de inicio. Se desmonta al entrar a jugar. */
   foyer: Foyer | null = null;
   readonly selector: Selector;
@@ -118,9 +117,7 @@ export class Game {
     this.enemies = new EnemyRigs(scene);
     this.debugDraw = new DebugDraw(scene);
     this.menu = new Menu(host, this.settings, this.input, this.who);
-    this.equipment = new Equipment(host, this.settings, this.input);
-    this.selector = new Selector(host, CHARACTER_IDS.map((id) => CAST[id]), this.input);
-    this.wireEquipment();
+    this.selector = new Selector(host, CHARACTER_IDS.map((id) => CAST[id]), this.settings, this.input);
     this.wireSelector();
     if (this.save) sim.player.weapon = this.save.weapon;
     this.debug = new DebugPanel(host, () => this.sim);
@@ -165,7 +162,6 @@ export class Game {
     this.menu.onSound = () => this.audio.play('ui');
     this.input.onDevice = (d) => {
       this.hud.drawHints(d);
-      if (this.equipment.open) this.equipment.redraw();
       if (this.selector.open) this.selector.redraw();
     };
     this.input.onKey = (code, e) => this.onKey(code, e);
@@ -192,8 +188,9 @@ export class Game {
     if (this.menu.open) {
       if (/^(Arrow|Space|Enter)/.test(code)) e.preventDefault();
       this.audio.start();
-      if (this.equipment.open) this.equipment.key(code);
-      else if (this.selector.open) this.selector.key(code);
+      // Dejar una tecla pulsada recorre listas, pero no confirma dos veces.
+      if (e.repeat && !/^(Arrow|Key[WASD]$)/.test(code)) return;
+      if (this.selector.open) this.selector.key(code);
       else this.menu.key(code);
       return;
     }
@@ -240,6 +237,7 @@ export class Game {
     this.foyer?.dispose();
     this.foyer = null;
     if (!this.save) this.keep(this.who.def.weapons[0]);
+    this.sim.player.weapon = this.save!.weapon;
     this.menu.level = where;
     // El sonido y el puntero solo se conceden dentro del gesto: van antes de montar nada.
     this.menu.onPlay();
@@ -247,7 +245,7 @@ export class Game {
       this.keep(this.save!.weapon, where);
       if (!this.progress) this.store(newProgress(regionOf(where)), where);
     }
-    if (where !== this.level || this.sim.tick > 0) {
+    if (where !== this.level || this.sim.tick > 0 || this.performer.look !== this.who.look) {
       this.curtain.classList.add('puesta');
       await this.restart(where);
     }
@@ -286,7 +284,7 @@ export class Game {
     this.camera.snap(new Vector3(pos.x, where === 'sala' ? 0 : pos.y, pos.z), where === 'sala' ? this.sim.level.spawn.yaw : yaw);
   }
 
-  // --- Pantalla de Equipo ---------------------------------------------------
+  // --- Partidas guardadas ---------------------------------------------------
 
   /** Guarda en la partida del elegido. Las demás no se tocan. */
   private keep(weapon: WeaponId, last = this.save?.last): void {
@@ -295,13 +293,11 @@ export class Game {
   private write(game: SaveGame): void {
     this.saves.games[this.saves.chosen] = game;
     writeSave(this.saves);
-    this.menu.saved = true;
     this.chart();
   }
   /** La región que cuenta ahora: la última en la que ha jugado quien está elegido, si sigue abierta. */
   private get here(): RegionId {
-    const { last, regions = {} } = this.save ?? {};
-    return REGION_IDS.find((id) => id === last && isOpen(id, regions)) ?? REGION_IDS[0]!;
+    return hereOf(this.save);
   }
   /** Lo hecho en ella. */
   private get progress(): Progress | undefined {
@@ -322,15 +318,45 @@ export class Game {
     const f = await Foyer.create(this.settings, CHARACTER_IDS.map((id) => CAST[id]), this.saves.chosen, this.audio);
     // Se ha entrado a jugar antes de terminar de montarse.
     if (this.foyer || !this.menu.open || this.menu.home !== 'inicio') return f.dispose();
+    this.selector.setFaces(facesOf(CHARACTER_IDS, (id) => f.shoot(id, this.view)));
     this.foyer = f;
     this.resize();
   }
 
   private wireSelector(): void {
     const { selector, menu, audio } = this;
-    selector.hasGame = (id) => this.saves.games[id] !== undefined;
-    selector.onSound = (kind) => audio.play('ui', { gain: kind === 'elegir' ? 1 : 0.6 });
+    this.chart();
+    selector.game = (id) => {
+      const save = this.saves.games[id];
+      const done = save?.regions ?? {};
+      const begun = REGION_IDS.filter((r) => done[r]);
+      if (!begun.length) return null;
+      const def = regionOf(hereOf(save));
+      const journey = journeyOf(def, done[hereOf(save)]);
+      return { status: `${def.title}${journey ? `, ${status(journey)}` : ''}`, regions: begun.map((r) => regionOf(r).title).join(' y ') };
+    };
+    selector.weaponOf = (id) => this.saves.games[id]?.weapon ?? CAST[id].def.weapons[0];
+    selector.onSound = (kind) => {
+      if (kind === 'equipar') {
+        audio.play('toll', { gain: 0.32, rate: 1.7 });
+        audio.play('hookBite', { gain: 0.5 });
+      } else audio.play('ui', { gain: kind === 'elegir' ? 1 : 0.6 });
+    };
+    selector.onHush = () => audio.hush();
+    selector.onFocus = (id) => {
+      // Primero se calla el anterior: por deprisa que se pase, solo se oye al que se ve.
+      audio.hush();
+      CAST[id].call(audio);
+    };
     selector.onChoose = (id) => this.choose(id);
+    selector.onEquip = (w) => this.keep(w);
+    selector.onLayout = () => this.foyer?.frameTo(selector.stage());
+    selector.onContinue = () => menu.enter(this.here);
+    selector.onNew = () => {
+      const { regions: _, last: __, ...rest } = this.save ?? { weapon: this.who.def.weapons[0] };
+      this.write(rest);
+      menu.enter(REGION_IDS[0]!);
+    };
     selector.onClose = () => {
       menu.show('inicio', 'Personajes');
       this.resize();
@@ -338,60 +364,20 @@ export class Game {
     menu.onCharacters = () => {
       // Aún se está montando: se vuelve al menú en vez de dejar la pantalla vacía.
       if (!this.foyer) return menu.show('inicio', 'Personajes');
+      for (const c of Object.values(CAST)) c.tune?.(audio);
       selector.show(this.foyer, this.saves.chosen);
-      this.resize();
     };
   }
 
+  /** Confirma a quién se juega. La partida no se monta hasta entrar: aquí nada puede hacer esperar. */
   private choose(id: CharacterId): void {
-    this.foyer?.pick(id);
-    this.audio.hushSax();
+    this.audio.hush();
     this.foyer?.greet(CAST[id].greet(this.audio));
     if (id === this.saves.chosen) return;
     this.saves.chosen = id;
     writeSave(this.saves);
     this.menu.character = this.who;
-    this.menu.saved = this.save !== null;
     this.chart();
-    this.ready = this.restart();
-  }
-
-  private wireEquipment(): void {
-    const { equipment, menu, audio } = this;
-    menu.saved = this.save !== null;
-    this.chart();
-    menu.onEquipment = () => {
-      this.input.release();
-      this.audio.setSlow(false);
-      equipment.show(this.who, this.sim.player.weapon);
-      this.hud.setVisible(false);
-      const room = Showroom.create(this.settings, this.who, this.sim.player.weapon, audio);
-      void room.then((r) => {
-        // Se cerró antes de terminar de montarse.
-        if (!equipment.open || this.showroom) return r.dispose();
-        this.showroom = r;
-        this.resize();
-        equipment.attach(r);
-      });
-    };
-    equipment.onSound = (kind) => {
-      if (kind === 'equipar') {
-        audio.play('toll', { gain: 0.32, rate: 1.7 });
-        audio.play('hookBite', { gain: 0.5 });
-      } else audio.play('ui', { gain: kind === 'elegir' ? 1 : 0.6 });
-    };
-    equipment.onEquip = (w) => {
-      // Solo cambia el arma: el ataque en curso acaba y la siguiente pulsación sigue desde su paso.
-      this.sim.player.weapon = w;
-      this.keep(w);
-    };
-    equipment.onLayout = () => this.showroom?.frameTo(equipment.stage());
-    equipment.onClose = () => {
-      this.showroom?.dispose();
-      this.showroom = null;
-      audio.setWeapon(this.sim.player.attack?.weapon ?? this.sim.player.weapon);
-      menu.show(menu.home, 'Equipo');
-    };
   }
 
   private applySettings(): void {
@@ -414,8 +400,6 @@ export class Game {
     this.hud.resize(w, h);
     this.foyer?.resize(w, h);
     this.foyer?.frameTo(this.selector.open ? this.selector.stage() : { x: w * 0.7, y: h * 0.5 });
-    this.showroom?.resize(w, h);
-    this.showroom?.frameTo(this.equipment.stage());
   }
 
   start(): void {
@@ -439,12 +423,7 @@ export class Game {
   /** Avanza `dt` segundos reales: entrada, ticks que toquen y animación interpolada. */
   frame(dt: number): void {
     const nav = this.input.poll(dt);
-    if (this.equipment.open) {
-      this.equipment.pad(nav, dt);
-      this.showroom?.update(dt);
-      return;
-    }
-    if (this.selector.open) this.selector.pad(nav);
+    if (this.selector.open) this.selector.pad(nav, dt);
     else if (this.menu.open) this.menu.pad(nav);
     else if (nav.start) this.pause();
     if (this.foyer) {
@@ -560,8 +539,7 @@ export class Game {
   private readonly high = new Vector3();
 
   draw(): void {
-    if (this.showroom) this.view.render(this.showroom.camera, this.showroom.scene);
-    else if (this.foyer) this.view.render(this.foyer.camera, this.foyer.scene);
+    if (this.foyer) this.view.render(this.foyer.camera, this.foyer.scene);
     else this.view.render(this.camera.cam);
     this.perf.draws = this.view.renderer.info.render.calls;
     this.perf.tris = this.view.renderer.info.render.triangles;

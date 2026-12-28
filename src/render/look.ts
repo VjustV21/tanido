@@ -52,19 +52,19 @@ export interface Lounge {
   update(p: Player, dt: number, free: boolean): void;
 }
 
-/** Cómo se ve y se mueve un personaje. Lo leen `Performer`, Equipo y el selector. */
+/** Cómo se ve y se mueve un personaje. Lo leen `Performer` y el selector. */
 export interface Look {
   rig(scene: Object3D): BodyRig;
   tones: Tones;
   trail: { rank: readonly Color[]; ringing: Color };
   cloth: readonly Cloth[];
-  /** Reposo con cada arma en Equipo y en el selector. */
+  /** Reposo con cada arma en el selector. */
   rest: Rest;
   /** Potencia del foco en el inicio: la ropa clara pide mucha menos. */
   lamp: number;
   /** Arma con la que se presenta en el selector. */
   shows: WeaponId;
-  /** Compañía y manías en la portada, el selector y Equipo. */
+  /** Compañía y manías en la portada y el selector. */
   lounge?(scene: Object3D, rig: BodyRig, say: (sound: string) => void): Lounge;
   flair?(scene: Object3D, fx: Effects, rig: BodyRig): Flair;
   /** Hacia dónde barre el golpe que acaba de dar, si es ligero; `null`, si es de los que pesan. */

@@ -9,7 +9,7 @@ Lista viva: se actualiza al cerrar cada bloque. Cada bloque se cierra con un com
 | Personajes | La Tañedora, Yugen, Mario y Pano, con dos armas cada uno | — |
 | Regiones | La Caída, La Colmena (seis encuentros, ocho ecos, cinco campanas), el viaje entre ellas y la sala de pruebas | La tercera |
 | Jefes | El Campanero Hueco y la Madre de Cera | El Último Eco |
-| Habilidades | Ninguna. `Move.locked` está listo para bloquear movimientos en Equipo | Todo lo demás |
+| Habilidades | Ninguna. `Move.locked` está listo para bloquear movimientos en el selector | Todo lo demás |
 | Reliquias | Ninguna | Todo |
 
 ## Bloque A: Pano
@@ -19,7 +19,7 @@ Lista viva: se actualiza al cerrar cada bloque. Cada bloque se cierra con un com
 - [x] 3. Selector, Equipo, partida propia, textos y sonidos
 - [x] Aprobado (28-12-2026)
 
-Pano no tiene aún habilidades: se hacen en el bloque D, con las de los demás. Su sitio en Equipo (`Move.locked`) es el de todos.
+Pano no tiene aún habilidades: se hacen en el bloque D, con las de los demás. Su sitio en el selector (`Move.locked`) es el de todos.
 
 ## Bloque B: segunda región
 
@@ -36,4 +36,4 @@ Pano no tiene aún habilidades: se hacen en el bloque D, con las de los demás. 
 ## Bloque D: progresión
 
 - [ ] Habilidades: pocas y que cambien la forma de jugar, para los cuatro
-- [ ] Reliquias: generales, y las de un arma concreta que lo digan
+- [ ] Reliquias: se eligen en el selector, bajo la definitiva; si se pueden cambiar en plena partida, una opción «Reliquias» en la pausa. Generales, y las de un arma concreta que lo digan

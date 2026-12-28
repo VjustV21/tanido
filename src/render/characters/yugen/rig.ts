@@ -144,6 +144,9 @@ export class YugenRig extends BodyRig {
     this.greetT = 0;
     this.greetFor = seconds;
   }
+  override hush(): void {
+    this.greetFor = 0;
+  }
 
   override onEvent(e: SimEvent): void {
     super.onEvent(e);

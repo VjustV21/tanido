@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, HemisphereLight, Mesh, PlaneGeometry, PointLight, ShaderMaterial, Vector3, type Scene } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, PlaneGeometry, PointLight, ShaderMaterial, Vector3, type Scene } from 'three';
 import { Rng } from '../../core/rng';
 import type { LevelDef } from '../../sim/level/types';
 import { Geo } from '../geo';
@@ -40,15 +40,28 @@ function quad(g: Geo, a: number[], b: number[], c: number[], d: number[], col: C
 
 /** Interior de una campana partida: donde se eligen personaje y armas. */
 export class BellRoom {
+  /** Todo menos la losa del centro: lo que tapa el fondo del selector. */
+  private readonly around = new Group();
+  private readonly key: DirectionalLight;
+  private readonly fill: HemisphereLight;
+  /** Color del contorno de las figuras. */
+  readonly rim = new Color(1.25, 0.42, 0.3);
   private readonly mist: ShaderMaterial;
   private readonly ember: PointLight;
 
-  /** `dim`: 1 = luz de Equipo; menos, penumbra. */
-  constructor(scene: Scene, private readonly dim = 1) {
-    scene.add(new Mesh(this.shell(), stylized({ instanced: false, rim: 0.1, roughness: 0.42, metalness: 0.5 })));
-    const floor = new Mesh(this.floor(), stylized({ instanced: false, rim: 0.08, roughness: 0.82, metalness: 0.06 }));
-    floor.receiveShadow = true;
-    scene.add(floor, skyDome());
+  constructor(scene: Scene) {
+    const { around } = this;
+    scene.add(around);
+    around.add(new Mesh(this.shell(), stylized({ instanced: false, rim: 0.1, roughness: 0.42, metalness: 0.5 })));
+    const slab = stylized({ instanced: false, rim: 0.08, roughness: 0.82, metalness: 0.06 });
+    const rng = new Rng(4);
+    const [plinth, floor] = [new Mesh(this.plinth(rng), slab), new Mesh(this.floor(rng), slab)];
+    plinth.receiveShadow = floor.receiveShadow = true;
+    around.add(floor, skyDome());
+    scene.add(plinth);
+    // Primero el decorado, luego el fondo del selector y encima la losa y las figuras.
+    around.traverse((o) => (o.renderOrder = -3));
+    plinth.renderOrder = -1;
 
     this.mist = new ShaderMaterial({
       transparent: true, depthWrite: false, side: DoubleSide, blending: AdditiveBlending,
@@ -69,13 +82,13 @@ void main(){
       const m = new Mesh(new PlaneGeometry(w, y * 2), this.mist);
       m.position.set(0, y - 0.1, z);
       m.renderOrder = 3;
-      scene.add(m);
+      around.add(m);
     }
-    scene.add(this.shaft());
+    around.add(this.shaft());
 
     // Mismo juego de luces que la partida: así comparten programas y abrir la pantalla no da un tirón.
-    scene.add(new HemisphereLight(0xaeb4ff, 0x43305a, 1.5 * dim));
-    const key = new DirectionalLight(0xfff0e2, 2.9 * dim);
+    this.fill = new HemisphereLight(0xaeb4ff, 0x43305a, 1.5);
+    const key = (this.key = new DirectionalLight(0xfff0e2, 2.9));
     key.position.set(-4.5, 5.5, 10);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
@@ -87,13 +100,12 @@ void main(){
     back.position.copy(new Vector3(...spot(SPLIT - 0.12, 10, 2.6)));
     this.ember = new PointLight(0xffa860, 34, 20, 1.6);
     this.ember.position.set(4.6, 2.2, -2.2);
-    scene.add(key, key.target, back, this.ember);
+    scene.add(this.fill, key, key.target, back, this.ember);
 
     // Atmósfera y contorno son comunes a todos los materiales: se prestan mientras dibuja.
     const u = fogUniforms;
     const bell = new Vector3(...spot(SPLIT, 1, 0.12)).normalize();
     const haze = u.uFogGlow.value.clone().multiplyScalar(0.3);
-    const rim = new Color(1.25, 0.42, 0.3);
     const was = { bell: new Vector3(), glow: new Color(), rim: new Color(), density: 0, near: 1 };
     scene.onBeforeRender = () => {
       was.density = u.uDensity.value;
@@ -105,7 +117,7 @@ void main(){
       u.uNear.value = 0.2;
       BELL_DIR.copy(bell);
       u.uFogGlow.value.copy(haze);
-      u.uRim.value.copy(rim);
+      u.uRim.value.copy(this.rim);
     };
     scene.onAfterRender = () => {
       u.uDensity.value = was.density;
@@ -163,12 +175,10 @@ void main(){
     return g.build();
   }
 
-  /** Losa con la esfera de las horas: el centro marca dónde se planta. */
-  private floor(): BufferGeometry {
-    const g = new Geo();
-    const rng = new Rng(4);
+  /** Anillos de losas del `from` al `to`. */
+  private rings(g: Geo, rng: Rng, from: number, to: number): void {
     const rings = [0, 1.55, 3.4, 5.6, 8, 10.6, 13.6, 17];
-    for (let k = 0; k < rings.length - 1; k++) {
+    for (let k = from; k < to; k++) {
       const n = k === 0 ? 24 : 10 + k * 4;
       const [r0, r1] = [rings[k]! + (k ? 0.04 : 0), rings[k + 1]! - 0.04];
       for (let i = 0; i < n; i++) {
@@ -180,19 +190,37 @@ void main(){
         quad(g, spot(a, r0, y), spot(b, r0, y), spot(b, r1, y), spot(a, r1, y), tone, 0, 0.02);
       }
     }
-    g.add(new CylinderGeometry(17, 17, 0.1, 40), PAL.abyss, { at: [0, -0.1, 0] });
-    for (const [r, w, col] of [[1.55, 0.05, PAL.bronze], [1.72, 0.018, PAL.bronze], [5.6, 0.05, PAL.bronzeDark]] as const) {
+  }
+  private hoops(g: Geo, list: readonly (readonly [number, number, Color])[]): void {
+    for (const [r, w, col] of list) {
       for (let i = 0; i < 48; i++) {
         const a = (i / 48) * Math.PI * 2;
         const b = ((i + 1) / 48) * Math.PI * 2;
         quad(g, spot(a, r - w, 0.008), spot(b, r - w, 0.008), spot(b, r + w, 0.008), spot(a, r + w, 0.008), col, 0, 0.15);
       }
     }
+  }
+
+  /** Losa del centro, con la esfera de las horas: marca dónde se planta. */
+  private plinth(rng: Rng): BufferGeometry {
+    const g = new Geo();
+    this.rings(g, rng, 0, 2);
+    // El canto, de bronce: en el selector la losa se ve suelta.
+    g.add(new CylinderGeometry(3.4, 3.3, 0.16, 48, 1, true), PAL.bronzeDark, { at: [0, -0.1, 0] });
+    this.hoops(g, [[1.55, 0.05, PAL.bronze], [1.72, 0.018, PAL.bronze], [3.33, 0.05, PAL.bronze]]);
     for (let h = 0; h < 12; h++) {
       const a = (h / 12) * Math.PI * 2;
       const big = h % 3 === 0;
       g.box(big ? 0.13 : 0.06, 0.012, big ? 0.62 : 0.34, PAL.bronze, { at: spot(a, big ? 2.25 : 2.1, 0.006), rot: [0, a, 0], vary: 0.2 });
     }
+    return g.build();
+  }
+
+  private floor(rng: Rng): BufferGeometry {
+    const g = new Geo();
+    this.rings(g, rng, 2, 7);
+    g.add(new CylinderGeometry(17, 17, 0.1, 40), PAL.abyss, { at: [0, -0.2, 0] });
+    this.hoops(g, [[5.6, 0.05, PAL.bronzeDark]]);
     // La grieta sigue por el suelo hacia la abertura.
     let [x, , z] = spot(SPLIT, 2.9, 0);
     for (let r = 3.4; r < 14; r += 0.9) {
@@ -231,8 +259,21 @@ void main(){
     return m;
   }
 
-  update(clock: number): void {
+  /** De cerca, la sombra se dibuja más fina: si no, la ropa sale rayada. */
+  sharpen(on: boolean): void {
+    const { shadow } = this.key;
+    const r = on ? 2.3 : 9;
+    Object.assign(shadow.camera, { left: -r, right: r, bottom: -r, top: r });
+    shadow.camera.updateProjectionMatrix();
+    shadow.normalBias = on ? 0.02 : 0.05;
+  }
+
+  /** `light`: 1 = luz del selector; menos, penumbra. `bare`: el fondo lo tapa todo menos la losa. */
+  update(clock: number, light: number, bare: boolean): void {
+    this.around.visible = !bare;
     this.mist.uniforms['uT']!.value = clock;
-    this.ember.intensity = (34 + Math.sin(clock * 1.1) * 4) * this.dim;
+    this.fill.intensity = 1.5 * light;
+    this.key.intensity = 2.9 * light;
+    this.ember.intensity = (34 + Math.sin(clock * 1.1) * 4) * light;
   }
 }

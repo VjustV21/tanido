@@ -36,7 +36,7 @@ export interface Journey {
   done: boolean;
 }
 /** Cómo va, en pocas palabras. */
-const status = (j: Journey): string => (j.done ? `terminada en ${clock(j.seconds)}` : `${j.place} · ${clock(j.seconds)}`);
+export const status = (j: Journey): string => (j.done ? `terminada en ${clock(j.seconds)}` : `${j.place} · ${clock(j.seconds)}`);
 export const clock = (s: number): string => {
   const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)];
   return h ? `${h} h ${m} min` : m ? `${m} min` : 'menos de un minuto';
@@ -74,7 +74,6 @@ export class Menu {
   onErase: () => void = () => {};
   onChange: () => void = () => {};
   onSound: () => void = () => {};
-  onEquipment: () => void = () => {};
   onCharacters: () => void = () => {};
   onLeave: () => void = () => {};
   private who: Character;
@@ -84,16 +83,6 @@ export class Menu {
     this.root.style.setProperty('--acento', c.accent.base);
     if (this.open && this.page === 'inicio') this.render();
   }
-  /** Hay partida guardada: el Equipo se puede abrir desde el principio. */
-  get saved(): boolean {
-    return this.hasSave;
-  }
-  set saved(on: boolean) {
-    this.hasSave = on;
-    // La portada ya puede estar dibujada: le falta la fila.
-    if (this.open && this.page === 'inicio') this.render();
-  }
-  private hasSave = false;
   /** Las regiones abiertas y la que toca: donde se está jugando o donde se jugó por última vez. */
   travel(here: RegionId, trips: readonly Trip[]): void {
     this.trips = trips;
@@ -172,8 +161,7 @@ export class Menu {
     const nav = 'Muévete con las flechas o la cruceta. Intro o A acepta, Esc o B vuelve.';
     const go = (label: string, p: Page): Row => ({ label, ok: () => this.show(p) });
     // Tiene pantalla propia: el menú se aparta, pero la partida sigue en pausa.
-    const away = (label: string, f: () => void, value?: () => string): Row => ({ label, value, ok: () => { this.root.hidden = true; f(); } });
-    const equipment = away('Equipo', () => this.onEquipment());
+    const away = (label: string, note: string, f: () => void, value?: () => string): Row => ({ label, note, value, ok: () => { this.root.hidden = true; f(); } });
     const { level, here, trips } = this;
     const { journey: trip, def: region } = here;
     const name = region.title;
@@ -191,7 +179,7 @@ export class Menu {
               ? { label: 'Continuar', note: `${name}, ${status(trip)}`, ok: () => this.enter(here.id) }
               : { label: 'Empezar', note: `${name}, ${region.intro.split(',')[0]}`, ok: () => this.enter(here.id) },
             ...(trips.length > 1 ? [go('Viajar', 'viaje')] : []),
-            away('Personajes', () => this.onCharacters(), () => this.who.def.name), ...(this.saved ? [equipment] : []),
+            away('Personajes', 'Su equipo, sus movimientos y su partida.', () => this.onCharacters(), () => this.who.def.name),
             { label: 'Sala de pruebas', note: 'Muñecos, oleadas y todos los Mudos, sin historia.', ok: () => this.enter('sala') },
             go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones'),
             ...(trip ? [go('Empezar de nuevo', 'borrar')] : []),
@@ -205,7 +193,6 @@ export class Menu {
           text: level !== 'sala' && trip ? tally(trip) : undefined,
           rows: [
             { label: 'Continuar', ok: () => this.play() },
-            equipment,
             go('Lista de golpes', 'golpes'), go('Controles', 'controles'), go('Opciones', 'opciones'),
             ...(level === 'sala'
               ? [resume('Reiniciar la sala', '', () => this.onRestart()), leave('Para cambiar de personaje. La sala empezará de nuevo.')]

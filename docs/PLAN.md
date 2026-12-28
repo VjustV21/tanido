@@ -22,10 +22,10 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
 - **Oleadas**: seis, en `src/sim/waves.ts`; la última junta a veinte de los cinco tipos.
 - **Música**: siete capas en `src/audio/score.ts`.
 
-## Añadido tras la fase 2: pantalla de Equipo
+## Personajes y equipo, en una sola pantalla
 
-- En la pausa siempre, y en el menú principal si hay partida guardada. Las dos armas, su ficha y los 22 movimientos en vivo.
-- Queda para la fase 4: movimientos por desbloquear (el soporte está hecho) y reliquias (no se muestran).
+- **Personajes**, en el inicio: caras a la izquierda, figura en el centro y quién es a la derecha. Al confirmar, sus armas, su definitiva, cifras y movimientos en vivo, y desde ahí se continúa o se empieza partida. Sustituye al selector y a la pantalla de Equipo, que ya no existen.
+- Queda para la fase 4: movimientos por desbloquear (el soporte está hecho) y reliquias. No existen, así que no se muestran ni aquí ni en la pausa; su sitio es la columna del arma, debajo de la definitiva.
 
 ## Añadido tras la fase 2: personajes y Yugen
 

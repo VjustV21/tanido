@@ -246,6 +246,9 @@ export class PanoRig extends BodyRig {
   override greet(_seconds: number): void {
     this.stampT = 0;
   }
+  override hush(): void {
+    this.stampT = 9;
+  }
   /** Alza la Pala un palmo y la deja caer de punta. Con las manos, se da un golpe en el pecho. */
   protected override quirk(dt: number, o: Pose): void {
     this.stampT += dt;

@@ -24,7 +24,7 @@ const FULL = 7.4;
 /** Segundos con la cuerda en la mano sin usarla antes de recogerla, y lo que tarda en volver. */
 const HOLD = 0.1;
 const STOW = 0.3;
-/** Lo que cuelga de cada mano en la pantalla de Equipo. */
+/** Lo que cuelga de cada mano en el selector. */
 const SHOWN = 1.62;
 const HOOK_TICKS = 9;
 /** Enganche en la cadera: lado (x), alto y delante, en metros. */

@@ -1,4 +1,4 @@
-import { Group, Mesh, MeshStandardMaterial, Vector3, type Camera, type Object3D } from 'three';
+import { Group, Vector3, type Camera, type Object3D } from 'three';
 import { damp } from '../core/math';
 import { ticks } from '../core/time';
 import { attackById } from '../sim/combat/arsenal';
@@ -28,7 +28,7 @@ export interface PerformerFrame {
 
 /**
  * Un personaje completo: cuerpo, armas, telas, estela y efectos, montados según su `Look`. Lo usan
- * igual la partida, la pantalla de Equipo y el selector, cada una con su escena y su simulación.
+ * igual la partida y el selector, cada una con su escena y su simulación.
  */
 export class Performer {
   readonly group = new Group();
@@ -70,13 +70,6 @@ export class Performer {
   present(drawTime: number): void {
     this.rig.present(this.look.rest, drawTime);
     this.lounge = this.look.lounge?.(this.group, this.rig, (sound) => this.onCue(sound)) ?? null;
-  }
-
-  /** Oscurece cuerpo, armas y telas: 1 es a plena luz. El resplandor propio no cambia. */
-  shade(k: number): void {
-    this.group.traverse((o) => {
-      if (o instanceof Mesh && o.material instanceof MeshStandardMaterial) o.material.color.setScalar(k);
-    });
   }
 
   onEvent(e: SimEvent, p: Player): void {

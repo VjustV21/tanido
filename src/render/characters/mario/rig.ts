@@ -148,6 +148,9 @@ export class MarioRig extends BodyRig {
   override greet(_seconds: number): void {
     this.thumpT = 0;
   }
+  override hush(): void {
+    this.thumpT = 9;
+  }
   protected override quirk(dt: number, o: Pose): void {
     if (this.roarT >= 0) return;
     this.thumpT += dt;

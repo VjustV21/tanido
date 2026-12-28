@@ -235,6 +235,15 @@ export abstract class BodyRig {
     this.drawTime = drawTime;
   }
 
+  /** La cabeza en el mundo; en su propio espacio, +Z es hacia donde mira. */
+  headTo(out: Matrix4): Matrix4 {
+    return out.multiplyMatrices(this.mRoot, this.mHead);
+  }
+  /** Malla del cuerpo y sus huesos, si está hecho de una pieza. */
+  get hide(): Skin | null {
+    return this.body.skin?.() ?? null;
+  }
+
   // --- Lo que aporta cada personaje -----------------------------------------
 
   /** Metros de la mano al extremo del arma de asta. */
@@ -277,7 +286,7 @@ export abstract class BodyRig {
   }
   /** El arma en mano ha cambiado. */
   protected onDraw(): void {}
-  /** Encuadre de cerca del arma en la pantalla de Equipo: escribe el punto y devuelve la distancia. */
+  /** Encuadre de cerca del arma en el selector: escribe el punto y devuelve la distancia. */
   abstract closeUp(out: Vector3): number;
   /** Conecta con las partículas y con los sonidos que nacen del dibujo. */
   connect(_fx: Effects, _cue: (cue: string) => void): void {}
@@ -293,6 +302,8 @@ export abstract class BodyRig {
   }
   /** Gesto de presentación durante estos segundos, si el personaje tiene uno. */
   greet(_seconds: number): void {}
+  /** Deja a medias el gesto que esté haciendo. */
+  hush(): void {}
 
   onEvent(e: SimEvent): void {
     if (e.type === 'jump' && (e.kind === 'doble' || e.kind === 'pisotón')) this.flipT = 0;

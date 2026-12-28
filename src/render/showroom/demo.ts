@@ -51,6 +51,7 @@ export class Demo {
       case 'gira':
         p.yaw = wrapAngle(lerpAngle(p.yaw, DEMO_YAW, 0.3));
         if (p.weapon !== this.from) f.pressed = Act.swap;
+        else this.quiet(f);
         if (this.t >= TURN && p.state === 'suelo') this.go(combo!.air ? 'salta' : 'toca');
         break;
       case 'salta':
@@ -63,7 +64,7 @@ export class Demo {
         break;
       case 'acaba':
         this.still = p.state === 'suelo' ? this.still + 1 : 0;
-        if (this.still <= (combo ? 9 : 0)) break;
+        if (this.still <= (combo ? 9 : 0) || this.quiet(f)) break;
         p.sim.bear.clear();
         this.go('vuelve');
         break;
@@ -80,6 +81,13 @@ export class Demo {
     }
     f.held |= this.held | f.pressed;
     return f;
+  }
+
+  /** Un Repique que siga sonando se cierra con su botón: así se enteran el dibujo y el sonido. */
+  private quiet(f: InputFrame): boolean {
+    const on = this.p.sim.repique.active;
+    if (on && this.t % 4 === 0) f.pressed |= Act.burst;
+    return on;
   }
 
   private go(phase: Demo['phase']): void {

@@ -40,8 +40,8 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `whips/` — las Cuerdas. `whipRig.ts` decide qué hace cada una (colgada, en la mano, enrollada en alguien, recogiéndose); `lash.ts` es la física (Verlet, 240 pasos por segundo); `clips.ts`, posturas y puntería; `ropeMesh.ts`, la malla trenzada y el rollo; `lashTrail.ts`, la estela.
   - `bodyRig.ts` — cuerpo común: posturas, zancada, cinemática inversa, reposos. `characters/` — lo de cada uno (`tanedoraRig.ts`, `yugen/`: `body.ts` el cuerpo y su ropa, `parts.ts` las armas, `clips.ts`, `fit.ts` cómo libra el instrumento la ropa, `rig.ts` el manejo, `flair.ts` los efectos). `anim/slack.ts` — tela suelta: cada vértice dice cuánto cede y un muelle por pieza lo mueve.
   - `look.ts` — lo que un personaje enseña al dibujo: cuerpo, colores, telas, reposos, efectos.
-  - `performer.ts` — el personaje con todo lo suyo (cuerpo, estela, telas, efectos). Lo comparten la partida, Equipo y el inicio.
-  - `showroom/` — escena de Equipo: `bellRoom.ts` (campana rota), `demo.ts` (toca un movimiento con pulsaciones), `showroom.ts` (cámara, cambio de arma, ciclo de vida). `foyer.ts` — portada y selector: los personajes en 3D.
+  - `performer.ts` — el personaje con todo lo suyo (cuerpo, estela, telas, efectos). Lo comparten la partida y el selector.
+  - `showroom/` — portada y selector. `foyer.ts` (`Foyer`: todos los personajes montados, uno a la vista; cámara, giro, arma, movimientos), `demo.ts` (toca un movimiento con pulsaciones), `bellRoom.ts` (la losa y, solo en la portada, la campana rota), `backdrop.ts` (fondo del color de cada uno), `portraits.ts` (retratos: se hacen una vez y se guardan).
   - `fx/strips.ts` — cintas de luz en modo inmediato. `fx/rubble.ts` — grietas, tajos y arañazos del suelo, losas y cascotes, para los tres. `fx/trail.ts` — estela de las armas. `fx/scarf.ts` — bufandas y coletas.
   - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe. `fx/waxPools.ts` — charcos y goterones. `fx/drafts.ts` — tiros de aire.
   - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en las de su región; una región, una entrada en `REGION_LOOKS`: zonas, niebla, luz y si hay lago), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común por capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
@@ -50,7 +50,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla, contorno y disolución.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
-- `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. `score.ts` — partituras como datos (combate, y paseo y duelo de cada región en `REGION_SCORES`); `music.ts` toca una y sube o baja capas. `src/ui/` — menús, HUD (`regionHud.ts`: destino, consejos, ecos y jefe) y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones de `equipment.ts`.
+- `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. `score.ts` — partituras como datos (combate, y paseo y duelo de cada región en `REGION_SCORES`); `music.ts` toca una y sube o baja capas. `src/ui/` — menús, HUD (`regionHud.ts`: destino, consejos, ecos y jefe) y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones del selector. `selector.ts` — caras, equipo y entrada a la partida; `sheet.ts`, la ficha del arma; `shard.ts`, el marco de las caras.
 - `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
 
 ## Convenciones
@@ -97,10 +97,10 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - La onda se consigue apuntando cada tramo hacia donde miraba la mano hace `lag` ticks: la mano acaba antes y la punta llega en el tick del golpe. Todo ataque nuevo de Cuerdas necesita clip, `WHIP_FEEL` y pasar `tests/whips.test.ts`, que mide que la cuerda toca a la víctima en ese tick.
 - El dibujo se adapta a la hitbox, nunca al revés. Solo hay dos cuerdas: si Corro o Pesca atrapan a más de dos, se enrollan en los más lejanos.
 - El golpe de Cuerdas usa efectos propios, más pequeños que los del Badajo, y empuja el cuerpo de la víctima hacia donde barría.
-- Se guardan opciones, controles y una partida mínima por personaje (`core/save.ts`): el arma elegida en Equipo. La clave antigua se migra a la Tañedora y no se borra; los campos desconocidos se conservan. Cambiar de arma peleando no la toca.
-- Equipo lleva su propia `Simulation`, sin enemigos: las demostraciones juegan los ataques de verdad y no pueden tocar la partida, que ni avanza ni se dibuja mientras tanto. Un movimiento nuevo en `moves.ts` con `combo` ya se puede ver ahí.
+- Se guardan opciones, controles y una partida mínima por personaje (`core/save.ts`): el arma inicial elegida en el selector. La clave antigua se migra a la Tañedora y no se borra; los campos desconocidos se conservan. Cambiar de arma peleando no la toca.
+- En el selector cada personaje lleva su propia `Simulation`, sin enemigos: las demostraciones juegan los ataques de verdad y no pueden tocar la partida, que ni avanza ni se dibuja mientras tanto. Un movimiento nuevo en `moves.ts` con `combo` ya se puede ver ahí.
 - `Move.locked` bloquea un movimiento y explica cómo conseguirlo. Ninguno lo usa hasta que haya habilidades (fase 4).
-- Niebla y luz de contorno son uniformes comunes: la escena de Equipo los presta solo mientras se dibuja.
+- Niebla y luz de contorno son uniformes comunes: la escena del selector los presta solo mientras se dibuja.
 - Los tonos, el foco y los reposos de la Tañedora son los de siempre: cualquier cambio general debe dejar sus 4000 ticks de guion idénticos.
 - El blanco y el jade queman el resplandor: Yugen rebaja `tones.flare`, `snap`, `spark` y `lamp`. Los destellos no pueden tapar los avisos.
 - La nota sale en el instante del contacto y solo la altura depende de la música: grados del acorde que toca. Nunca se retrasa al compás.
@@ -133,7 +133,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Los gatos no tienen cuerpo físico: siguen un camino medido en tiempo y sueltan lo que hacen al dar con una pared o quedarse sin suelo. Por eso no se atascan. Nunca más de seis: los que ya han acabado ceden el sitio, y el gancho (la cadena) los usa a todos. `tests/gatos.test.ts`.
 - Los arañazos usan los mismos `seals` que Yugen (`araña` los deja, `cobra` los gasta con `CLAW_BONUS`), pero sin onda: suman al propio golpe. Los que elevan no cambian su empuje.
 - Los gatos colgados frenan el paso, la embestida y el descanso entre ataques, nunca los tiempos del ataque: el destello debe seguir a 360 ms.
-- `Performer.present()` pone a un personaje en modo menú (portada, selector, Equipo) y es lo único que crea su `Lounge`: en la partida no existe. Solo hace de las suyas con `idle`; un golpe de muestra lo corta, y nunca espera a nadie ni toca la entrada.
+- `Performer.present()` pone a un personaje en modo menú (portada y selector) y es lo único que crea su `Lounge`: en la partida no existe. Solo hace de las suyas con `idle`; un golpe de muestra lo corta, y nunca espera a nadie ni toca la entrada.
 - Mario se hincha solo hacia delante: así la Barra de la espalda no se mueve ni se hunde. `tests/menuMario.test.ts`.
 - El Repique de Mario no es un rato, es un golpe: `CharacterDef.echo` es `null` y el botón llama a `burp.start()`. `repique.active` nunca se enciende con él, así que no da eco, armadura, cura doble ni capas de música.
 - El eructo gasta todo el medidor. Con menos de lleno (desde 0,35, como los demás) el veneno dura en proporción; el empuje y el aturdimiento, no. Si una caída se lo lleva antes de salir, la carga vuelve.
@@ -144,7 +144,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - El bot de Mario guarda el eructo para tres enemigos o un élite; soltarlo con uno solo le costaba cinco segundos por partida. `tests/eructo.test.ts`.
 - Con el eructo, Mario tarda en las oleadas un 22-26 % más que Yugen (108 partidas): aceptado así. Tres semillas no bastan para comparar tiempos: el azar mueve ±18 s cada partida.
 - El barrido de Rapier pierde a veces un suelo cilíndrico y deja pasar la gravedad de ese tick; sobre su eje (x = 0) se repite y hundía a Yugen en el selector. `CharacterBody.held` no deja a nadie por debajo del suelo que pisa.
-- `SKIN` son los 3 cm de aire que deja el controlador: la simulación los conserva y el dibujo de personajes y Mudos los descuenta. `tests/pies.test.ts` mide las botas dibujadas en portada, selector y Equipo.
+- `SKIN` son los 3 cm de aire que deja el controlador: la simulación los conserva y el dibujo de personajes y Mudos los descuenta. `tests/pies.test.ts` mide las botas dibujadas en la portada, al elegir y viendo el equipo.
 - La bota gira en el tobillo lo justo para no clavar puntera ni talón (`BodyRig.level`). Un pie de otro tamaño lo dice en `BodyDef.foot`.
 - La cámara solo se sacude en remates y definitivas: lo decide `isFinisher` (`arsenal.ts`), no cada personaje. El golpe de FOV es proporcional a la opción de sacudida: a 0 %, nada.
 - `accent` exagera la preparación y el seguimiento desde el clip, pero vale cero en el contacto y en toda la fase activa: no cambia dónde ni cuándo pega un arma.
@@ -177,3 +177,11 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Al arrodillarse la Madre se apaga todo lo suyo (`hush`): Pábilos, ondas, gotas y charcos.
 - Los charcos frenan por el radio que se ve en cada momento (`WaxField.size`), también mientras se extienden o cuajan.
 - Un muro corrible tiene que empezar antes del borde desde el que se salta: el enganche mira en diagonal y, si el muro empieza después, la carrera se suelta al instante. `tests/colmena.test.ts` lo prueba con las ocho armas.
+- El selector y Equipo son una sola pantalla con dos fases (`elegir`, `equipo`). Solo se abre desde el inicio: en la pausa no hay ni equipo ni, mientras no existan, reliquias.
+- Señalar una cara no espera a nada: modelo, fondo, nombre y sonido cambian en la misma pulsación. El que se va sigue 30 cuadros sin verse ni oírse, para volver siempre en reposo y con los pies en el suelo.
+- `audio.hush()` corta todo lo que no es música cambiando de vía (`lane`), y el saxofón en 0,12 s. Se llama antes de cada sonido de presentación (`Character.call`): por deprisa que se pase, solo se oye al que se ve.
+- Confirmar un personaje no rehace la partida: se monta al entrar (`Game.go`). Así el mando nunca se bloquea.
+- Hay partida empezada si hay alguna región con progreso; tener solo arma no cuenta. «Nueva partida» borra el progreso de ese personaje y conserva su arma y los campos desconocidos.
+- Los retratos (`tanido.caras`) se rehacen solos al cambiar la compilación (`__TIRADA__`): si cambia un modelo, cambia su cara. El gesto de cada uno es `portrait` en su ficha y se deshace al terminar.
+- `accent.wall` es luz lineal con el ACES ya descontado: lo que se ve es el color del encargo. Si cambia la exposición, hay que recalcularlo.
+- Todo personaje nuevo aparece solo en el selector con su ficha completa (`call`, `portrait`, `accent.wall`); con más de cuatro, la columna de caras corre.

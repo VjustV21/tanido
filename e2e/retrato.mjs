@@ -41,12 +41,10 @@ await page.evaluate(async (who) => {
   const Basic = yug.performer.rig.ghost.parts.head.mesh.material.constructor;
   const flat = new Basic({ color: 0x05060c, side: 2 });
   key.castShadow = false; hemi.intensity = 1.5; hemi.color.set(0xe4e6ff); hemi.groundColor.set(0x584a5c); key.color.set(0xfff4e8);
-  f.walk = () => {};
   const place = (a, x, weapon, rest) => {
     const p = a.sim.player, r = a.performer.rig;
     p.weapon = weapon; if (Math.abs(p.pos.x - x) > 0.05) { p.respawnAt(x, 0.02, 0, 0); if (r.footing) r.footing.feet.forEach((ft, i) => { ft.lock.set(x + (i ? 0.17 : -0.17), 0.06, i ? 0.05 : -0.03); ft.at.copy(ft.lock); ft.planted = true; }); }
     r.rest = { [weapon]: rest };
-    a.performer.shade(1);
     if (r.sheathe) { r.sheathe = () => { r.stowed = true; r.stowK = 1; }; }
   };
   const calm = { hy: -0.02, hp: 0, hw: 0, hr: 0, cp: 0, cw: 0, cr: 0, kp: 0, kw: 0, two: 0, lhx: 0.1, lhy: -0.6, lhz: 0.12, rx: -0.17, rz: -0.03, fx: 0.17, fz: 0.05 };

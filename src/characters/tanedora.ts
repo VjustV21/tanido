@@ -5,6 +5,7 @@ import type { Cloth } from '../render/look';
 import { PAL } from '../render/palette';
 import { WHIP_FEEL } from '../render/whips/clips';
 import { CHARACTERS } from '../sim/characters';
+import type { Portrait } from '../render/showroom/portraits';
 import type { Character } from './types';
 
 const CORAL = new Color(1.5, 0.45, 0.32);
@@ -13,6 +14,15 @@ const GOLD = new Color(1.7, 1.1, 0.42);
 const scarf = (side: number, phase: number): Cloth => ({
   from: PAL.coral, to: PAL.coralDeep, side, phase, width: 0.045, flare: 0.05, length: 0.135, glow: 0.32,
 });
+
+/** Barbilla arriba y media sonrisa: ya sabe cómo acaba esto. */
+const FACE: Portrait = {
+  pose: { kp: -5, kw: -16, cw: -14, hw: -10 },
+  tugs: [
+    { at: [0.027, 0.011, 0.095], r: 0.024, move: [0.007, 0.0095, -0.002] },
+    { at: [-0.024, 0.012, 0.095], r: 0.016, move: [0.002, -0.002, 0] },
+  ],
+};
 
 export const TANEDORA: Character = {
   def: CHARACTERS.tanedora,
@@ -24,7 +34,13 @@ export const TANEDORA: Character = {
     relay: 'Cambia en mitad del combo: la otra arma sigue desde el mismo paso, y el relevo corta la recuperación.',
     repique: 'cada golpe suena dos veces, nada te interrumpe y curas el doble',
   },
-  accent: { base: '#ff6b55', light: '#ff9b7d' },
+  accent: { base: '#ff6b55', light: '#ff9b7d', wall: [0.653, 0.062, 0.04] },
+  portrait: FACE,
+  call(audio) {
+    // Una esquila, limpia y breve.
+    audio.play('clang', { gain: 1.3, rate: 1.5 });
+    audio.play('guard', { gain: 0.35, rate: 1.1 });
+  },
   greet(audio) {
     audio.play('toll', { gain: 0.5, rate: 1.25 });
     return 0;

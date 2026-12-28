@@ -12,7 +12,7 @@ type Roots = Record<keyof typeof ROOTS, string>;
 export interface WeaponDef {
   id: WeaponId;
   name: string;
-  /** Para qué sirve, en dos verbos, y qué es. Lo muestran la lista de golpes y la pantalla de Equipo. */
+  /** Para qué sirve, en dos verbos, y qué es. Lo muestran la lista de golpes y el selector. */
   style: string;
   about: string;
   attacks: Readonly<Record<string, AttackDef>>;

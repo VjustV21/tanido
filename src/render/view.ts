@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, Scene, Vector2, WebGLRenderTarget, WebGLRenderer, type Camera } from 'three';
+import { ACESFilmicToneMapping, Color, HalfFloatType, PCFShadowMap, Scene, Vector2, WebGLRenderTarget, WebGLRenderer, type Camera } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -84,6 +84,36 @@ export class View {
       this.scale = Math.max(0.6, this.scale - 0.12);
       this.apply();
     }
+  }
+
+  /** Una foto cuadrada de una escena, de `px` de lado y con el fondo transparente. */
+  snapshot(scene: Scene, cam: Camera, px: number): HTMLCanvasElement {
+    const { renderer } = this;
+    renderer.setPixelRatio(1);
+    renderer.setSize(px, px, false);
+    // El lienzo es opaco: lo que cambia entre un fondo negro y otro blanco es lo que no tapa nadie.
+    const was = scene.background;
+    const take = (level: number): ImageData => {
+      scene.background = new Color().setScalar(level);
+      renderer.render(scene, cam);
+      const c = document.createElement('canvas');
+      c.width = c.height = px;
+      const g = c.getContext('2d', { willReadFrequently: true })!;
+      g.drawImage(renderer.domElement, 0, 0);
+      return g.getImageData(0, 0, px, px);
+    };
+    const [dark, light] = [take(0), take(1)];
+    scene.background = was;
+    this.apply();
+    const span = Math.max(1, light.data[0]! - dark.data[0]!);
+    for (let i = 0; i < dark.data.length; i += 4) {
+      const a = 1 - Math.min(1, Math.max(0, (light.data[i]! - dark.data[i]!) / span));
+      dark.data[i + 3] = Math.round(a * 255);
+    }
+    const out = document.createElement('canvas');
+    out.width = out.height = px;
+    out.getContext('2d')!.putImageData(dark, 0, 0);
+    return out;
   }
 
   /** Dibuja la partida o, si se indica, otra escena con la misma cadena de imagen. */

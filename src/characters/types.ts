@@ -1,5 +1,6 @@
 import type { AudioEngine } from '../audio/audio';
 import type { Look } from '../render/look';
+import type { Portrait } from '../render/showroom/portraits';
 import type { CharacterDef } from '../sim/characters';
 
 /** Lo que se lee de un personaje en el selector y en los menús. */
@@ -24,11 +25,15 @@ export interface CharacterText {
 export interface Character {
   def: CharacterDef;
   text: CharacterText;
-  /** Color de acento en la interfaz, y su tono claro. */
-  accent: { base: string; light: string };
+  /** Color de acento en la interfaz, su tono claro y el del fondo del selector (en luz, ya compensado el revelado). */
+  accent: { base: string; light: string; wall: readonly [r: number, g: number, b: number] };
+  /** Con qué cara sale en su retrato. */
+  portrait: Portrait;
   look: Look;
   /** Prepara lo suyo en cuanto hay sonido, para que lo primero que toque no llegue tarde. */
   tune?(audio: AudioEngine): void;
+  /** Lo que suena al señalarlo en el selector: corto, y de nadie más. */
+  call(audio: AudioEngine): void;
   /** Se presenta al elegirlo: suena algo suyo y dice cuántos segundos dura el gesto. */
   greet(audio: AudioEngine): number;
 }

@@ -8,7 +8,7 @@ import { weaponProfile } from '../src/sim/combat/profile';
 import type { WeaponId } from '../src/sim/combat/types';
 import { Simulation } from '../src/sim/sim';
 import { CAST, type Character } from '../src/characters';
-import { moveList, movesOf, roomMoves } from '../src/ui/moves';
+import { moveList, movesOf, ultimateOf } from '../src/ui/moves';
 
 const IDS = Object.keys(WEAPONS) as WeaponId[];
 
@@ -57,9 +57,21 @@ describe('Demostraciones', () => {
       expect([...seen].sort(), id).toEqual(shown.sort());
     }
   });
-  it('el eructo se puede ver tocado aquí; y el oso; el Repique que es solo un rato, no', async () => {
+  it('las cuatro definitivas se pueden ver, y ninguna sigue sonando al acabar', async () => {
     const find = (c: Character) => moveList(c).flatMap((g) => g.moves).find((m) => m.name === 'Repique')!;
-    expect(find(CAST.tanedora).combo).toBeUndefined();
+    for (const c of Object.values(CAST)) expect(ultimateOf(c).note).toBe(find(c).note);
+    for (const id of ['tanedora', 'yugen'] as const) {
+      const sim = await Simulation.create(BELL_FLOOR, 7, id);
+      const demo = new Demo(sim.player, ultimateOf(CAST[id]).combo!, sim.player.weapon, () => {});
+      const said: boolean[] = [];
+      let hits = 0;
+      for (let i = 0; i < 700 && !demo.done; i++) {
+        sim.step(demo.next());
+        for (const e of sim.events) if (e.type === 'repique') said.push(e.on);
+        if (sim.repique.active && sim.player.attack) hits++;
+      }
+      expect([demo.done, sim.repique.active, said, hits > 60], id).toEqual([true, false, [true, false], true]);
+    }
     const pano = await Simulation.create(BELL_FLOOR, 7, 'pano');
     const oso = new Demo(pano.player, find(CAST.pano).combo!, 'pala', () => {});
     let hits = 0;
@@ -69,8 +81,6 @@ describe('Demostraciones', () => {
     }
     expect([oso.done, pano.bear.on, hits > 10]).toEqual([true, false, true]);
     expect(find(CAST.mario).note).toMatch(/envenena/);
-    expect(roomMoves(CAST.mario, 'trigo').at(-1)!.note).toBe(find(CAST.mario).note);
-    expect(roomMoves(CAST.yugen, 'vigilia')).toEqual(movesOf('vigilia'));
     const sim = await Simulation.create(BELL_FLOOR, 7, 'mario');
     const demo = new Demo(sim.player, find(CAST.mario).combo!, 'barra', () => {});
     let out = 0;

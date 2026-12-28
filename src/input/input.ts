@@ -15,7 +15,7 @@ export interface MenuInput {
   ok: boolean;
   back: boolean;
   start: boolean;
-  /** LB, RB, Y y R3: solo los usa la pantalla de Equipo. */
+  /** LB, RB, Y y R3: solo los usa el selector. */
   prev: boolean;
   next: boolean;
   look: boolean;

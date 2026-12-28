@@ -12,7 +12,7 @@ export const fogUniforms = {
   uDensity: { value: 0.0125 },
   /** Distancia a la que lo cercano se desvanece: 1 en combate, casi nada al inspeccionar. */
   uNear: { value: 1 },
-  /** Luz de contorno: violeta en la partida, coral en la pantalla de Equipo. */
+  /** Luz de contorno: violeta en la partida, la del personaje en el selector. */
   uRim: { value: new Color(0.36, 0.38, 0.85) },
 };
 

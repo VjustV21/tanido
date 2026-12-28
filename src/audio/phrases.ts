@@ -105,4 +105,6 @@ export const GREETING_LINE: readonly Note[] = [
   { at: 2.74, midi: 74, len: 0.2, gain: 0.85 }, { at: 2.92, midi: 70, len: 0.32, gain: 0.85 }, { at: 3.24, midi: 57, len: 0.95, gain: 1.05, from: 2 },
 ];
 export const GREETING_SECONDS = 4.4;
+/** Al señalarlo en el selector: dos notas y ya. */
+export const CALL_LINE: readonly Note[] = [{ at: 0, midi: 64, len: 0.11, gain: 0.85 }, { at: 0.11, midi: 72, len: 0.3, gain: 1, from: -2, fall: -1 }];
 export const PLAYED = Object.keys(LINES);

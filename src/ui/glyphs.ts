@@ -69,6 +69,9 @@ export function controlGlyph(c: Control, s: Settings, input: InputManager): HTML
   return pad >= 0 ? padGlyph(pad, input.shapes) : badge('boton', 'Sin asignar', '—');
 }
 
+/** La definitiva: una campana que suena. */
+export const ULTIMATE_ICON = (): SVGSVGElement => svg('0 0 48 48', '<path class="lleno" d="M24 7c-7 0-9.500 5.500-9.800 13-.2 6-1.500 10-5.200 14h30c-3.700-4-5-8-5.200-14C33.500 12.500 31 7 24 7z"/><path d="M24 7V3M20 38.500a4.200 4.200 0 0 0 8 0M6 12c-2 3-2.700 6-2.500 9.500M42 12c2 3 2.700 6 2.500 9.500"/><path class="grieta" d="m26 34-3-6 4-4-2.500-5"/>');
+
 /** Siluetas de las armas, para la lista. */
 export const WEAPON_ICON: Record<WeaponId, () => SVGSVGElement> = {
   badajo: (): SVGSVGElement => svg('0 0 48 48', '<path d="M8 43 28 17"/><path class="lleno" d="M27 20.5C24.5 14 28 7.5 34.5 4.5l3-2 1.6 3 3 2.4-1.2 3.3C39.5 17.5 34.5 22.5 27 20.5z"/><path class="grieta" d="m31 17 3-3.6-.6-2.4 4-4.5"/>'),
