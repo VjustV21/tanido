@@ -1,8 +1,11 @@
 import type { CharacterId } from '../../sim/characters';
+import type { WeaponId } from '../../sim/combat/types';
 import type { Pose } from '../anim/pose';
 
 /** El gesto de un retrato: la postura y unos tirones en la cara, en metros y en el espacio de la cabeza. */
 export interface Portrait {
+  /** Con qué arma se retrata, si la de presentarse taparía la cara. */
+  weapon?: WeaponId;
   pose: Partial<Pose>;
   tugs: readonly { at: readonly [number, number, number]; r: number; move: readonly [number, number, number] }[];
 }

@@ -1039,16 +1039,19 @@ const cases = {
     const name = () => page.locator('.carta h2').textContent();
     for (const [key, who] of [['ArrowDown', 'Yugen'], ['ArrowDown', 'Mario'], ['ArrowDown', 'Pano'], ['ArrowDown', 'Ina'], ['ArrowDown', 'La Tañedora'], ['ArrowUp', 'Ina'], ['ArrowUp', 'Pano'], ['ArrowUp', 'Mario']]) {
       await page.keyboard.press(key);
-      // Sin esperar ni un cuadro: nombre, cara y figura cambian con la pulsación.
-      assert.deepEqual([await name(), await page.locator('.cara.activa .nombre').textContent(), await st(page, 'g.foyer.lead.who.def.name')], [who, who, who]);
-      await advance(page, 6);
+      // La cara responde ya; nombre y figura, cuando la lista para.
+      assert.equal(await page.locator('.cara.activa .nombre').textContent(), who);
+      await advance(page, 12);
+      assert.deepEqual([await name(), await st(page, 'g.foyer.lead.who.def.name')], [who, who]);
     }
     await page.mouse.move(400, 260);
     await page.mouse.wheel(0, 100);
-    await page.waitForFunction(() => document.querySelector('.carta h2').textContent === 'Pano');
+    await page.waitForFunction(() => document.querySelector('.cara.activa .nombre').textContent === 'Pano');
+    await advance(page, 14);
+    assert.equal(await name(), 'Pano', 'la rueda también');
     await page.locator('.cara').nth(0).click();
-    assert.equal(await name(), 'La Tañedora', 'un clic señala');
     await advance(page, 20);
+    assert.equal(await name(), 'La Tañedora', 'un clic la trae al centro');
     await page.locator('.cara').nth(0).click();
     assert.equal(await st(page, 'g.selector.phase'), 'equipo', 'y otro confirma');
     assert.equal(await focused(page), 'Nueva partida');
@@ -1159,6 +1162,7 @@ const cases = {
         };
         for (let i = document.querySelectorAll('.cara').length; i--; ) {
           s.key('ArrowDown');
+          for (let f = 0; f < 14; f++) window.tanido.frame(1 / 60 + 1e-9);
           const who = `${innerHeight} ${document.querySelector('.carta h2').textContent}`;
           await look(who);
           s.key('Enter');
@@ -1285,9 +1289,12 @@ const cases = {
           while (s.phase === 'equipo') s.key('Escape');
         }
         await wait(i % 5 === 0 ? 30 : 0);
-        f.update(1 / 60);
+        g.frame(1 / 60);
         check();
       }
+      for (let i = 0; i < 20; i++) g.frame(1 / 60);
+      check();
+      if (document.querySelector('.cara.activa .nombre').textContent !== f.lead.who.def.name) bad.push('la cara no es la suya');
       // Lo último que suena es lo del último, y dura poco.
       const last = heard.at(-1);
       s.onHush();
@@ -1332,6 +1339,7 @@ const cases = {
     // Y con otro delante no se le oye.
     await page.keyboard.press('Escape');
     await page.keyboard.press('ArrowDown');
+    await advance(page, 14);
     const said = await page.evaluate(() => {
       const g = window.tanido;
       const out = [];
@@ -1374,12 +1382,112 @@ const cases = {
     await until(page, '!g.foyer.busy && !g.foyer.lead.sim.bear.on', 700);
   },
 
+  async selectorLista({ page, errors }) {
+    // La lista circular, entera y en los dos sentidos, despacio y deprisa: cara, modelo, nombre, color y equipo son siempre del mismo.
+    await page.waitForFunction(() => window.tanido.foyer);
+    await manual(page);
+    await faces(page);
+    const all = await page.locator('.cara .nombre').allTextContents();
+    const state = () => page.evaluate(() => {
+      const { foyer: f, selector: s } = window.tanido;
+      const on = document.querySelector('.cara.activa');
+      const box = on.getBoundingClientRect();
+      const who = f.lead.who;
+      return {
+        now: on.querySelector('.nombre').textContent,
+        same: [document.querySelector('.carta h2').textContent, who.def.name].every((n) => n === on.querySelector('.nombre').textContent)
+          && f.actors.filter((a) => a.performer.group.visible).map((a) => a.who.def.id).join() === who.def.id
+          && getComputedStyle(document.querySelector('#personajes')).getPropertyValue('--acento') === who.accent.base
+          && on.style.getPropertyValue('--suyo') === who.accent.base,
+        centre: Math.abs((box.top + box.bottom) / 2 / innerHeight - 0.465) < 0.01,
+        seen: [...document.querySelectorAll('.cara:not(.fuera)')].filter((n) => Number(n.style.opacity) > 0.3).length,
+        still: !s.wheel.moving,
+      };
+    });
+    const check = async (i, how) => assert.deepEqual(await state(), { now: all[((i % 5) + 5) % 5], same: true, centre: true, seen: 5, still: true }, how);
+    let at = 0;
+    const picks = await page.evaluateHandle(() => {
+      const f = window.tanido.foyer, pick = f.pick.bind(f), log = { n: 0 };
+      f.pick = (...a) => (log.n++, pick(...a));
+      return log;
+    });
+    const picked = () => picks.evaluate((l) => { const { n } = l; l.n = 0; return n; });
+    for (const [key, d] of [['ArrowDown', 1], ['ArrowUp', -1]]) {
+      for (let i = 0; i < 6; i++) {
+        await page.keyboard.press(key);
+        await advance(page, 12);
+        await check((at += d), `${key}, despacio`);
+      }
+      assert.equal(await picked(), 6);
+      // Diecisiete seguidas, varias por cuadro: ni una se pierde y solo se monta la última.
+      for (let i = 0; i < 17; i++) {
+        await page.keyboard.press(key);
+        if (i % 3 === 0) await advance(page, 1);
+      }
+      await advance(page, 20);
+      await check((at += d * 17), `${key}, deprisa`);
+      assert.equal(await picked(), 1, 'por el camino no se monta a nadie');
+      // Mantenida un segundo: la primera, y desde los 0,35 s una cada 0,12.
+      await page.keyboard.down(key);
+      await advance(page, 61);
+      await page.keyboard.up(key);
+      await advance(page, 20);
+      await check((at += d * 7), `${key}, mantenida`);
+      assert.equal(await picked(), 2, 'la primera, que para durante la espera, y la última');
+    }
+    // Lo que cuesta un cuadro con la lista corriendo, estilos incluidos y sin contar el dibujo de la escena.
+    const ms = await page.evaluate(() => {
+      const g = window.tanido, n = 120, t = performance.now();
+      for (let i = 0; i < n; i++) {
+        if (i % 7 === 0) g.selector.key('ArrowDown');
+        g.frame(1 / 60 + 1e-9);
+        document.querySelector('.cara.activa').getBoundingClientRect();
+      }
+      return (performance.now() - t) / n;
+    });
+    console.log(`    un cuadro con la lista en marcha: ${ms.toFixed(2)} ms`);
+    assert.ok(ms < 6);
+    await advance(page, 20);
+    // Un clic en el extremo la trae al centro.
+    const edge = await page.evaluate(() => [...document.querySelectorAll('.cara')].findIndex((n) => Number(n.style.opacity) < 0.6));
+    await page.locator('.cara').nth(edge).click();
+    await advance(page, 16);
+    await check(edge, 'clic');
+    // Confirmar en marcha vale la cara a la que va, y al volver sigue ahí.
+    await page.keyboard.press('ArrowDown');
+    await advance(page, 3);
+    await page.keyboard.press('Enter');
+    const next = all[(edge + 1) % 5];
+    assert.deepEqual([await page.locator('.plan h2').textContent(), await st(page, 'g.foyer.lead.who.def.name')], [next, next]);
+    await advance(page, 30);
+    await page.keyboard.press('Escape');
+    await advance(page, 20);
+    await check(edge + 1, 'de vuelta del equipo');
+    // Y de vuelta de la partida.
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 5);
+    await pause(page);
+    await pick(page, /Salir al inicio/);
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 5);
+    await faces(page);
+    await check(edge + 1, 'de vuelta de la partida');
+    assert.deepEqual(errors, []);
+  },
+
   async selectorIna({ page, shot }) {
     await asPlayer(page, 'ina', 'penultima');
     await manual(page);
-    await kit(page);
-    await advance(page, 60);
+    await faces(page);
+    await advance(page, 40);
+    assert.equal(await st(page, `${LEAD}.rig.weapon`), 'ultima', 'se presenta con el revólver');
+    await shot('36-ina-cara');
+    await page.keyboard.press('Enter');
+    await advance(page, 70);
     await shot('35-ina-equipo');
+    assert.deepEqual(await page.locator('.linea.arma .nombre').allTextContents(), ['Penúltima', 'Última', 'Frenetismo']);
     for (const id of ['penultima', 'ultima']) {
       await page.keyboard.press('ArrowDown');
       await until(page, `${LEAD}.rig.weapon === '${id}'`, 90);
@@ -1520,13 +1628,21 @@ const cases = {
     };
     const who = () => st(page, 'g.foyer.shown');
     await tap(13);
+    await advance(page, 14);
     assert.equal(await who(), 'yugen');
     await push(1, 1, 2);
+    await advance(page, 14);
     assert.equal(await who(), 'mario', 'también con el stick izquierdo');
     // Mantenerlo pulsado las recorre una a una, sin saltarse ni quedarse.
     await push(1, 1, 90);
-    assert.ok(['tanedora', 'yugen', 'mario', 'pano', 'ina'].includes(await who()));
-    while ((await who()) !== 'tanedora') await tap(12);
+    await advance(page, 14);
+    // La primera y, desde los 0,35 s, diez más.
+    const cast = ['tanedora', 'yugen', 'mario', 'pano', 'ina'];
+    assert.equal(await who(), cast[(2 + 11) % 5]);
+    while ((await who()) !== 'tanedora') {
+      await tap(12);
+      await advance(page, 14);
+    }
     await tap(0);
     assert.equal(await focused(page), 'Nueva partida');
     await advance(page, 60);

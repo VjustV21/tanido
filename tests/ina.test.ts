@@ -115,6 +115,39 @@ describe('Ina: modelo', () => {
     }
   }, 60000);
 
+  it('preparada, como sale en el selector: ni el revólver ni la vaina tocan la ropa, y los pies pisan', async () => {
+    const { rig, run, points, gap } = await stage('listo');
+    run(130);
+    const gun = ['revolver', 'tambor'].flatMap(points).filter((_, i) => i % 13 === 0);
+    const cloth = rig.frame.slice(0, rig.frameN).filter((f) => rig.hide!.bones.includes(f.id) && !/palm|mano|puño/.test(f.id));
+    // Vueltas que da la malla alrededor de cada punto: una, dentro; ninguna, fuera. Vale con telas abiertas.
+    const turns = gun.map(() => 0);
+    let near = 9;
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    for (const { id } of cloth) {
+      const v = points(id);
+      const index = rig.ghost.parts[id]!.mesh.geometry.index;
+      const n = index?.count ?? v.length;
+      const k = (i: number): Vector3 => v[index ? index.getX(i) : i]!;
+      gun.forEach((p, g) => {
+        for (let i = 0; i < n; i += 3) {
+          a.subVectors(k(i), p), b.subVectors(k(i + 1), p), c.subVectors(k(i + 2), p);
+          const [x, y, z] = [a.length(), b.length(), c.length()];
+          near = Math.min(near, x);
+          const det = a.x * (b.y * c.z - b.z * c.y) + a.y * (b.z * c.x - b.x * c.z) + a.z * (b.x * c.y - b.y * c.x);
+          turns[g]! += Math.atan2(det, x * y * z + a.dot(b) * z + b.dot(c) * x + c.dot(a) * y) / (2 * Math.PI);
+        }
+      });
+    }
+    const air = { hondo: Math.max(...turns.map(Math.abs)), tela: near, vaina: gap(['vuelo0', 'vuelo1', 'vuelo2', 'vuelo3', 'chest', 'uarmL', 'farmL'], SAYA) };
+    say(air, gun.length);
+    expect(air.hondo).toBeLessThan(0.5);
+    expect(air.tela).toBeGreaterThan(0.003);
+    expect(air.vaina).toBeGreaterThan(0);
+    const low = ['boot', 'boot:1'].flatMap(points).reduce((m, p) => Math.min(m, p.y), 9);
+    expect(Math.abs(low)).toBeLessThan(0.006);
+  }, 60000);
+
   it('preparada: cañón arriba junto al hombro, codo doblado y pegado, vista al frente', async () => {
     const { run, at } = await stage('listo');
     run(130);

@@ -58,6 +58,10 @@ export class InputManager {
   enabled = false;
   locked = false;
   private lockFailed = false;
+  /** Teclas pulsadas ahora, también con un menú delante. */
+  private readonly keys = new Set<string>();
+  /** Hacia dónde tiran ahora mismo la cruceta o el stick izquierdo: 1, abajo. */
+  padDir: -1 | 0 | 1 = 0;
   onDevice: (d: Device) => void = () => {};
   /** Teclas que no pertenecen a la simulación (Escape, H, F1...). */
   onKey: (code: string, e: KeyboardEvent) => void = () => {};
@@ -74,6 +78,7 @@ export class InputManager {
         if (this.enabled) e.preventDefault();
         return;
       }
+      this.keys.add(e.code);
       this.use('teclado');
       this.onKey(e.code, e);
       if (this.enabled) {
@@ -81,7 +86,10 @@ export class InputManager {
         this.press(e.code);
       }
     });
-    addEventListener('keyup', (e) => this.down.delete(e.code));
+    addEventListener('keyup', (e) => {
+      this.down.delete(e.code);
+      this.keys.delete(e.code);
+    });
     addEventListener('blur', () => this.release());
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousedown', (e) => {
@@ -137,6 +145,7 @@ export class InputManager {
   }
   release(): void {
     this.down.clear();
+    this.keys.clear();
     this.pressed = this.padHeld = 0;
     this.lookX = this.lookY = 0;
   }
@@ -178,6 +187,7 @@ export class InputManager {
       // Marco sin permiso de mando: se juega con teclado y ratón.
     }
     this.padHeld = 0;
+    this.padDir = 0;
     let px = 0;
     let py = 0;
     this.padLook = [0, 0];
@@ -204,6 +214,7 @@ export class InputManager {
       }
       menu.up = !!now[12] || py < -0.6;
       menu.down = !!now[13] || py > 0.6;
+      this.padDir = menu.up ? -1 : menu.down ? 1 : 0;
       menu.left = !!now[14] || px < -0.6;
       menu.right = !!now[15] || px > 0.6;
       menu.ok = !!now[0];
@@ -245,6 +256,13 @@ export class InputManager {
       menu[k] = menu[k] && (!prev[k] || (isDir && rep));
     }
     return menu;
+  }
+
+  /** Lo mismo con las teclas de los menús. */
+  get keyDir(): -1 | 0 | 1 {
+    const up = this.keys.has('ArrowUp') || this.keys.has('KeyW');
+    const down = this.keys.has('ArrowDown') || this.keys.has('KeyS');
+    return up === down ? 0 : up ? -1 : 1;
   }
 
   /** Stick derecho tal cual, para los menús. */

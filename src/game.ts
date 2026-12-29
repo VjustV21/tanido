@@ -336,11 +336,11 @@ export class Game {
       return { status: `${def.title}${journey ? `, ${status(journey)}` : ''}`, regions: begun.map((r) => regionOf(r).title).join(' y ') };
     };
     selector.weaponOf = (id) => this.saves.games[id]?.weapon ?? CAST[id].def.weapons[0];
-    selector.onSound = (kind) => {
+    selector.onSound = (kind, delay = 0) => {
       if (kind === 'equipar') {
         audio.play('toll', { gain: 0.32, rate: 1.7 });
         audio.play('hookBite', { gain: 0.5 });
-      } else audio.play('ui', { gain: kind === 'elegir' ? 1 : 0.6 });
+      } else audio.play('ui', { gain: kind === 'elegir' ? 1 : 0.6, delay });
     };
     selector.onHush = () => audio.hush();
     selector.onFocus = (id) => {

@@ -6,6 +6,7 @@ import type { Faces } from '../render/showroom/portraits';
 import type { CharacterId } from '../sim/characters';
 import { WEAPONS } from '../sim/combat/arsenal';
 import type { WeaponId } from '../sim/combat/types';
+import { Carousel, Repeater } from './carousel';
 import { el } from './dom';
 import { ULTIMATE_ICON, WEAPON_ICON, hintGlyphs, type Hint } from './glyphs';
 import { ultimateOf, type Move } from './moves';
@@ -38,6 +39,21 @@ interface FootHint extends Hint {
 }
 const ULTIMATE = -2;
 
+/** Cómo se ve una cara según lo lejos que esté del centro, en caras. Medidas en centésimas del alto. */
+const FACE_AT = [
+  { d: 0, y: 0, size: 1.4, show: 1 },
+  { d: 1, y: 21.5, size: 0.92, show: 1 },
+  { d: 2, y: 36.4, size: 0.66, show: 0.5 },
+  { d: 2.5, y: 41.5, size: 0.52, show: 0 },
+] as const;
+const faceAt = (d: number): { y: number; size: number; show: number } => {
+  const i = Math.max(1, FACE_AT.findIndex((f) => d <= f.d));
+  const [a, b] = [FACE_AT[i - 1]!, FACE_AT[i]!];
+  const k = (d - a.d) / (b.d - a.d);
+  const mix = (x: number, y: number): number => x + (y - x) * k;
+  return { y: mix(a.y, b.y), size: mix(a.size, b.size), show: mix(a.show, b.show) };
+};
+
 /** Selector: a la izquierda las caras, en medio la figura y a la derecha quién es. Al confirmar, su equipo. La escena la pone `Foyer`. */
 export class Selector {
   private readonly root = el('section', 'pantalla');
@@ -48,8 +64,14 @@ export class Selector {
   private readonly foot = el('div', 'mandos');
   private readonly sheet: Sheet;
   private nodes: HTMLElement[] = [];
+  private readonly wheel: Carousel;
+  private readonly held = new Repeater();
+  /** Hacia dónde tiraba el mando en el cuadro anterior, y hacia dónde corrió la lista. */
+  private padWas = 0;
+  private ran: 1 | -1 = 1;
   private rows: Row[] = [];
   private room: Foyer | null = null;
+  /** De quién es todo lo que se ve. Mientras la lista corre, sigue siendo el último en que paró. */
   private who!: Character;
   private chosen!: CharacterId;
   private phase: Phase = 'elegir';
@@ -73,7 +95,7 @@ export class Selector {
   onLayout: () => void = () => {};
   /** Calla lo que esté sonando. */
   onHush: () => void = () => {};
-  onSound: (kind: 'mover' | 'elegir' | 'equipar') => void = () => {};
+  onSound: (kind: 'mover' | 'elegir' | 'equipar', delay?: number) => void = () => {};
   /** Partida empezada de un personaje, y su arma. */
   game: (id: CharacterId) => GameCard | null = () => null;
   weaponOf: (id: CharacterId) => WeaponId = (id) => this.cast.find((c) => c.def.id === id)!.def.weapons[0];
@@ -98,6 +120,7 @@ export class Selector {
   };
 
   constructor(parent: HTMLElement, private readonly cast: readonly Character[], s: Settings, private readonly input: InputManager) {
+    this.wheel = new Carousel(cast.length);
     this.sheet = new Sheet(s, input);
     this.root.id = 'personajes';
     this.root.hidden = true;
@@ -136,7 +159,7 @@ export class Selector {
 
   /** Los retratos llegan una vez, con la escena ya montada. */
   setFaces(faces: Faces): void {
-    this.nodes = this.cast.map(({ def, accent }) => {
+    this.nodes = this.cast.map(({ def, accent }, i) => {
       const b = el('button', 'cara');
       b.type = 'button';
       b.setAttribute('aria-label', def.name);
@@ -147,7 +170,7 @@ export class Selector {
       img.alt = '';
       img.draggable = false;
       b.append(back, img, front, el('span', 'nombre', def.name));
-      b.addEventListener('click', () => (def.id === this.who.def.id ? this.accept() : this.focus(def.id)));
+      b.addEventListener('click', () => (i === this.wheel.index ? this.accept() : this.roll(this.wheel.way(i))));
       return b;
     });
     this.faces.replaceChildren(...this.nodes);
@@ -158,6 +181,10 @@ export class Selector {
     this.room = room;
     this.chosen = chosen;
     this.who = this.cast.find((c) => c.def.id === chosen)!;
+    this.wheel.set(this.cast.indexOf(this.who));
+    this.held.reset();
+    this.padWas = this.input.padDir;
+    this.root.classList.remove('corriendo');
     this.root.hidden = false;
     // Los paneles entran desde fuera: hay que haberlos dibujado fuera antes.
     this.root.dataset['fase'] = '';
@@ -186,14 +213,26 @@ export class Selector {
 
   // --- Elegir -------------------------------------------------------------------
 
-  private focus(id: CharacterId, from: 1 | 0 | -1 = 0): void {
-    const at = (x: CharacterId): number => this.cast.findIndex((c) => c.def.id === x);
-    if (id === this.who.def.id) return;
-    const dir = from || (at(id) > at(this.who.def.id) ? 1 : -1);
-    this.who = this.cast[at(id)]!;
-    this.room!.pick(id, dir);
-    this.onFocus(id);
+  /** Desplaza la lista. Lo demás espera a que pare: pasando deprisa no se monta a nadie por el camino. */
+  private roll(d: number): void {
+    if (!d) return;
+    if (!this.wheel.moving) this.onHush();
+    for (let k = 0; k < Math.abs(d); k++) this.onSound('mover', k * 0.06);
+    this.ran = d > 0 ? 1 : -1;
+    this.wheel.step(d);
+    this.root.classList.add('corriendo');
+    this.arrange();
+  }
+  /** La lista ha parado: nombre, color, figura y voz cambian a la vez. */
+  private land(): void {
+    this.settle();
+    this.onFocus(this.who.def.id);
     this.introduce();
+  }
+  private settle(): void {
+    this.root.classList.remove('corriendo');
+    this.who = this.cast[this.wheel.index]!;
+    this.room!.pick(this.who.def.id, this.ran);
   }
 
   /** Quién es. Se rehace entero: así la entrada empieza de cero aunque la anterior no hubiera acabado. */
@@ -214,20 +253,26 @@ export class Selector {
     this.paint();
   }
 
-  /** Coloca las caras en diagonal, algo menores si pasan de cuatro. Si ni así caben, la columna corre para tener siempre a la vista la señalada y sus vecinas. */
+  /** Coloca las caras en la diagonal: la señalada en el centro, y las demás, menores y más apagadas cuanto más lejos. */
   private arrange(): void {
-    const n = this.nodes.length;
-    const now = this.cast.indexOf(this.who);
-    const FIT = 5;
-    this.faces.style.setProperty('scale', n > 4 ? '.85' : '1');
-    const mid = n <= FIT ? (n - 1) / 2 : Math.min(n - 1 - (FIT - 1) / 2, Math.max((FIT - 1) / 2, now));
+    const { wheel } = this;
+    // Con pocas, la que da la vuelta se apaga antes de saltar al otro lado.
+    const reach = Math.min(2.5, wheel.size / 2);
     this.nodes.forEach((node, i) => {
-      const on = i === now;
-      const y = (i - mid) * 18 + Math.sign(i - now) * 2.2;
+      const u = wheel.offset(i);
+      const d = Math.abs(u);
+      const { style } = node;
+      const on = i === wheel.index;
       node.classList.toggle('activa', on);
       node.setAttribute('aria-current', String(on));
-      node.classList.toggle('fuera', Math.abs(i - mid) > FIT / 2 + 0.6);
-      node.style.setProperty('--y', y.toFixed(2));
+      node.classList.toggle('fuera', d >= reach);
+      if (d >= reach) return;
+      const f = faceAt(d);
+      const y = Math.sign(u) * f.y;
+      const near = Math.max(0, 1 - d);
+      style.transform = `translate(calc(${(y * -0.27).toFixed(3)}vh + ${(near * 5).toFixed(3)}vw), ${y.toFixed(3)}vh) scale(${f.size.toFixed(4)}) rotate(${(near * 5 - 2).toFixed(3)}deg)`;
+      style.opacity = (f.show * Math.min(1, (reach - d) * 2)).toFixed(3);
+      style.zIndex = String(10 - Math.round(d * 3));
     });
   }
 
@@ -387,10 +432,7 @@ export class Selector {
     this.sheet.reveal(i);
   }
   private step(d: 1 | -1): void {
-    if (this.phase === 'elegir') {
-      const n = this.cast.length;
-      return this.focus(this.cast[(this.cast.indexOf(this.who) + d + n) % n]!.def.id, d);
-    }
+    if (this.phase === 'elegir') return this.roll(d);
     this.onSound('mover');
     if (this.column === 'plan') this.focusRow((this.row + d + this.rows.length) % this.rows.length);
     else this.focusMove((this.move + d + this.sheet.moves.length) % this.sheet.moves.length);
@@ -398,6 +440,9 @@ export class Selector {
 
   private accept(): void {
     if (this.phase === 'elegir') {
+      // Con la lista aún en marcha vale la cara a la que va.
+      if (this.wheel.moving) this.settle();
+      this.wheel.set(this.wheel.index);
       this.chosen = this.who.def.id;
       this.enter('equipo');
       this.unfold();
@@ -425,6 +470,7 @@ export class Selector {
     this.onHush();
     this.onSound('elegir');
     if (this.phase === 'elegir') return this.close();
+    this.held.reset();
     this.enter('elegir');
     this.introduce();
   }
@@ -465,8 +511,20 @@ export class Selector {
   /** Una vez por cuadro: botones del mando, stick derecho y gatillos. */
   pad(m: MenuInput, dt: number): void {
     const { room } = this;
-    if (m.up) this.step(-1);
-    if (m.down) this.step(1);
+    const { padDir, keyDir } = this.input;
+    if (this.phase === 'elegir') {
+      // La primera, en cuanto se pulsa (la del teclado llega por `key`); mantenida, con su propio paso.
+      if (padDir && padDir !== this.padWas) this.step(padDir);
+      const dir = padDir || keyDir;
+      for (let n = this.held.update(dir, dt); n--; ) this.step(dir as 1 | -1);
+      if (this.wheel.moving) {
+        const done = this.wheel.update(dt);
+        this.arrange();
+        if (done) this.land();
+      }
+    } else if (m.up) this.step(-1);
+    else if (m.down) this.step(1);
+    this.padWas = padDir;
     if (m.left || m.prev) this.go('plan');
     if (m.right || m.next) this.go('movimientos');
     if (m.look) this.inspect();

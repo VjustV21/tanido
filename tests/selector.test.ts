@@ -29,7 +29,7 @@ describe('Selector: la escena', () => {
     const { foyer, actors, run } = await open('tanedora');
     foyer.setMode('elegir');
     for (let i = 1; i <= 160; i++) {
-      foyer.pick(IDS[(i * 3) % 4]!, 1);
+      foyer.pick(IDS[(i * 3) % IDS.length]!, 1);
       run(i % 3);
       foyer.update(1 / 60);
       expect(actors.filter((a) => a.performer.group.visible).map((a) => a.who.def.id)).toEqual([foyer.shown]);
@@ -48,7 +48,7 @@ describe('Selector: la escena', () => {
         expect(foyer.busy, `${id}, ${m.name}`).toBe(true);
         foyer.setMode('elegir');
         expect([foyer.busy, sim.repique.active, sim.bear.on]).toEqual([false, false, false]);
-        foyer.pick(IDS[(IDS.indexOf(id) + 1) % 4]!, 1);
+        foyer.pick(IDS[(IDS.indexOf(id) + 1) % IDS.length]!, 1);
         run(40);
         log.length = 0;
         run(120);
@@ -114,6 +114,21 @@ describe('Selector: retratos y voces', () => {
       expect(Math.abs(rig.root.y)).toBeLessThan(0.006);
     }
     expect(new Set(IDS.map((id) => JSON.stringify(CAST[id].portrait))).size).toBe(IDS.length);
+    foyer.dispose();
+  });
+
+  it('Ina se retrata con el revólver guardado y vuelve a presentarse con él', async () => {
+    const { foyer, actors } = await open('ina');
+    const { sim, performer } = actors.find((a) => a.who.def.id === 'ina')!;
+    const rig = performer.rig as unknown as { weapon: string; root: { y: number }; frame: { id: string; m: { elements: number[] } }[] };
+    // Lo alto que está la culata: a la cintura, bajo la chaqueta; preparada, junto al hombro.
+    const gun = (): number => rig.frame.find((f) => f.id === 'revolver')!.m.elements[13]!;
+    expect(gun()).toBeGreaterThan(1.4);
+    let shot = 9;
+    foyer.shoot('ina', { snapshot: () => ((shot = gun()), null as never) });
+    expect(shot).toBeLessThan(1.2);
+    expect([sim.player.weapon, rig.weapon]).toEqual(['ultima', 'ultima']);
+    expect(gun()).toBeGreaterThan(1.4);
     foyer.dispose();
   });
 

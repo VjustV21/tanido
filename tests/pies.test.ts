@@ -120,7 +120,7 @@ describe('Pies en el suelo', () => {
     const { foyer, watch, still } = await enter('tanedora');
     foyer.setMode('elegir');
     for (let i = 1; i <= 40; i++) {
-      foyer.pick(IDS[i % 4]!, i % 7 ? 1 : -1);
+      foyer.pick(IDS[i % IDS.length]!, i % 7 ? 1 : -1);
       watch(`cambio ${i}`, 1 + (i % 5) * 2);
     }
     watch('al final', 60);

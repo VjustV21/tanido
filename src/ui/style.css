@@ -138,16 +138,16 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 [data-fase='equipo'] .losa.derecha { transform: translateX(calc(-60vw - 13.5vh)); }
 [data-fase=''] .losa { transform: none; transition: none; }
 
-/* Caras: trozos de campana en fila, por la diagonal. */
+/* Caras: trozos de campana en fila, por la diagonal. Sitio, tamaño y opacidad los pone `Selector.arrange`. */
 .caras { position: absolute; left: 11.2vw; top: 46.5vh; width: 0; height: 0; transition: transform var(--paso), visibility 0s; }
 [data-fase='equipo'] .caras { transform: translateX(-26vw); visibility: hidden; transition: transform var(--paso), visibility 0s .24s; }
 [data-fase=''] .caras { transform: translateX(-26vw); transition: none; }
-.cara { position: absolute; left: -8.4vh; top: -8.7vh; width: 16.8vh; height: 17.4vh; padding: 0; transform: translate(calc(var(--y) * -.27vh), calc(var(--y) * 1vh)) rotate(-2deg); transition: transform .2s cubic-bezier(.2, .9, .25, 1.15), opacity .2s, filter .2s; filter: saturate(.6) brightness(.74); }
-.cara.fuera { opacity: 0; pointer-events: none; }
+.cara { position: absolute; left: -8.4vh; top: -8.7vh; width: 16.8vh; height: 17.4vh; padding: 0; will-change: transform, opacity; transition: filter .12s; filter: saturate(.6) brightness(.74); }
+.cara.fuera { visibility: hidden; }
 .cara:hover { filter: saturate(.9) brightness(.95); }
-.cara.activa { z-index: 1; filter: none; transform: translate(calc(var(--y) * -.27vh + 5vw), calc(var(--y) * 1vh)) scale(1.4) rotate(3deg); }
+.cara.activa { filter: none; }
 .cara svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.cara .hueco { fill: #232350; transition: fill .2s; }
+.cara .hueco { fill: #232350; transition: fill .12s; }
 .cara.activa .hueco { fill: var(--suyo); }
 .cara .sombra { fill: none; stroke: #0a0b1f; stroke-width: 5; stroke-linejoin: round; opacity: .55; }
 .cara.activa .sombra { stroke: var(--suyo); stroke-width: 7; opacity: 1; filter: drop-shadow(0 0 1.2vh var(--suyo)); }
@@ -160,6 +160,8 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 /* Quién es. */
 .carta { position: absolute; left: 60.5vw; right: 3.5vw; top: 15vh; pointer-events: none; transition: transform var(--paso), opacity .16s; }
 [data-fase='equipo'] .carta { opacity: 0; transform: translateX(8vw); }
+/* Mientras corre la lista no hay nombre: nunca se lee uno con la cara de otro. */
+.corriendo .carta { opacity: 0; transition: opacity .08s; }
 [data-fase=''] .carta { opacity: 0; transform: translateX(8vw); transition: none; }
 .carta > * { animation: entra .24s cubic-bezier(.2, .8, .25, 1) both; }
 .carta h2 { margin-left: -4.5vw; font-size: 17vh; line-height: .95; letter-spacing: -.01em; white-space: nowrap; transform-origin: left bottom; rotate: -5deg; color: #fff8ee; text-shadow: .035em .045em 0 var(--acento), .06em .075em 0 rgba(10, 11, 31, .55); }

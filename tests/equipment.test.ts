@@ -58,8 +58,8 @@ describe('Demostraciones', () => {
       expect([...seen].sort(), id).toEqual(shown.sort());
     }
   });
-  it('las cuatro definitivas se pueden ver, y ninguna sigue sonando al acabar', async () => {
-    const find = (c: Character) => moveList(c).flatMap((g) => g.moves).find((m) => m.name === 'Repique')!;
+  it('las definitivas se pueden ver, y ninguna sigue sonando al acabar', async () => {
+    const find = (c: Character) => moveList(c).flatMap((g) => g.moves).find((m) => m.name === ultimateOf(c).name)!;
     for (const c of Object.values(CAST)) expect(ultimateOf(c).note).toBe(find(c).note);
     for (const id of ['tanedora', 'yugen'] as const) {
       const sim = await Simulation.create(BELL_FLOOR, 7, id);

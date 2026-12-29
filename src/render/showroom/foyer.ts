@@ -343,8 +343,10 @@ export class Foyer {
     const a = this.actors.find((x) => x.who.def.id === id)!;
     const { sim, performer, who } = a;
     const { rig } = performer;
-    const { shows, rest } = who.look;
+    const { rest } = who.look;
+    const shows = who.portrait.weapon ?? who.look.shows;
     const p = sim.player;
+    p.weapon = shows;
     const seen = this.scene.children.filter((o) => o.visible && !(o instanceof Light));
     for (const o of seen) o.visible = false;
     performer.group.visible = true;
@@ -368,6 +370,7 @@ export class Foyer {
     undo();
     this.room.sharpen(false);
     rig.present(rest, DRAW);
+    p.weapon = who.look.shows;
     p.yaw = p.prevYaw = FACE;
     this.settle(a, 70);
     for (const o of seen) o.visible = true;

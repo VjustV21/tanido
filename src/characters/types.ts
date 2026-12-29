@@ -14,6 +14,8 @@ export interface CharacterText {
   intro: string;
   /** Qué pasa al cambiar de arma en mitad del combo. */
   relay: string;
+  /** Cómo se llama su definitiva, si no es «Repique». */
+  ultimate?: string;
   /** Qué hace su Repique, para la lista de golpes. */
   repique: string;
 }

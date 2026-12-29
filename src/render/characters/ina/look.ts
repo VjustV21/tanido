@@ -18,6 +18,6 @@ export const INA_LOOK: Look = {
   // Solo los remates levantan el impacto grande: una bala o un corte rápido, no.
   sweep: (e) => (e.type === 'hookGrab' ? 0 : e.type === 'hit' && e.power === 'ligero' && e.attack && ['penultima', 'ultima'].includes(attackById(e.attack).weapon) ? 0 : null),
   lamp: 12,
-  shows: 'penultima',
+  shows: 'ultima',
   rest: { penultima: STANCES.quieto.pose, ultima: STANCES.listo.pose },
 };

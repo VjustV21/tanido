@@ -37,10 +37,10 @@ const keys = (seq: Control[], o: Omit<Combo, 'seq'> = {}): Pick<Move, 'input' | 
 /** La definitiva de cada uno. La que es un rato se enseña con unos golpes dentro. */
 export const ultimateOf = ({ def, text }: Character): Move =>
   def.echo
-    ? { name: 'Repique', input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light', 'light', 'light'] }, note: `Ocho segundos con el medidor lleno: ${text.repique}. Púlsalo otra vez para guardar lo que quede.` }
+    ? { name: text.ultimate ?? 'Repique', input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light', 'light', 'light'] }, note: `Ocho segundos con el medidor lleno: ${text.repique}. Púlsalo otra vez para guardar lo que quede.` }
     : def.bear || def.oni
-      ? { name: 'Repique', input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light'] }, note: text.repique }
-      : { name: 'Repique', ...keys(['burst']), note: text.repique };
+      ? { name: text.ultimate ?? 'Repique', input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light'] }, note: text.repique }
+      : { name: text.ultimate ?? 'Repique', ...keys(['burst']), note: text.repique };
 /** Lo que hace cualquiera, lleve el arma que lleve. */
 const SHARED = (c: Character): readonly Move[] => [
   { name: 'Relevo', input: seq('light', 'swap', 'light'), note: c.text.relay },
