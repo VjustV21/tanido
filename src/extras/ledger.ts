@@ -1,4 +1,4 @@
-import { itemOf, type Item, type Kind, type Outfit } from './catalog';
+import { MASTERY, XP, itemOf, levelAt, type Item, type Kind, type Outfit } from './catalog';
 import { CHARACTERS, CHARACTER_IDS, type CharacterId } from '../sim/characters';
 import type { Difficulty } from '../sim/combat/damage';
 import type { LevelId } from '../sim/level';
@@ -39,6 +39,8 @@ export interface Receipt {
   /** Mejora la mejor marca que tuviera. */
   record: boolean;
   ecos: number;
+  /** Nivel de maestría antes y después. */
+  level: readonly [from: number, to: number];
 }
 export interface Ledger {
   /** Lo que se gasta en la tienda. */
@@ -46,6 +48,8 @@ export interface Ledger {
   /** Lo comprado, por `id`. Vale para todos los personajes. */
   owned: string[];
   worn: Partial<Record<CharacterId, Outfit>>;
+  /** Experiencia de cada personaje. */
+  xp: Partial<Record<CharacterId, number>>;
   /** Mejores partidas de cada personaje, de más a menos. */
   best: Partial<Record<CharacterId, Entry[]>>;
   /** Mejor tiempo contra todos los jefes, en ticks. */
@@ -63,7 +67,7 @@ export const TABLE = { own: 5, all: 10 } as const;
 const PAID = 40;
 const KEY = 'tanido.sincampana.v1';
 
-export const emptyLedger = (): Ledger => ({ ecos: 0, owned: [], worn: {}, best: {}, trial: {}, paid: [], open: null });
+export const emptyLedger = (): Ledger => ({ ecos: 0, owned: [], worn: {}, xp: {}, best: {}, trial: {}, paid: [], open: null });
 
 const isWho = (x: unknown): x is CharacterId => typeof x === 'string' && x in CHARACTERS;
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
@@ -78,8 +82,10 @@ export function repairLedger(raw: unknown): Ledger {
   // Lo que esta versión no conoce no se enseña, pero no se pierde.
   if (Array.isArray(from.owned)) out.owned = [...new Set(from.owned.filter((x) => typeof x === 'string'))];
   for (const who of CHARACTER_IDS) {
+    if (num(from.xp?.[who])) out.xp[who] = num(from.xp![who]);
+    grant(out, who);
     const outfit = from.worn?.[who];
-    if (outfit && typeof outfit === 'object') out.worn[who] = Object.fromEntries(Object.entries(outfit).filter(([kind, id]) => itemOf(id)?.kind === kind && out.owned.includes(id)));
+    if (outfit && typeof outfit === 'object') out.worn[who] = Object.fromEntries(Object.entries(outfit).filter(([kind, id]) => itemOf(id)?.kind === kind && (itemOf(id)!.who ?? who) === who && out.owned.includes(id)));
     const list = from.best?.[who];
     if (Array.isArray(list)) {
       out.best[who] = list
@@ -94,7 +100,8 @@ export function repairLedger(raw: unknown): Ledger {
   const session = from.open?.session;
   if (session && typeof session.id === 'string' && isWho(session.who)) {
     const s = { ...session, sheet: repairSheet(session.sheet) };
-    out.open = { session: s, ...(from.open!.receipt ? { receipt: { ...from.open!.receipt, session: s } } : {}) };
+    const told = from.open!.receipt;
+    out.open = { session: s, ...(told && Array.isArray(told.level) ? { receipt: { ...told, session: s } } : {}) };
   }
   return out;
 }
@@ -139,9 +146,19 @@ export function bank(l: Ledger, session: Session): Receipt | null {
   }
   const ecos = ecosFor(total);
   l.ecos += ecos;
-  const receipt: Receipt = { session: structuredClone(session), total, grade: gradeOf(session.sheet, session.mode === 'mundo' ? 'mundo' : 'campana'), record, ecos };
+  const before = levelAt(l.xp[who] ?? 0);
+  l.xp[who] = (l.xp[who] ?? 0) + xpFor(session.sheet);
+  grant(l, who);
+  const receipt: Receipt = { session: structuredClone(session), total, grade: gradeOf(session.sheet, session.mode === 'mundo' ? 'mundo' : 'campana'), record, ecos, level: [before, levelAt(l.xp[who]!)] };
   l.open = { session: receipt.session, receipt };
   return receipt;
+}
+export const xpFor = (s: Sheet): number => Math.round((s.stats.time / 3600) * XP.minute + totalOf(s) / XP.points);
+/** Da lo que corresponde al nivel que tenga. */
+function grant(l: Ledger, who: CharacterId): void {
+  const level = levelAt(l.xp[who] ?? 0);
+  const fresh = MASTERY[who].filter((i) => i.level! <= level && !l.owned.includes(i.id)).map((i) => i.id);
+  if (fresh.length) l.owned = [...l.owned, ...fresh];
 }
 export const owns = (l: Ledger, item: Item): boolean => l.owned.includes(item.id);
 /** Compra. `false`: no llega o ya lo tenía, y no se toca nada. */
@@ -153,7 +170,7 @@ export function buy(l: Ledger, item: Item): boolean {
 }
 /** Se lo pone, o se lo quita si ya lo llevaba. */
 export function wear(l: Ledger, who: CharacterId, item: Item): void {
-  if (item.kind === 'mejora' || !owns(l, item)) return;
+  if (item.kind === 'mejora' || !owns(l, item) || (item.who && item.who !== who)) return;
   const kind = item.kind as Exclude<Kind, 'mejora'>;
   const { [kind]: now, ...rest } = l.worn[who] ?? {};
   l.worn[who] = now === item.id ? rest : { ...rest, [kind]: item.id };

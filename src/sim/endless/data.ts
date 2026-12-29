@@ -1,3 +1,4 @@
+import type { CharacterId } from '../characters';
 import type { HostileId, Squad } from '../enemies/defs';
 
 /**
@@ -91,3 +92,12 @@ export type ArenaId = 'brocal' | 'aljibe' | 'cereria' | 'corona';
 /** Cada diez oleadas, la siguiente; tras la última, vuelta a empezar. */
 export const ARENA_IDS: readonly ArenaId[] = ['brocal', 'aljibe', 'cereria', 'corona'];
 export const arenaOf = (wave: number): ArenaId => ARENA_IDS[Math.floor((Math.max(1, wave) - 1) / RUN.arenaEvery) % ARENA_IDS.length]!;
+
+/** Variante de la definitiva con la maestría al máximo. Solo existe en este modo. Tiempos en ms. */
+export const ENCORE: Record<CharacterId, { name: string; text: string; wait: number; radius: number; damage: number }> = {
+  tanedora: { name: 'Doble toque', text: 'El Repique también se cierra a campanadas: una onda aturde a los que estén cerca.', wait: 0, radius: 9, damage: 42 },
+  yugen: { name: 'Fuga a dos voces', text: 'Cada nota que cae deja un sello más en todos los que toca.', wait: 0, radius: 3, damage: 0 },
+  mario: { name: 'Repetir plato', text: 'Al poco de eructar, repite: otra nube desde donde esté, con media dosis.', wait: 1500, radius: 0, damage: 0 },
+  pano: { name: 'Bajo tierra', text: 'Al irse, el oso hunde el suelo y entierra a los que tenga cerca.', wait: 0, radius: 7, damage: 38 },
+  ina: { name: 'El corte de después', text: 'Tras el final, el mismo corte llega otra vez, más flojo.', wait: 520, radius: 9, damage: 70 },
+};

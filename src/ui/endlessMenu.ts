@@ -1,7 +1,8 @@
 import type { EndlessMode } from '../sim/endless/run';
 import type { BoonId } from '../sim/endless/boons';
 import { boonOf, boonText } from '../sim/endless/boons';
-import { KINDS, SHOP, type Item, type Kind } from '../extras/catalog';
+import { KINDS, KIND_NAME, LEVELS_AT, MASTERY, SHOP, levelAt, type Item, type Kind } from '../extras/catalog';
+import { ENCORE } from '../sim/endless/data';
 import { general, owns, type Entry, type Ledger } from '../extras/ledger';
 import { CHARACTERS, CHARACTER_IDS, type CharacterId } from '../sim/characters';
 import { DIFFICULTY } from '../sim/combat/damage';
@@ -9,7 +10,7 @@ import { stopwatch } from './endlessHud';
 import type { Page, Row } from './menu';
 
 /** Las páginas de «Sin Campana» dentro del menú de siempre. */
-export type EndlessPage = 'campana' | 'mejoras' | 'modificadores' | 'marcas' | `marcas:${CharacterId}` | 'tienda' | `tienda:${Kind}` | 'maestria';
+export type EndlessPage = 'campana' | 'mejoras' | 'modificadores' | 'marcas' | `marcas:${CharacterId}` | 'tienda' | `tienda:${Kind}` | 'maestria' | `maestria:${CharacterId}`;
 
 /** Lo que el juego le presta al menú: datos ya contados y lo que se puede pedir. */
 export interface Desk {
@@ -24,9 +25,9 @@ export interface Desk {
   who(): CharacterId;
   /** Compra. `false` si no llega. */
   buy(item: Item): boolean;
-  wear(item: Item): void;
-  /** Se lo prueba sin comprarlo; `bare`, vuelve a lo suyo. */
-  try(item: Item): void;
+  wear(item: Item, who?: CharacterId): void;
+  /** Se lo prueba sin comprarlo; `bare`, vuelve a lo suyo. `null`: tal como va. */
+  try(item: Item | null, who?: CharacterId): void;
   bare(): void;
 }
 interface Kit {
@@ -74,6 +75,30 @@ export function endlessPage(page: EndlessPage, desk: Desk, k: Kit): { title: str
         foot: k.foot,
       };
     }
+    case 'maestria': {
+      const l = desk.ledger();
+      return {
+        title: 'Maestría',
+        text: 'Sube al jugar con cada cual, donde sea. Cada nivel deja algo a la vista.',
+        rows: [
+          ...CHARACTER_IDS.map((who): Row => {
+            const xp = l.xp[who] ?? 0;
+            const level = levelAt(xp);
+            const from = LEVELS_AT[level - 1] ?? 0;
+            const to = LEVELS_AT[level];
+            return {
+              ...k.go(CHARACTERS[who].name, `maestria:${who}`),
+              note: to ? `Faltan ${points(to - xp)} para el siguiente.` : `Lo sabe todo. ${ENCORE[who].name}: su definitiva, a lo grande.`,
+              value: () => `Nivel ${level}`,
+              bar: () => (to ? (xp - from) / (to - from) : 1),
+              see: () => desk.try(null, who),
+            };
+          }),
+          { ...back, see: () => desk.bare() },
+        ],
+        foot: k.foot,
+      };
+    }
     case 'tienda': {
       const l = desk.ledger();
       return {
@@ -92,6 +117,30 @@ export function endlessPage(page: EndlessPage, desk: Desk, k: Kit): { title: str
     default: {
       const kind = KINDS.find((x) => page === `tienda:${x.id}`);
       if (kind) return shelf(kind, desk, k, back);
+      const pupil = CHARACTER_IDS.find((who) => page === `maestria:${who}`);
+      if (pupil) {
+        const l = desk.ledger();
+        const level = levelAt(l.xp[pupil] ?? 0);
+        const worn = l.worn[pupil] ?? {};
+        return {
+          title: CHARACTERS[pupil].name,
+          text: `Nivel ${level}. Lo conseguido se pone y se quita aquí.`,
+          rows: [
+            ...MASTERY[pupil].map((item): Row => {
+              const mine = owns(l, item);
+              return {
+                label: `${item.level}. ${KIND_NAME[item.kind]}: ${item.name}`,
+                note: item.kind === 'gala' ? `Y «${ENCORE[pupil].name}» en «Sin Campana»: ${ENCORE[pupil].text}` : undefined,
+                value: () => (!mine ? 'Por llegar' : worn[item.kind as keyof typeof worn] === item.id ? 'Puesto' : 'Tuyo'),
+                see: () => desk.try(item, pupil),
+                ok: () => mine && desk.wear(item, pupil),
+              };
+            }),
+            { ...back, see: () => desk.try(null, pupil) },
+          ],
+          foot: k.foot,
+        };
+      }
       const own = CHARACTER_IDS.find((who) => page === `marcas:${who}`);
       if (own) {
         const l = desk.ledger();
@@ -109,6 +158,7 @@ export function endlessPage(page: EndlessPage, desk: Desk, k: Kit): { title: str
           { label: 'Entrar', note: 'Un jefe cada cinco oleadas y otra arena cada diez.', ok: () => desk.start('oleadas') },
           { label: 'Contrarreloj', note: 'Todos los jefes seguidos, sin mejoras.', ok: () => desk.start('jefes') },
           { ...k.go('Tienda', 'tienda'), value: () => ecos(desk.ledger().ecos) },
+          { ...k.go('Maestría', 'maestria'), value: () => `Nivel ${levelAt(desk.ledger().xp[desk.who()] ?? 0)}` },
           k.go('Marcas', 'marcas'),
           back,
         ],

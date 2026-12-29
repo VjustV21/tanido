@@ -16,6 +16,8 @@ export class Burp {
   private held = 0;
   /** Veces que se ha limpiado todo: el dibujo lo mira para apagar el humo aunque el aviso se pierda en un menú. */
   wipes = 0;
+  /** Lo que llevaba el último. */
+  private dose = 0;
   private cloud: { pos: Vec3; t: number; charge: number; done: Set<number> } | null = null;
   constructor(private readonly sim: Simulation) {}
 
@@ -34,8 +36,18 @@ export class Burp {
     const { pos } = this.sim.player;
     const at = v3(pos.x, pos.y, pos.z);
     this.cloud = { pos: at, t: 0, charge: this.held, done: new Set() };
+    this.dose = this.held;
     this.held = 0;
     this.sim.cats.scare(at);
+    this.sim.emit({ type: 'burp', pos: at, ...this.survey(at) });
+  }
+
+  /** Otra nube, desde donde esté y con media dosis. Solo la pide «Sin Campana». */
+  repeat(): void {
+    const { player: p } = this.sim;
+    if (!p.alive || this.cloud || this.held > 0) return;
+    const at = v3(p.pos.x, p.pos.y, p.pos.z);
+    this.cloud = { pos: at, t: 0, charge: this.dose / 2, done: new Set() };
     this.sim.emit({ type: 'burp', pos: at, ...this.survey(at) });
   }
 

@@ -110,6 +110,12 @@ if (vKind > -0.5) {
   ${worn ? `{ float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
     if (layer == 4.0 || layer == 10.0) tone = mix(tone, uWear[0].rgb * mix(0.34, 1.2, smoothstep(0.0, 0.42, lum)) * mix(0.72, 1.24, ra.y), uWear[0].a);
     else if (layer == 2.0 || layer == 6.0) tone = mix(tone, uWear[1].rgb * mix(0.4, 1.25, smoothstep(0.0, 0.5, lum)) * mix(0.75, 1.2, ra.y), uWear[1].a);
+    // Gala: grietas encendidas que recorren ropa, cuero y metal.
+    if (uWear[2].a > 0.0 && layer != 7.0 && layer != 8.0) {
+      vec3 q = vTri * 5.2;
+      float crack = abs(sin(q.x * 1.7 + sin(q.y * 2.3 + sin(q.z * 1.9)) * 1.8) + sin(q.y * 1.3 + sin(q.z * 2.1 + q.x) * 1.6) * 0.8);
+      totalEmissiveRadiance += uWear[2].rgb * uWear[2].a * (smoothstep(0.075, 0.0, crack) * 2.6 + smoothstep(0.34, 0.0, crack) * 0.22);
+    }
   }
   // El polvo del camino: sube desde las botas y se posa en lo que mira arriba.
   if (layer != 7.0) {

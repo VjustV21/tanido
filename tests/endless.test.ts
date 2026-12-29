@@ -140,3 +140,39 @@ describe('Sin Campana: la marcha', () => {
     expect(d.sim.repique.gift).toBe(1);
   });
 });
+
+describe('la definitiva de maestro', () => {
+  /** Suelta la definitiva entre seis Mudos y dice qué ha pasado hasta que se apaga. */
+  const ultimate = async (who: (typeof CHARACTER_IDS)[number], encore: boolean) => {
+    const { d, run } = await start({ encore }, who);
+    run.phase = 'fin';
+    d.sim.debug.invincible = true;
+    d.sim.summon({ celador: 6 });
+    d.run(150);
+    d.sim.repique.charge = who === 'tanedora' || who === 'pano' ? 0.4 : 1;
+    d.log.length = 0;
+    d.tick('burst');
+    d.run(who === 'mario' ? 260 : who === 'yugen' ? 170 : 900);
+    const buried = d.log.filter((e) => e.type === 'buried' && e.on).length;
+    const shocks = d.log.filter((e) => e.type === 'shock' && e.power === 'devastador').length;
+    return { burps: d.count('burp'), seals: d.count('seal'), shocks, buried };
+  };
+  it('la Tañedora cierra el Repique con otra onda', async () => {
+    expect((await ultimate('tanedora', false)).shocks).toBe(0);
+    expect((await ultimate('tanedora', true)).shocks).toBe(1);
+  });
+  it('las notas de Yugen dejan más sellos', async () => {
+    expect((await ultimate('yugen', true)).seals).toBeGreaterThan((await ultimate('yugen', false)).seals);
+  });
+  it('Mario repite una vez, y solo una', async () => {
+    expect((await ultimate('mario', false)).burps).toBe(1);
+    expect((await ultimate('mario', true)).burps).toBe(2);
+  });
+  it('el oso de Pano se va hundiendo el suelo', async () => {
+    expect((await ultimate('pano', true)).shocks).toBe(1);
+  });
+  it('el final de Ina llega dos veces', async () => {
+    const [plain, twice] = [await ultimate('ina', false), await ultimate('ina', true)];
+    expect(twice.shocks).toBe(plain.shocks + 1);
+  });
+});

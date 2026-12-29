@@ -4,6 +4,7 @@ import type { InputManager, MenuInput } from '../input/input';
 import { DIFFICULTY, type Difficulty } from '../sim/combat/damage';
 import { el } from './dom';
 import type { Character } from '../characters';
+import { CHARACTERS, type CharacterId } from '../sim/characters';
 import { REGION_IDS, isArena, regionOf, type LevelId, type RegionId } from '../sim/level';
 import type { RegionDef } from '../sim/level/types';
 import { KINDS } from '../extras/catalog';
@@ -146,11 +147,15 @@ export class Menu {
     if (this.page === 'final' || this.page === 'pausa') this.play();
     else if (this.page === 'creditos') this.accept();
     else if (this.page.startsWith('marcas:')) this.show('marcas');
-    else if (this.page.startsWith('tienda:')) {
+    else if (this.page.startsWith('maestria:')) this.show('maestria', CHARACTERS[this.page.slice(9) as CharacterId].name);
+    else if (this.page === 'maestria') {
+      this.desk.bare();
+      this.show('campana', PARENT.maestria);
+    } else if (this.page.startsWith('tienda:')) {
       this.desk.bare();
       this.show('tienda', KINDS.find((k) => `tienda:${k.id}` === this.page)?.name);
     }
-    else if (this.page === 'modificadores' || this.page === 'marcas' || this.page === 'tienda' || this.page === 'maestria') this.show('campana', PARENT[this.page]);
+    else if (this.page === 'modificadores' || this.page === 'marcas' || this.page === 'tienda') this.show('campana', PARENT[this.page]);
     else if (this.page === 'campana') this.show('inicio', 'Sin Campana');
     else if (this.page !== 'inicio') this.show(this.home);
   }

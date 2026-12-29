@@ -40,7 +40,7 @@ import { Hud } from './ui/hud';
 import { Menu, status, type Journey } from './ui/menu';
 import { BoonCards } from './ui/cards';
 import { Selector } from './ui/selector';
-import { boonsOf, wornOf, type Item } from './extras/catalog';
+import { KIND_NAME, LEVELS_AT, MASTERY, boonsOf, levelAt, wornOf, type Item } from './extras/catalog';
 import { bank, buy, dismiss, wear, loadLedger, worthTelling, writeLedger, type Receipt, type Session } from './extras/ledger';
 import { RESULT_POSE } from './extras/poses';
 import { Summary } from './ui/summary';
@@ -55,6 +55,15 @@ function journeyOf(r: RegionDef, p: Progress | undefined): Journey | null {
 }
 const MAX_STEPS = 5;
 /** La región que cuenta en una partida: la última en la que se ha jugado, si sigue abierta. */
+/** Lo ganado, en frases: Ecos y lo que trae cada nivel nuevo. */
+function gainsOf({ ecos, level: [from, to], session }: Receipt): string[] {
+  const out = ecos ? [`+${ecos} ${ecos === 1 ? 'Eco' : 'Ecos'}`] : [];
+  if (to > from) {
+    out.push(`Maestría: nivel ${to}`);
+    out.push(...MASTERY[session.who].filter((i) => i.level! > from && i.level! <= to).slice(-2).map((i) => `${KIND_NAME[i.kind]}: ${i.name}`));
+  }
+  return out;
+}
 /** Un nombre que no se repite. */
 const newId = (): string => `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
 const hereOf = (save?: SaveGame | null): RegionId => REGION_IDS.find((id) => id === save?.last && isOpen(id, save.regions ?? {})) ?? REGION_IDS[0]!;
@@ -389,12 +398,15 @@ export class Game {
         }
         return done;
       },
-      wear: (item) => {
-        wear(this.ledger, this.saves.chosen, item);
+      wear: (item, who = this.saves.chosen) => {
+        wear(this.ledger, who, item);
         writeLedger(this.ledger);
       },
-      try: (item) => this.tryOn(item),
-      bare: () => this.dress(),
+      try: (item, who) => this.tryOn(item, who),
+      bare: () => {
+        this.foyer?.pick(this.saves.chosen);
+        this.dress();
+      },
     };
   }
   /** Viste a quien esté elegido con lo suyo, en la portada y en la partida. */
@@ -404,13 +416,18 @@ export class Game {
     this.performer.wear(w);
   }
   /** Se prueba una cosa por encima de lo que lleva. */
-  private tryOn(item: Item): void {
-    if (item.kind === 'mejora') return;
-    this.foyer?.dress(this.saves.chosen, wornOf({ ...this.ledger.worn[this.saves.chosen], [item.kind]: item.id }));
+  private tryOn(item: Item | null, who = this.saves.chosen): void {
+    if (item?.kind === 'mejora') return;
+    const { gala, ...plain } = this.ledger.worn[who] ?? {};
+    this.foyer?.pick(who);
+    // Bajo la gala no se vería el color que se prueba.
+    const base = item ? plain : { ...plain, gala };
+    this.foyer?.dress(who, wornOf(item ? { ...base, [item.kind]: item.id } : base));
   }
   /** Empieza una partida del modo. */
   private enlist(mode: EndlessMode): void {
     this.run = newRun(mode, (Date.now() & 0xffffff) + 1, this.settings.difficulty, boonsOf(this.ledger.owned));
+    this.run.encore = levelAt(this.ledger.xp[this.saves.chosen] ?? 0) >= LEVELS_AT.length;
     this.session = newId();
     this.menu.enter(arenaOf(1));
   }
@@ -499,7 +516,7 @@ export class Game {
       this.resize();
     };
     this.summary.show({
-      gains: receipt.ecos ? [`+${receipt.ecos} ${receipt.ecos === 1 ? 'Eco' : 'Ecos'}`] : [],
+      gains: gainsOf(receipt),
       words: wornOf(this.ledger.worn[session.who]).phrase ?? undefined,
       title: session.won ? 'Todos en silencio' : 'Fin de la partida',
       receipt,

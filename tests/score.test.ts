@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CATALOG, KINDS, SHOP, boonsOf, itemOf, wornOf } from '../src/extras/catalog';
-import { ECOS, buy, ecosFor, owns, wear } from '../src/extras/ledger';
+import { CATALOG, KINDS, LEVELS_AT, MASTERY, SHOP, boonsOf, levelAt, itemOf, wornOf } from '../src/extras/catalog';
+import { CHARACTER_IDS } from '../src/sim/characters';
+import { ECOS, buy, ecosFor, owns, wear, xpFor } from '../src/extras/ledger';
 import { BOONS, BOON_IDS, boonOf } from '../src/sim/endless/boons';
 import { bank, dismiss, emptyLedger, general, loadLedger, repairLedger, worthTelling, writeLedger, type Session } from '../src/extras/ledger';
 import { SCORE, Tally, addSheets, gradeOf, newSheet, repairSheet, totalOf } from '../src/sim/score';
@@ -213,5 +214,40 @@ describe('Ecos y tienda', () => {
   it('las mejoras compradas entran en la baraja', () => {
     expect(boonsOf(['mejora-vuelta', 'ropa-vino'])).toEqual(['vuelta']);
     expect(itemOf('mejora-vuelta')?.boon).toBe('vuelta');
+  });
+});
+
+describe('maestría', () => {
+  it('diez niveles por personaje, cada uno con algo a la vista, y el décimo es la gala', () => {
+    expect(LEVELS_AT).toHaveLength(10);
+    for (const who of CHARACTER_IDS) {
+      const list = MASTERY[who];
+      expect(list.map((i) => i.level)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+      expect(list.every((i) => i.who === who && i.price === undefined && i.kind !== 'mejora')).toBe(true);
+      expect(list[9]!.kind).toBe('gala');
+      expect(wornOf({ gala: list[9]!.id }).tints.every((t) => t.w > 0)).toBe(true);
+    }
+  });
+  it('sube al jugar con él, solo él, y da lo de cada nivel', () => {
+    const l = emptyLedger();
+    const long = session('x', 200000, { who: 'pano' });
+    long.sheet.stats.time = 3600 * 12;
+    const r = bank(l, long)!;
+    expect(l.xp).toEqual({ pano: xpFor(long.sheet) });
+    expect(r.level).toEqual([0, levelAt(l.xp.pano!)]);
+    expect(r.level[1]).toBeGreaterThan(0);
+    expect(l.owned).toEqual(MASTERY.pano.slice(0, r.level[1]).map((i) => i.id));
+  });
+  it('lo de uno no se lo pone otro', () => {
+    const l = emptyLedger();
+    l.owned = [MASTERY.ina[1]!.id];
+    wear(l, 'mario', MASTERY.ina[1]!);
+    expect(l.worn.mario).toBeUndefined();
+    wear(l, 'ina', MASTERY.ina[1]!);
+    expect(l.worn.ina).toEqual({ ropa: MASTERY.ina[1]!.id });
+    expect(repairLedger({ ...l, worn: { mario: { ropa: MASTERY.ina[1]!.id } } }).worn.mario).toEqual({});
+  });
+  it('recargar da lo que falte para el nivel que se tenga', () => {
+    expect(repairLedger({ xp: { mario: LEVELS_AT[2] } }).owned).toEqual(MASTERY.mario.slice(0, 3).map((i) => i.id));
   });
 });

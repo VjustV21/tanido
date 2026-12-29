@@ -8,6 +8,7 @@ import { MAX_SEALS, type Enemy } from '../enemies/enemy';
 import { opensUltimate, type SimEvent } from '../events';
 import type { Simulation } from '../sim';
 import { boonOf, type BoonId } from './boons';
+import { ENCORE } from './data';
 
 /** Un golpe que no sale de las manos de nadie: ondas, estallidos y repeticiones. */
 export const toll = (damage: number, extra: Partial<HitWindow> = {}): HitWindow => ({
@@ -51,7 +52,7 @@ export class BoonKit {
   spin = 0;
   private hour = 0;
 
-  constructor(private readonly sim: Simulation, private readonly owned: Readonly<Partial<Record<BoonId, number>>>) {}
+  constructor(private readonly sim: Simulation, private readonly owned: Readonly<Partial<Record<BoonId, number>>>, private readonly encore = false) {}
 
   lvl(id: BoonId): number {
     return this.owned[id] ?? 0;
@@ -125,6 +126,7 @@ export class BoonKit {
   hear(e: SimEvent): void {
     const { sim } = this;
     const p = sim.player;
+    if (this.encore) this.reprise(e);
     switch (e.type) {
       case 'hit':
         if (e.attack) this.landed(e, e.attack);
@@ -213,6 +215,30 @@ export class BoonKit {
         }
     }
   }
+
+  /** La definitiva de maestro: cada una añade algo al terminar o al caer. */
+  private reprise(e: SimEvent): void {
+    const { sim } = this;
+    const { wait, radius, damage } = ENCORE[sim.character.id];
+    const hit = (at: Vec3, extra: Partial<HitWindow>): void => {
+      sim.emit({ type: 'shock', pos: at, radius, power: 'devastador' });
+      for (const o of this.near(at, radius)) sim.hitEnemy(o, toll(damage, { power: 'pesado', guardDamage: damage * 1.5, ...extra }), yawTo(at, o.pos), { source: 'eco' });
+    };
+    const here = (): Vec3 => v3(sim.player.pos.x, sim.player.pos.y, sim.player.pos.z);
+    if (e.type === 'repique' && !e.on && sim.character.echo) this.later(1, () => hit(here(), { stun: 1600, push: 5, lift: 3 }));
+    else if (e.type === 'bear' && !e.on) this.later(1, () => hit(here(), { bury: 2600, push: 0, lift: 0 }));
+    else if (e.type === 'oniStrike') this.later(ticks(wait), () => hit(here(), { power: 'devastador', push: 12, lift: 5 }));
+    else if (e.type === 'burp' && !this.belched) {
+      this.belched = true;
+      this.later(ticks(wait), () => {
+        sim.burp.repeat();
+        this.belched = false;
+      });
+    } else if (e.type === 'meteorHit' && !this.mine && !e.big) for (const o of this.near(e.pos, radius)) this.mark(o.id, 1, false);
+  }
+  private belched = false;
+  /** El meteorito que cae es de una mejora, no de la definitiva. */
+  private mine = false;
 
   /** Ha conectado un ataque del jugador. */
   private landed(e: Extract<SimEvent, { type: 'hit' }>, attack: string): void {
@@ -359,7 +385,9 @@ export class BoonKit {
     const radius = big ? 3.6 : 2.5;
     this.later(1, () => this.sim.emit({ type: 'meteor', pos: at, from: v3(at.x + 6, at.y + 15, at.z + 6), radius, ticks: wait, big }));
     this.later(wait + 1, () => {
+      this.mine = true;
       this.sim.emit({ type: 'meteorHit', pos: at, radius, n: this.notes++, big });
+      this.mine = false;
       for (const e of this.near(at, radius)) this.strike(e, this.lvl('suelta') ? this.v('suelta', 'daño') : 24, yawTo(at, e.pos), 'pesado');
     });
   }

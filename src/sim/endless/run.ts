@@ -31,6 +31,8 @@ export interface EndlessState {
   /** Ya ha gastado Última vuelta. */
   saved: boolean;
   sheet: Sheet;
+  /** Maestría al máximo: la definitiva trae su variante. */
+  encore?: boolean;
 }
 export const newRun = (mode: EndlessMode, seed: number, difficulty: Difficulty, bought: readonly BoonId[] = []): EndlessState => ({
   mode, seed, difficulty, wave: 0, boons: {}, bought, time: 0, hp: null, charge: 0, style: 0, saved: false, sheet: newSheet(),
@@ -109,7 +111,7 @@ export class EndlessRun {
   private readonly scaled = new Map<string, EnemyDef>();
 
   constructor(private readonly sim: Simulation, readonly state: EndlessState) {
-    this.kit = new BoonKit(sim, state.boons);
+    this.kit = new BoonKit(sim, state.boons, state.encore);
     this.tally = new Tally(state.sheet, () => sim.style.rank);
     this.weigh();
     const p = sim.player;
