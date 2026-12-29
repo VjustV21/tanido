@@ -442,12 +442,25 @@ export const VARIED: ReadonlySet<string> = new Set(MANY);
 export const VARIANTS = 3;
 export type PartKey = keyof ReturnType<typeof recipes>;
 
+/** Bajos arrastrados por el suelo: el polvo se come el color desde el borde hacia arriba, a manchas. */
+const DIRT = [0.052, 0.045, 0.058] as const;
+function soiled(g: BufferGeometry): BufferGeometry {
+  const [p, c] = [g.getAttribute('position'), g.getAttribute('color')];
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const top = 0.3 + 0.1 * Math.sin(Math.atan2(x, z) * 5 + 1.3) + 0.05 * Math.sin(x * 31 + z * 23);
+    const k = 0.72 * Math.min(1, Math.max(0, (top - y) / 0.3));
+    if (k > 0) c.setXYZ(i, ...(DIRT.map((d, n) => c.getComponent(i, n) * (1 - k) + d * k) as [number, number, number]));
+  }
+  return g;
+}
+
 export function buildParts(): Record<PartKey, BufferGeometry> {
   const out: Record<string, BufferGeometry> = {};
-  for (const [k, f] of Object.entries(recipes(0))) out[k] = f().build(true);
+  for (const [k, f] of Object.entries(recipes(0))) out[k] = k.endsWith('obe') ? soiled(f().build(true)) : f().build(true);
   for (let v = 1; v < VARIANTS; v++) {
     const r = recipes(v);
-    for (const k of MANY) out[`${k}${v}`] = r[k]().build(true);
+    for (const k of MANY) out[`${k}${v}`] = k.endsWith('obe') ? soiled(r[k]().build(true)) : r[k]().build(true);
   }
   return out as Record<PartKey, BufferGeometry>;
 }

@@ -633,6 +633,15 @@ export class EnemyRigs {
       default: {
         const sp = Math.hypot(e.vel.x, e.vel.z);
         pitch += sp * 3.4;
+        // Ninguno se planta igual, y el que va herido se vence hacia un lado.
+        const worn = clamp(1 - e.hp / (e.def.hp * 0.45), 0, 1);
+        const odd = Math.sin(e.seed * 97);
+        pitch += worn * 9;
+        sink = worn * 0.07;
+        roll += odd * (2.5 + worn * 6);
+        goR.y += odd * 0.09 - worn * 0.12;
+        goL.y -= odd * 0.09 + worn * 0.05;
+        goL.z += Math.abs(odd) * 0.1;
         if (sp > 4) {
           goR.set(-0.5, 0.95, -0.1);
           goL.set(0.5, 0.95, -0.1);
