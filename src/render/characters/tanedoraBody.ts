@@ -1,4 +1,6 @@
 import type { Color } from 'three';
+import { faceBones, flexFace, type FaceDef } from '../anim/face';
+import type { Temper } from '../anim/life';
 import type { Give } from '../anim/slack';
 import { sculptPose, type Skeleton } from '../bodyRig';
 import { Clay, ball, cord, rows, slab, trunk, type Lump, type Mass, type Skin, type Slice } from '../clay';
@@ -18,7 +20,9 @@ const HALF = Math.PI / 2;
 const [TROUSER, LEATHER, BAND] = [PAL.stoneDark.clone(), PAL.abyss.clone().lerp(PAL.stoneDark, 0.22), PAL.stoneDark.clone().multiplyScalar(0.8)];
 const LIP = PAL.skin.clone().lerp(PAL.coralDeep, 0.3);
 madeOf('cloth', TROUSER, BAND);
-madeOf('wax', LEATHER);
+madeOf('leather', LEATHER);
+madeOf('skin', PAL.skin, LIP);
+madeOf('hair', PAL.hair);
 
 /** Lo que se queda atrás: puntas de la melena, vuelo del abrigo y manga. El brazo de bronce, no. */
 export const LOOSE: Readonly<Record<string, Give>> = {
@@ -234,10 +238,21 @@ export function panel(): Geo {
   return g;
 }
 
+/** Fluida: el cuerpo llega en cadena, de la cadera a la mano, sin golpes ni parones. */
+export const TEMPER: Temper = { lean: 1.05, follow: 11.5, firm: 0.68, drag: 1.45, breath: 1, shift: 1.1, tire: 0.85 };
+/** La venda no deja ver más que la boca. */
+export const FACE: FaceDef = {
+  eye: [0.036, 0.08, 0.09],
+  jaw: { at: [0, -0.03, 0.08], r: 0.056, hinge: [0.03, 0.01], mouth: 0.0118, open: 0.12 },
+};
+
 export function buildSkin(): Skin {
-  const clay = new Clay(sculptPose(SKELETON));
+  const bind = sculptPose(SKELETON);
+  faceBones(bind);
+  const clay = new Clay(bind);
   const coat = coatMass();
   for (const m of [coat, trouserMass(), bootMass(), bellArmMass(), headMass(), hairMass(), ...handMasses(1, PAL.skin, 0.03, 0.95), ...handMasses(-1, PAL.bronzeDark, 0.05, 1.14)]) clay.add(m);
+  flexFace(clay, FACE);
 
   const upper = new Geo(WROUGHT);
   for (const [y, r] of [[-0.075, 0.08], [-0.262, 0.071]] as const) upper.torus(r, 0.0085, 16, PAL.patina, { at: [0, y, 0], rot: [HALF, 0, 0], vary: 0.1 });

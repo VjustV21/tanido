@@ -10,7 +10,7 @@ import { Geo, WROUGHT, cached } from '../geo';
 import { PAL } from '../palette';
 import { WHIP_CLIPS } from '../whips/clips';
 import { WhipRig, type WhipFrame } from '../whips/whipRig';
-import { LOOSE, SKELETON, SOLE, buildSkin, panel } from './tanedoraBody';
+import { FACE, LOOSE, SKELETON, SOLE, TEMPER, buildSkin, panel } from './tanedoraBody';
 
 const RAD = Math.PI / 180;
 /** El Badajo: asta de madera que engorda donde se agarra y, por cabeza, la lágrima de una campana. */
@@ -60,7 +60,7 @@ export class TanedoraRig extends BodyRig {
       {
         skeleton: SKELETON, parts: () => cached('tanedora', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...HAMMER_CLIPS, ...WHIP_CLIPS },
         panels: [-2.5, -1.35, 1.35, 2.5, 3.14159].map((phi) => ({ phi })),
-        sole: SOLE, loose: LOOSE,
+        sole: SOLE, loose: LOOSE, temper: TEMPER, face: FACE,
         // Paso vivo y ligero: la misma cadencia de siempre, ahora con los pies en su sitio.
         gait: { cycle: [0.94, 0.54], full: 8.5, reach: 0.92, bob: 0.045, hush: true },
         ghost: [1, 0.36, 0.34], ghostly: ['plunge', 'lh'],
@@ -213,7 +213,7 @@ export class TanedoraRig extends BodyRig {
       const front = this.a.setFromMatrixColumn(arm, 2).lerp(dir, held);
       boneMatrix(this.b.setFromMatrixPosition(arm), this.wrist.set(0, -SKELETON.fore, 0).applyMatrix4(arm), front, this.m);
       this.emit(side ? 'palmL' : 'palmR', this.m);
-      this.emit(side ? 'fistL' : 'fistR', this.m);
+      this.emit(side ? 'fistL' : 'fistR', this.clench(this.m, SKELETON.fore, side ? 1 : -1));
     }
   }
 
