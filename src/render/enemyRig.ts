@@ -11,7 +11,10 @@ import type { Enemy } from '../sim/enemies/enemy';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { Batches, type Flash } from './batch';
 import { dissolveShadow } from './materials';
+import { Spring } from './anim/life';
+import { Ragdoll, zoneOf } from './anim/ragdoll';
 import { Recoil } from './anim/recoil';
+import { ContactShadows } from './fx/contact';
 import { cached } from './geo';
 import { ARM, VARIANTS, VARIED, buildParts, type PartKey } from './enemyParts';
 import { wornMaterial } from './world/material';
@@ -166,6 +169,10 @@ interface Look {
   hand: [Vector3, Vector3];
   /** Lo que el último golpe le ha hecho al cuerpo. */
   recoil: Recoil;
+  /** Cómo cae cuando deja de mandar en su cuerpo. */
+  fall: Ragdoll;
+  /** El faldón se entera tarde de por dónde va: cabeceo y alabeo. */
+  hem: [Spring, Spring];
   /** De quién es, para seguir dibujándolo cuando la simulación ya no lo tiene. */
   body: Enemy;
   /** Escudo o alas: 0..1. */
@@ -183,6 +190,9 @@ export function strength(e: Extract<SimEvent, { type: 'hit' }>, rank: Enemy['def
   const weight = rank === 'jefe' ? 0.4 : rank === 'élite' ? 0.6 : 1;
   return (base + Math.min(0.2, e.hitstop / 900)) * weight * (e.reaction === 'guardia' ? 0.4 : 1);
 }
+
+/** Estados en los que el cuerpo no manda. */
+const LIMP: ReadonlySet<Enemy['state']> = new Set(['aire', 'caido']);
 
 export class EnemyRigs {
   private readonly parts: Batches<PartKey>;
@@ -202,6 +212,13 @@ export class EnemyRigs {
   private readonly flash: Flash = { r: 0, g: 0, b: 0, boost: 0 };
   /** Rumbo del latigazo respecto al frente, o `null` con el Badajo. */
   lash: number | null = null;
+  /** Punta del arma que golpea, en el mundo: dice en qué parte del cuerpo ha entrado. `null`, al centro. */
+  tip: Vector3 | null = null;
+  /** Cuántos caen a la vez con peso y brazos sueltos, empezando por los más cercanos; el resto, con la postura de siempre. */
+  heavy = 10;
+  private far = Infinity;
+  private readonly ranks: number[] = [];
+  private readonly shadows: ContactShadows;
   /** 0..1, de las opciones de accesibilidad. */
   flashScale = 1;
   /** Posición dibujada (interpolada) de cada enemigo, para interfaz y cámara. */
@@ -209,6 +226,7 @@ export class EnemyRigs {
 
   constructor(scene: Object3D) {
     this.parts = new Batches(scene, cached('enemigos', buildParts), wornMaterial({ rim: 0.8, veil: true, dissolve: true }), 72, true, dissolveShadow());
+    this.shadows = new ContactShadows(scene, 72);
   }
 
   private look(e: Enemy): Look {
@@ -217,7 +235,7 @@ export class EnemyRigs {
       l = {
         flash: 0, cold: 0, warn: false, flame: 1, pitch: 0, twist: 0, roll: 0, sink: 1.6, tumble: 0,
         hand: [new Vector3(-0.4, 0.8, 0.3), new Vector3(0.4, 0.8, 0.3)],
-        recoil: new Recoil(), body: e, open: 0,
+        recoil: new Recoil(), fall: new Ragdoll(), hem: [new Spring(), new Spring()], body: e, open: 0,
       };
       this.looks.set(e.id, l);
     }
@@ -230,7 +248,15 @@ export class EnemyRigs {
       if (!l) return;
       // El destello de la víctima no debe comerse la cuerda que la golpea.
       l.flash = e.reaction === 'guardia' ? 0.45 : this.lash !== null ? 0.32 : 1;
-      l.recoil.take(e.yaw + (this.lash ?? 0), strength(e, l.body.def.rank));
+      const { body } = l;
+      const force = strength(e, body.def.rank);
+      const zone = this.tip ? zoneOf((this.tip.y - body.pos.y) / body.height) : 'tronco';
+      l.recoil.take(e.yaw + (this.lash ?? 0), force, zone);
+      const a = e.yaw - body.yaw;
+      l.fall.knock(Math.cos(a), Math.sin(a), force, zone);
+    } else if (e.type === 'crash') {
+      // Alguien ha dado contra un muro: el que esté volando ahí.
+      for (const l of this.looks.values()) if (LIMP.has(l.body.state) && Math.hypot(l.body.pos.x - e.pos.x, l.body.pos.z - e.pos.z) < 1) l.fall.slam();
     } else if (e.type === 'glint') {
       const l = this.looks.get(e.enemyId);
       if (l) {
@@ -259,7 +285,8 @@ export class EnemyRigs {
     return this.q.setFromEuler(this.e.set(x * RAD, y * RAD, z * RAD, 'YXZ'));
   }
 
-  update(enemies: readonly Enemy[], debris: DebrisField, shots: readonly Projectile[], alpha: number, dt: number, slowed: boolean, now: number): void {
+  update(enemies: readonly Enemy[], debris: DebrisField, shots: readonly Projectile[], alpha: number, dt: number, slowed: boolean, now: number, near?: Vector3): void {
+    this.rank(enemies, near);
     for (const e of enemies) {
       const l = this.look(e);
       const p = this.v[0]!.set(lerp(e.prevPos.x, e.pos.x, alpha), lerp(e.prevPos.y, e.pos.y, alpha) - SKIN, lerp(e.prevPos.z, e.pos.z, alpha));
@@ -298,7 +325,9 @@ export class EnemyRigs {
       }
 
       this.figure(e, l, p, yaw, alpha, ldt, now);
+      this.shadow(e, l, p);
     }
+    this.shadows.flush();
     this.vanish(dt, now);
 
     const fl = this.flash;
@@ -315,6 +344,31 @@ export class EnemyRigs {
     fl.boost = 0;
     this.drops(shots, alpha, now);
     this.parts.flush();
+  }
+
+  /** Hasta qué distancia de quien juega caen con peso: la del último que cabe en el cupo. */
+  private rank(enemies: readonly Enemy[], near?: Vector3): void {
+    this.far = this.heavy > 0 ? Infinity : -1;
+    if (!near || enemies.length <= this.heavy || this.heavy <= 0) return;
+    this.ranks.length = 0;
+    for (const e of enemies) this.ranks.push(this.away(e, near));
+    this.ranks.sort((a, b) => a - b);
+    this.far = this.ranks[this.heavy - 1]!;
+    this.focus.copy(near);
+  }
+  private readonly focus = new Vector3();
+  private away(e: Enemy, from: Vector3): number {
+    return (e.pos.x - from.x) ** 2 + (e.pos.y - from.y) ** 2 + (e.pos.z - from.z) ** 2;
+  }
+  private shadow(e: Enemy, l: Look, p: Vector3): void {
+    if (e.state === 'enterrado' || e.state === 'aparecer') return;
+    const flies = e.def.id === 'polilla';
+    const floor = e.grounded && !flies ? p.y : ContactShadows.floor(e.sim.physics, p.x, p.y, p.z);
+    if (floor === null) return;
+    // Tumbado ocupa más suelo a lo largo.
+    const lie = Math.min(1, Math.abs(l.tumble) / 88);
+    const r = e.radius * 1.35;
+    this.shadows.push(p.x, floor, p.z, p.y - floor, r * (1 + lie * 0.15), r * (1 + lie * 0.9), e.yaw, flies ? 0.42 : 0.62);
   }
 
   private figure(e: Enemy, l: Look, p: Vector3, yaw: number, alpha: number, dt: number, now: number): void {
@@ -596,7 +650,18 @@ export class EnemyRigs {
     l.twist = damp(l.twist, twist, rate, dt);
     l.roll = damp(l.roll, roll, rate, dt);
     l.sink = damp(l.sink, sink, rate, dt);
-    l.tumble = damp(l.tumble, tumble, 13, dt);
+    const { fall } = l;
+    const limp = LIMP.has(e.state);
+    const heavy = this.far === Infinity || this.away(e, this.focus) <= this.far;
+    if (heavy && (limp || (fall.muscle < 1 && tumble === 0) || e.state === 'levanta')) {
+      fall.turn(dt, limp, e.grounded);
+      l.tumble = fall.tumble;
+    } else {
+      l.tumble = damp(l.tumble, tumble, 13, dt);
+      fall.tumble = l.tumble;
+      fall.roll = damp(fall.roll, 0, 12, dt);
+      fall.muscle = 1;
+    }
     l.flame = damp(l.flame, flame, 10, dt);
     const f = 1 - Math.exp(-rate * dt);
     hR.lerp(goR, f);
@@ -605,20 +670,31 @@ export class EnemyRigs {
     const big = e.def.rooted || e.def.id === 'sacristan' || e.def.id === 'celador';
     if (big && e.guard > 0 && e.state === 'acoso') l.tumble = 0;
     this.root.compose(p, this.rot(0, yaw / RAD, 0), this.v[3]!.setScalar(body.size));
-    this.root.multiply(this.m.makeTranslation(0, -l.sink, 0));
+    this.root.multiply(this.m.makeTranslation(0, -l.sink - l.recoil.knee * 0.6, 0));
     if (Math.abs(l.tumble) > 0.5) {
       const h = 0.75;
-      this.root.multiply(this.m.makeTranslation(0, h * (1 - Math.abs(l.tumble) / 200), 0)).multiply(this.m.makeRotationX(l.tumble * RAD)).multiply(this.m.makeTranslation(0, -h, 0));
+      this.root.multiply(this.m.makeTranslation(0, h * (1 - Math.abs(l.tumble) / 200), 0)).multiply(this.m.makeRotationZ(l.fall.roll * RAD)).multiply(this.m.makeRotationX(l.tumble * RAD)).multiply(this.m.makeTranslation(0, -h, 0));
     }
     this.shake(l, yaw);
 
+    // El faldón pesa: se queda atrás al arrancar, se pasa al frenar y ondea al caer.
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const hemX = l.hem[0].to(clamp((e.vel.x * s + e.vel.z * c) * 2.1 + l.pitch * 0.18, -26, 26), 11, 0.3, dt);
+    const hemZ = l.hem[1].to(clamp((e.vel.x * c - e.vel.z * s) * -1.8 - l.twist * 0.08, -20, 20), 11, 0.3, dt);
     this.m2.compose(this.v[3]!.set(0, 0, 0), this.rot(l.pitch * 0.25, l.twist * 0.2, l.roll * 0.4), this.one);
+    // Gira por la cintura: lo que se mueve son los bajos.
+    this.m2.multiply(this.m.makeTranslation(0, body.waist, 0)).multiply(this.m.makeRotationFromEuler(this.e.set(hemX * 0.5 * RAD, 0, hemZ * 0.5 * RAD))).multiply(this.m.makeTranslation(0, -body.waist, 0));
     this.push(body.robe, this.m2);
     // La cintura cede antes que los pies y la cabeza llega la última.
     const { bend, tilt, whip } = l.recoil;
     this.torso.compose(this.v[3]!.set(0, body.waist, Math.sin(l.pitch * RAD) * 0.22), this.rot(l.pitch + bend, l.twist, l.roll + tilt), this.one);
     this.push(body.torso, this.torso);
-    this.m2.compose(this.v[3]!.set(0, body.neck, 0.05), this.rot(-l.pitch * 0.7 + whip.x, -l.twist * 0.6, l.roll * 0.5 + whip.z), this.one).premultiply(this.torso);
+    this.m2.compose(this.v[3]!.set(0, body.neck, 0.05), this.rot(-l.pitch * 0.7 + whip.x + l.fall.neck.x, -l.twist * 0.6 + idle * 3, l.roll * 0.5 + whip.z + Math.sin(now * 0.9 + e.seed * 13) * 5), this.one).premultiply(this.torso);
+    if (heavy) {
+      const { shoulders } = this;
+      shoulders.forEach((v, i) => v.set((i ? 1 : -1) * 0.26, 0.3, 0).applyMatrix4(this.torso));
+      l.fall.arms(dt, this.root, shoulders, l.hand, ARM * 2, body.size, e.grounded ? p.y : p.y - 30);
+    }
     // Al caer, la máscara y la llama salen despedidas: son sus restos.
     if (e.state === 'muerto') return this.arms(e, l, body);
     this.push(body.mask, this.m2);
@@ -641,6 +717,8 @@ export class EnemyRigs {
       this.push('drop', this.m);
     }
   }
+
+  private readonly shoulders = [new Vector3(), new Vector3()] as const;
 
   private arms(e: Enemy, l: Look, body: Body): void {
     const [hR, hL] = l.hand;

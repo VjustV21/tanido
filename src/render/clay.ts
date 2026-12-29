@@ -345,6 +345,24 @@ export class Clay {
     for (let i = 0; i < 4; i++) this.ski.push(four[i]?.[0] ?? 0), this.skw.push((four[i]?.[1] ?? 0) / total);
   }
 
+  /** Parte de lo ya modelado sobre `from` pasa a seguir a otro hueso. `k`, de 0 a 1, en el espacio de ese hueso. */
+  flex(bone: string, from: string, k: (x: number, y: number, z: number) => number): this {
+    const [b, h] = [this.names.indexOf(bone), this.names.indexOf(from)];
+    const v = new Vector3();
+    for (let i = 0; i < this.pos.length / 3; i++) {
+      const slot = [0, 1, 2, 3].find((n) => this.ski[i * 4 + n] === h && this.skw[i * 4 + n]! > 0);
+      if (slot === undefined) continue;
+      v.set(this.pos[i * 3]!, this.pos[i * 3 + 1]!, this.pos[i * 3 + 2]!).applyMatrix4(this.inverse[h]!);
+      const w = k(v.x, v.y, v.z);
+      const free = [0, 1, 2, 3].find((n) => this.skw[i * 4 + n] === 0);
+      if (w < 0.01 || free === undefined) continue;
+      this.ski[i * 4 + free] = b;
+      this.skw[i * 4 + free] = this.skw[i * 4 + slot]! * w;
+      this.skw[i * 4 + slot]! *= 1 - w;
+    }
+    return this;
+  }
+
   /** El material es de la cara, no del punto: donde cambia, el punto se repite. */
   private split(from: number): void {
     const twin = new Map<string, number>();

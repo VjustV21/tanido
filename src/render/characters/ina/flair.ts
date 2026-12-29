@@ -350,6 +350,7 @@ export class InaFlair implements Flair {
     particles.sparks(this.a, yaw, Math.round(5 * k), 14, 0.5, FIRE, 0.03, 0.2);
     particles.puffs(this.a, 2, 0.04, 0.7, SMOKE, 0.2 * k, 0.12);
     this.slash(this.a.addScaledVector(barrel, 0.18 * k), barrel, 0.55 * k, 0.07 * k, 0.06, FIRE);
+    this.fx.flare(this.a, FIRE, 30 * k, 0.09);
   }
 
   private bullets(p: Player): void {

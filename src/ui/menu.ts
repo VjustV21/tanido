@@ -252,7 +252,7 @@ export class Menu {
             this.slider('Sensibilidad del stick', 'pad', 3),
             { label: 'Invertir eje vertical', value: () => (s.invertY ? 'Sí' : 'No'), shift: () => (s.invertY = !s.invertY) },
             { label: 'Campo de visión', value: () => `${s.fov}°`, bar: () => (s.fov - 50) / 40, shift: (d) => (s.fov = Math.min(90, Math.max(50, s.fov + d * 2))) },
-            { label: 'Calidad', note: 'Alta: resplandor y suavizado. Media: resplandor. Baja: sin efectos de imagen.', value: () => ({ alta: 'Alta', media: 'Media', baja: 'Baja' })[s.quality], shift: (d) => (s.quality = cycle<Quality>(['baja', 'media', 'alta'], s.quality, d)) },
+            { label: 'Calidad', note: 'Alta: resplandor, suavizado, sombras en los rincones y cuerpos que caen con peso. Media: resplandor y menos cuerpos a la vez. Baja: sin efectos de imagen.', value: () => ({ alta: 'Alta', media: 'Media', baja: 'Baja' })[s.quality], shift: (d) => (s.quality = cycle<Quality>(['baja', 'media', 'alta'], s.quality, d)) },
             { label: 'Resolución adaptativa', note: 'Reduce la resolución si el equipo no llega a 60 fps.', value: () => (s.adaptive ? 'Sí' : 'No'), shift: () => (s.adaptive = !s.adaptive) },
             { label: 'Ayuda de controles en pantalla', note: 'En la sala de pruebas. En las regiones, pulsa H para verla.', value: () => (s.hints ? 'Sí' : 'No'), shift: () => (s.hints = !s.hints) },
           ],

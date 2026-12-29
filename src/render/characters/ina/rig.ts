@@ -9,7 +9,7 @@ import { attackPhase, type Pose, type PoseKey } from '../../anim/pose';
 import { BodyRig, type ArmFrame } from '../../bodyRig';
 import type { Skin } from '../../clay';
 import { cached } from '../../geo';
-import { LOOSE, SKELETON, SOLE, buildSkin } from './body';
+import { FACE, LOOSE, SKELETON, SOLE, TEMPER, buildSkin } from './body';
 import { GUN_CLIPS, IAI, KATANA_CLIPS } from './clips';
 import { FLOW, FOLD } from './coat';
 import { glass } from './head';
@@ -89,7 +89,7 @@ export class InaRig extends BodyRig {
       scene,
       {
         skeleton: SKELETON, parts: () => cached('ina', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...KATANA_CLIPS, ...GUN_CLIPS }, panels: [],
-        sole: SOLE, foot: [-0.075, 0.175], loose: LOOSE, gait: { cycle: [1.0, 0.57], full: 8.5, reach: 0.93, bob: 0.035 },
+        sole: SOLE, foot: [-0.075, 0.175], loose: LOOSE, temper: TEMPER, face: FACE, gait: { cycle: [1.0, 0.57], full: 8.5, reach: 0.93, bob: 0.035 },
         drape: { spring: 105, damp: 10, wind: 0.06, rest: 0.07, hang: 0.4, waist: [0.2, 0.15] }, ghost: [0.5, 0.26, 1], charged: [0.02, 0.01, 0.06], ghostly: ['kdodge', 'kh1'],
       },
       ['penultima', GUN],
@@ -124,6 +124,10 @@ export class InaRig extends BodyRig {
   }
   protected get free(): boolean {
     return true;
+  }
+  /** Con el revólver ya apunta ella. */
+  protected override get warps(): boolean {
+    return this.weapon !== GUN;
   }
   /** Su gancho es un disparo: siempre con Última. */
   protected override wields(p: Player): WeaponId {
@@ -443,7 +447,8 @@ export class InaRig extends BodyRig {
     this.tip.set(0, PENULTIMA.tip, sori(PENULTIMA.tip)).applyMatrix4(blade).applyMatrix4(this.mRoot);
     this.neck.set(0, 0.42, sori(0.42)).applyMatrix4(blade).applyMatrix4(this.mRoot);
     this.skirt();
-    this.emit('iris', this.mHead, this.gleam > 0 ? { r: 0.6 * this.gleam, g: 0.28 * this.gleam, b: 1.9 * this.gleam, boost: 0 } : undefined);
+    const look = this.w.makeTranslation(this.face!.gaze.x * FACE.look!, this.face!.gaze.y * FACE.look! * 0.6, 0).premultiply(this.mHead);
+    this.emit('iris', look, this.gleam > 0 ? { r: 0.6 * this.gleam, g: 0.28 * this.gleam, b: 1.9 * this.gleam, boost: 0 } : undefined);
     this.w.multiplyMatrices(this.mRoot, this.mHead);
     this.eyes.forEach((v, i) => v.set((i ? 1 : -1) * EYE[0], EYE[1], EYE[2]).applyMatrix4(this.w));
     for (const p of this.panes) p.matrix.copy(this.w), (p.matrixWorldNeedsUpdate = true);
@@ -468,6 +473,11 @@ export class InaRig extends BodyRig {
   }
   private palm(side: 0 | 1, m: Matrix4, fingers: string): void {
     this.emit(side ? 'palmL' : 'palmR', m);
+    // La mano suelta no está quieta: se abre con el aire y se cierra al correr o tras un susto.
+    if (fingers === 'manoR') {
+      const curl = 0.1 * this.life.air + 0.3 * (1 - this.stillK) + 0.25 * this.life.tired;
+      m.multiply(this.turn.makeRotationZ(-curl * 0.6).setPosition(0, -SKELETON.fore - 0.02, 0)).multiply(this.n.makeTranslation(0, SKELETON.fore + 0.02, 0));
+    }
     this.emit(fingers, m);
   }
   private gun(m: Matrix4): void {

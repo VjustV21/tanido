@@ -76,10 +76,10 @@ export function spire(g: Geo, rng: Rng, px: number, pz: number): void {
   if (rng.next() < 0.5) g.box(0.8, 2.4, 0.8, PAL.coral, { at: [px, top - 5, pz], scale: [w * 1.25, 1, w * 1.25], glow: 1.1 });
 }
 
-/** Luz del juego: principal fría desde atrás y contra coral desde la campana. Siempre la misma cantidad de luces. */
+/** Luz del juego: principal cálida desde atrás, relleno frío del cielo y contra coral desde la campana. Siempre la misma cantidad de luces. */
 export function lighting(root: Object3D): { sun: DirectionalLight; back: DirectionalLight; glow: PointLight } {
-  root.add(new HemisphereLight(0x9ba2ff, 0x3a2440, 1.35));
-  const sun = new DirectionalLight(0xc9d2ff, 2.1);
+  root.add(new HemisphereLight(0x8499ff, 0x33254a, 1.2));
+  const sun = new DirectionalLight(0xffe3c2, 2.45);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const cam = sun.shadow.camera;

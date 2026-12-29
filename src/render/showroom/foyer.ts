@@ -11,6 +11,7 @@ import type { SimEvent } from '../../sim/events';
 import { SKIN } from '../../sim/physics';
 import { Simulation } from '../../sim/sim';
 import type { Combo } from '../../ui/moves';
+import { FACE_BONES } from '../anim/face';
 import type { Skin } from '../clay';
 import { disposeScene } from '../dispose';
 import { Performer } from '../performer';
@@ -345,6 +346,8 @@ export class Foyer {
     const { sim, performer, who } = a;
     const { rig } = performer;
     const { rest } = who.look;
+    // En la foto nadie parpadea.
+    if (rig.face) rig.face.posing = true;
     const shows = who.portrait.weapon ?? who.look.shows;
     const p = sim.player;
     p.weapon = shows;
@@ -369,6 +372,7 @@ export class Foyer {
     lens.updateMatrixWorld();
     const out = view.snapshot(this.scene, lens, FACE_PX * FACE_OVER);
     undo();
+    if (rig.face) rig.face.posing = false;
     this.room.sharpen(false);
     rig.present(rest, DRAW);
     p.weapon = who.look.shows;
@@ -390,11 +394,15 @@ export class Foyer {
 /** Tira de la cara para darle gesto. Devuelve cómo deshacerlo: la malla es la misma que se juega. */
 function pull({ geometry, bones, inverse }: Skin, { tugs }: Portrait): () => void {
   const head = bones.indexOf('head');
+  // Párpados, cejas y mandíbula cuelgan de la cabeza y se atan en su mismo sitio.
+  const faces = new Set([head, ...FACE_BONES.map((b) => bones.indexOf(b)).filter((i) => i >= 0)]);
   const { position, skinIndex, skinWeight } = geometry.attributes as Record<'position' | 'skinIndex' | 'skinWeight', import('three').BufferAttribute>;
   const before = position.array.slice();
   const v = new Vector3();
   for (let i = 0; i < position.count; i++) {
-    if (skinIndex.getX(i) !== head || skinWeight.getX(i) < 0.6) continue;
+    let held = 0;
+    for (let k = 0; k < 4; k++) if (faces.has(skinIndex.getComponent(i, k))) held += skinWeight.getComponent(i, k);
+    if (held < 0.6) continue;
     // La cabeza se modela sin girar: un tirón vale lo mismo en su espacio que en el de la malla.
     v.fromBufferAttribute(position, i).applyMatrix4(inverse[head]!);
     let [x, y, z] = [0, 0, 0];

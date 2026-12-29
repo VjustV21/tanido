@@ -2,7 +2,7 @@ import { Color } from 'three';
 import { madeOf } from '../../geo';
 
 const c = (hex: string): Color => new Color(hex);
-/** Negro y marrón por fuera, violeta en el forro; la katana, blanca y azul oscuro. La tela va lisa: su trama hacía puntos. */
+/** Negro y marrón por fuera, violeta en el forro; la katana, blanca y azul oscuro. La tela va sin trama, que hacía puntos: solo pliegues. */
 export const TONE = {
   black: c('#1d1b24'),
   blackSoft: c('#2a2733'),
@@ -32,6 +32,9 @@ export const TONE = {
   lash: c('#24160f'),
   frame: c('#0c0b0f'),
 } as const;
-madeOf('wax', TONE.leather, TONE.sole);
+madeOf('leather', TONE.leather, TONE.sole);
+madeOf('skin', TONE.skin, TONE.shaved, TONE.lip);
+madeOf('hair', TONE.hair);
+madeOf('fabric', TONE.black, TONE.blackSoft, TONE.brown, TONE.brownDark, TONE.violet);
 madeOf('wood', TONE.ebony);
 madeOf('steel', TONE.silver, TONE.silverDark, TONE.bronze, TONE.bronzeDark);

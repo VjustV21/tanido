@@ -1,6 +1,6 @@
 import { BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, SphereGeometry, TubeGeometry, Vector3 } from 'three';
 import { ball, cord, rows, trunk, type Lump, type Mass, type Slice } from '../../clay';
-import { Geo } from '../../geo';
+import { Geo, madeOf } from '../../geo';
 import { SEWN, type P3 } from '../yugen/body';
 import { clamp01, curve } from './coat';
 import { TONE } from './tones';
@@ -17,13 +17,17 @@ const over = (y: number, lift: number): Slice => ({ y, rx: at(y, 'rx') + lift, r
 const skinAt = (x: number, y: number): number => at(y, 'z') + at(y, 'rz') * Math.sqrt(Math.max(0, 1 - (x / at(y, 'rx')) ** 2));
 const around = (x: number, z: number): number => Math.abs(Math.atan2(x, z)) / RAD;
 
+/** De la piel al rapado, en tonos contados: cada uno tiene que saber que es piel. */
+const FADE = Array.from({ length: 12 }, (_, i) => TONE.skin.clone().lerp(TONE.shaved, i / 11));
+madeOf('skin', ...FADE);
 /** Nuca y sienes rapadas: la piel se oscurece desde la gorra hacia abajo, con el borde difuminado. */
 const complexion = (x: number, y: number, z: number): Color => {
   const k = clamp01((y - curve([[84, 0.13], [92, 0.085], [104, 0.05], [122, 0.018], [180, 0]], around(x, z))) / 0.014);
-  return k > 0 ? TONE.skin.clone().lerp(TONE.shaved, k) : TONE.skin;
+  return FADE[Math.round(k * (FADE.length - 1))]!;
 };
 /** Centro de cada ojo y radio del globo. */
-const EYE = (s: number): P3 => [s * 0.036, 0.0805, 0.0895];
+export const EYES: P3 = [0.036, 0.0805, 0.0895];
+const EYE = (s: number): P3 => [s * EYES[0], EYES[1], EYES[2]];
 const headMass = (): Mass => ({
   cell: 0.0058, blend: 0.012, grip: 0.02,
   lumps: [
@@ -168,33 +172,40 @@ export function headTrim(): Geo {
   return g;
 }
 const orb = (r: number, from: number, to: number): BufferGeometry => new SphereGeometry(r, 22, 12, 0, Math.PI * 2, from, to - from);
-/** Ojo tranquilo: globo, pupila, dos párpados con su grueso y la línea de las pestañas. */
+/** Ojo tranquilo: globo, brillo, párpado de abajo con su grueso y su línea. */
 function eye(g: Geo, s: number): void {
   const c = EYE(s);
   g.add(orb(0.0162, 0, Math.PI), TONE.eye, { at: c, vary: 0 });
-  g.add(orb(0.0169, 0, 0.17), TONE.pupil, { at: c, rot: [Math.PI / 2, s * 0.05, 0], vary: 0 });
   g.ico(0.0011, 1, TONE.white, { at: [c[0] - 0.0026, c[1] + 0.003, c[2] + 0.0165], glow: 0.7 });
-  const upper: P3 = [0.02, 0, s * -0.08];
-  g.add(orb(0.0181, 0, 1.27), TONE.skin, { at: c, rot: upper, vary: 0 });
   g.add(orb(0.017, 1.94, Math.PI), TONE.skin, { at: c, rot: [-0.04, 0, s * 0.05], vary: 0 });
   // El borde del párpado de arriba, más oscuro; el de abajo apenas se marca.
-  const lash = (r: number, th: number, rot: P3, thick: number, color: Color): void => {
-    const pts = Array.from({ length: 13 }, (_, i) => {
-      const a = ((i / 12) * 2 - 1) * 66 * RAD;
-      return new Vector3(Math.sin(a) * Math.sin(th) * r, Math.cos(th) * r, Math.cos(a) * Math.sin(th) * r);
-    });
-    g.add(new TubeGeometry(new CatmullRomCurve3(pts), 18, thick, 5, false), color, { at: c, rot, vary: 0 });
-  };
-  lash(0.0181, 1.27, upper, 0.00105, TONE.lash);
-  lash(0.017, 1.94, [-0.04, 0, s * 0.05], 0.0006, TONE.shaved);
+  lash(g, c, 0.017, 1.94, [-0.04, 0, s * 0.05], 0.0006, TONE.shaved);
 }
-/** Iris. Va suelto para poder encenderse detrás de los cristales. */
+function lash(g: Geo, at: P3, r: number, th: number, rot: P3, thick: number, color: Color): void {
+  const pts = Array.from({ length: 13 }, (_, i) => {
+    const a = ((i / 12) * 2 - 1) * 66 * RAD;
+    return new Vector3(Math.sin(a) * Math.sin(th) * r, Math.cos(th) * r, Math.cos(a) * Math.sin(th) * r);
+  });
+  g.add(new TubeGeometry(new CatmullRomCurve3(pts), 18, thick, 5, false), color, { at, rot, vary: 0 });
+}
+/** Párpados de arriba, con sus pestañas: van en su propio hueso para poder cerrarse. */
+export function lids(): Geo {
+  const g = new Geo({ ...SEWN, seed: 5 });
+  for (const s of BOTH) {
+    const rot: P3 = [0.02, 0, s * -0.08];
+    g.add(orb(0.0181, 0, 1.27), TONE.skin, { at: EYE(s), rot, vary: 0 });
+    lash(g, EYE(s), 0.0181, 1.27, rot, 0.00105, TONE.lash);
+  }
+  return g;
+}
+/** Iris y pupila. Van sueltos para poder moverse y encenderse detrás de los cristales. */
 export function irises(): BufferGeometry {
   const g = new Geo({ ...SEWN, seed: 2 });
   for (const s of BOTH) {
     const place = { at: EYE(s), rot: [Math.PI / 2, s * 0.05, 0] as P3, vary: 0 };
     g.add(orb(0.0164, 0, 0.42), TONE.lash, place);
     g.add(orb(0.01665, 0, 0.36), TONE.iris, { ...place, glow: 0.12 });
+    g.add(orb(0.0169, 0, 0.17), TONE.pupil, place);
   }
   return g.build(true);
 }

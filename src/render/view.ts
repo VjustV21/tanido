@@ -1,10 +1,11 @@
-import { ACESFilmicToneMapping, Color, HalfFloatType, PCFShadowMap, Scene, Vector2, WebGLRenderTarget, WebGLRenderer, type Camera } from 'three';
+import { ACESFilmicToneMapping, Color, HalfFloatType, PCFShadowMap, Scene, Vector2, WebGLRenderTarget, WebGLRenderer, type Camera, type PerspectiveCamera } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { Quality, Settings } from '../core/settings';
 import type { FollowCamera } from './camera';
+import { OcclusionPass, deepTarget, graded } from './grade';
 
 const BLOOM = { strength: 0.36, radius: 0.45, threshold: 1.15, soft: 0.6 } as const;
 
@@ -14,6 +15,8 @@ export class View {
   readonly scene = new Scene();
   private composer: EffectComposer | null = null;
   private pass: RenderPass | null = null;
+  private shade: OcclusionPass | null = null;
+  private grade: { value: number } | null = null;
   private quality: Quality | null = null;
   private scale = 1;
   private slowFrames = 0;
@@ -46,11 +49,15 @@ export class View {
       this.quality = this.s.quality;
       this.scale = 1;
       this.composer?.dispose();
-      this.composer = null;
+      this.shade?.dispose();
+      this.composer = this.shade = this.grade = null;
       if (this.quality !== 'baja') {
-        const target = new WebGLRenderTarget(4, 4, { type: HalfFloatType, samples: this.quality === 'alta' ? 4 : 0 });
+        const top = this.quality === 'alta';
+        const target = top ? deepTarget(4) : new WebGLRenderTarget(4, 4, { type: HalfFloatType });
         const c = new EffectComposer(this.renderer, target);
         c.addPass((this.pass = new RenderPass(this.scene, cam.cam)));
+        // Antes del resplandor: así la sombra de un rincón no apaga la luz que lo cruza.
+        if (top) c.addPass((this.shade = new OcclusionPass()));
         const bloom = new UnrealBloomPass(new Vector2(4, 4), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
         // Resplandece lo que arde (magia, bronce caliente, impactos), y no la ropa clara ni la piedra, que
         // con toda la luz encima apenas pasan de 1. El color cuenta algo: un coral vivo no es un gris.
@@ -61,7 +68,9 @@ export class View {
         const size = bloom.setSize.bind(bloom);
         bloom.setSize = (x, y) => size(x / 2, y / 2);
         c.addPass(bloom);
-        c.addPass(new OutputPass());
+        const out = new OutputPass();
+        this.grade = graded(out);
+        c.addPass(out);
         this.composer = c;
       }
     }
@@ -75,12 +84,13 @@ export class View {
     this.composer?.setSize(this.w, this.h);
   }
 
-  /** Si el equipo se queda corto de forma sostenida, baja la resolución antes que la fluidez. */
+  /** Si el equipo se queda corto de forma sostenida, se va primero la oclusión y luego baja la resolución: nunca la fluidez. */
   watch(frameMs: number): void {
     if (!this.s.adaptive || this.scale <= 0.6) return;
     this.slowFrames = frameMs > 19 && frameMs < 80 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 2);
     if (this.slowFrames > 75) {
       this.slowFrames = 0;
+      if (this.shade?.enabled) return void (this.shade.enabled = false);
       this.scale = Math.max(0.6, this.scale - 0.12);
       this.apply();
     }
@@ -122,6 +132,9 @@ export class View {
     if (this.composer) {
       this.pass!.scene = scene;
       this.pass!.camera = cam;
+      if (this.shade) this.shade.camera = cam as PerspectiveCamera;
+      // Los colores del menú están medidos para salir tal cual.
+      this.grade!.value = scene === this.scene ? 1 : 0;
       this.composer.render();
     } else this.renderer.render(scene, cam);
   }

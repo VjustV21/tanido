@@ -1,4 +1,5 @@
 import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, SphereGeometry, Vector3, type Color } from 'three';
+import type { Temper } from '../../anim/life';
 import type { Give } from '../../anim/slack';
 import { sculptPose, type Skeleton } from '../../bodyRig';
 import { Clay, ball, cord, rows, smooth, trunk, type Lump, type Mass, type Skin, type Slice } from '../../clay';
@@ -319,6 +320,8 @@ export function buildSkin(): Skin {
   return clay.build();
 }
 
+/** Macizo: arranca y para de una pieza, y el pecho se le llena entero. Apenas cambia de pierna: la toga le va justa a los muslos. */
+export const TEMPER: Temper = { lean: 0.75, follow: 10, firm: 0.95, drag: 0.55, breath: 1.35, shift: 0.3, tire: 1 };
 /** Lo que se mueve cada prenda. Quien toca tela sin ser suelto lo dice con ceros. */
 const FIRM: Give = { at: 0, max: 0, puff: 0 };
 export const LOOSE: Readonly<Record<string, Give>> = {

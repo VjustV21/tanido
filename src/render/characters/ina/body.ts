@@ -1,12 +1,14 @@
 import type { BufferGeometry } from 'three';
 import type { Give } from '../../anim/slack';
+import { faceBones, flexFace, type FaceDef } from '../../anim/face';
+import type { Temper } from '../../anim/life';
 import { sculptPose, type Skeleton } from '../../bodyRig';
 import { Clay, cord, rows, trunk, type Lump, type Mass, type Skin } from '../../clay';
 import { Geo } from '../../geo';
 import { SEWN, drape, tube, type P3 } from '../yugen/body';
 import { FLOW, coatMasses, collarPiping, cuff, elbow } from './coat';
 import { palms } from './hands';
-import { headMasses, headTrim, sheet } from './head';
+import { EYES, headMasses, headTrim, lids, sheet } from './head';
 import { TONE } from './tones';
 
 /** Delgada y recta. De alto, entre la Tañedora y Yugen. */
@@ -92,13 +94,23 @@ function beltTrim(): Geo {
   return g;
 }
 
+/** Precisa: llega y se queda, sin pasarse. Se cansa poco y casi no se le nota. */
+export const TEMPER: Temper = { lean: 0.8, follow: 19, firm: 0.92, drag: 0.7, breath: 0.8, shift: 0.8, tire: 0.7 };
+export const FACE: FaceDef = {
+  eye: EYES, lid: 0.66, look: 0.0024,
+  brow: { at: [0.036, 0.1065, 0.104], r: 0.034 },
+  jaw: { at: [0, -0.034, 0.082], r: 0.062, hinge: [0.03, 0.01], mouth: 0.0062, open: 0.13 },
+};
+
 export function buildSkin(): Skin {
   const bind = sculptPose(SKELETON);
   FLOW.forEach((_, i) => bind.set(`vuelo${i}`, bind.get('pelvis')!.clone()));
+  faceBones(bind);
   const clay = new Clay(bind);
   for (const m of [shirtMass(), ...coatMasses(), bootMass(), ...headMasses(), ...palms(1, FORE), ...palms(-1, FORE)]) clay.add(m);
   const neck = drape(new Geo(SEWN), tube([[0.592, 0.058], [0.618, 0.0555], [0.634, 0.0555]]), TONE.blackSoft, { seg: 14, thick: 0.007, vary: 0 });
-  clay.pin('head', headTrim().build(true)).pin('chest', neck.build(true)).pin('chest', collarPiping()).pin('pelvis', beltTrim().build(true)).pin('farmR', cuff()).pin('farmL', cuff()).pin('farmR', elbow()).pin('farmL', elbow());
+  flexFace(clay, FACE);
+  clay.pin('head', headTrim().build(true)).pin('parpado', lids().build(true)).pin('chest', neck.build(true)).pin('chest', collarPiping()).pin('pelvis', beltTrim().build(true)).pin('farmR', cuff()).pin('farmL', cuff()).pin('farmR', elbow()).pin('farmL', elbow());
   const base: BufferGeometry = sole().build(true);
   for (const t of ['', ':1']) clay.pin(`boot${t}`, base);
   return clay.build();

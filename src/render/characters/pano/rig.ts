@@ -10,7 +10,7 @@ import { BodyRig, Carried, type ArmFrame } from '../../bodyRig';
 import type { Skin } from '../../clay';
 import type { Effects } from '../../fx/effects';
 import { cached } from '../../geo';
-import { HEM, LOOSE, SKELETON, SOLE, WAIST, backAt, buildSkin } from './body';
+import { HEM, LOOSE, SKELETON, SOLE, TEMPER, WAIST, backAt, buildSkin } from './body';
 import { MANOS_CLIPS, PALA_CLIPS, SLIDE } from './clips';
 import { PALA, bladeAt, buildParts } from './parts';
 
@@ -88,7 +88,7 @@ export class PanoRig extends BodyRig {
       scene,
       {
         skeleton: SKELETON, size: PANO_BUILD.size, parts: () => cached('pano', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...PALA_CLIPS, ...MANOS_CLIPS }, panels: HEM.map(({ phi }, i) => ({ phi: (phi * Math.PI) / 180, part: `bajo${i}` })),
-        sole: SOLE, foot: [-0.1, 0.236], loose: LOOSE, gait: { cycle: [1.2, 0.7], full: 7, reach: 0.98, bob: 0.05, lift: 0.14 },
+        sole: SOLE, foot: [-0.1, 0.236], loose: LOOSE, temper: TEMPER, gait: { cycle: [1.2, 0.7], full: 7, reach: 0.98, bob: 0.05, lift: 0.14 },
         landing: { drop: 0.26, time: 0.36, bow: 16 },
         drape: { spring: 80, damp: 9.5, wind: 0.05, rest: 0.05, hang: 0.8, waist: WAIST, legs: 0.158 }, ghost: [0.1, 0.24, 0.6], ghostly: ['ndodge'],
       },

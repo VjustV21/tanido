@@ -46,11 +46,13 @@ export async function launch({ width = 1280, height = 720, query = '?prueba', sc
   }
   const browser = await playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
+  // Al cargar se hacen los retratos: con varias pruebas a la vez, dibujando por software, tarda.
+  page.setDefaultTimeout(90000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => (m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall') && errors.push(m.text()));
   await page.goto(`http://127.0.0.1:${port}/${query}`);
-  if (query) await page.waitForFunction(() => window.tanido, null, { timeout: 30000 });
+  if (query) await page.waitForFunction(() => window.tanido, null, { timeout: 90000 });
   const close = async () => {
     await browser.close();
     server.close();

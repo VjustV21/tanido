@@ -3,6 +3,10 @@ import { stylized } from '../materials';
 import { WORN, type WorldLook } from './looks';
 import { environment, surfaceMaps } from './textures';
 
+/** De quién toma la textura cada capa sin dibujo propio (`steel`, `skin`, `hair`, `leather`, `fabric`), a qué escala y con cuánto relieve. */
+const BORROW = [[2, 1, 1], [5, 1.9, 0.1], [3, 2.6, 0.85], [0, 1.7, 0.34], [5, 0.85, 0.62]] as const;
+const glsl = (v: number): string => v.toFixed(3);
+
 let wornEnv: ReturnType<typeof environment> | null = null;
 
 /**
@@ -22,6 +26,7 @@ export function worldMaterial(look: WorldLook, opts: Partial<Parameters<typeof s
   }
   m.envMapIntensity = look.env.intensity;
   const { tint, earth, mist } = look;
+  const worn = look === WORN;
   const uniforms = {
     uMaps: { value: surfaceMaps() },
     uTint: { value: [tint.stone, tint.earth, tint.bronze, tint.wood] },
@@ -62,10 +67,11 @@ vec3 bend = vec3(0.0); float worldRough = roughness, worldMetal = metalness;
 if (vKind > -0.5) {
   vec3 faceN = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
   float layer = floor(vKind + 0.5);
-  vec3 p = vTri * uTexel.x, dx = dFdx(p), dy = dFdy(p);
+  ${worn ? `vec3 lent = layer < 5.5 ? vec3(layer, 1.0, 1.0) : ${BORROW.slice(0, -1).map((b, i) => `layer < ${i + 6}.5 ? vec3(${b.map(glsl).join()}) : `).join('')}vec3(${BORROW.at(-1)!.map(glsl).join()});` : 'vec3 lent = vec3(min(layer, 5.0), 1.0, 1.0);'}
+  vec3 p = vTri * uTexel.x * lent.y, dx = dFdx(p), dy = dFdy(p);
   vec3 ownN = normalize(cross(dFdx(vTri), dFdy(vTri)));
   vec3 w = pow(abs(ownN), vec3(5.0)); w /= w.x + w.y + w.z;
-  vec2 ra; bend = triplanar(layer > 5.5 ? 2.0 : layer, p, w, dx, dy, ra);
+  vec2 ra; bend = triplanar(lent.x, p, w, dx, dy, ra) * lent.z;
   vec3 tone = diffuseColor.rgb * (layer < 3.5 ? uTint[int(layer)] : vec3(1.0)) * mix(0.62, 1.32, ra.y);
   worldRough = ra.x; worldMetal = 0.04;
   if (layer == 2.0) {
@@ -74,7 +80,17 @@ if (vKind > -0.5) {
     tone = mix(tone * 1.15, uPatina * mix(0.55, 1.0, ra.y), rust * 0.85);
     worldMetal = mix(0.85, 0.1, rust); worldRough = mix(ra.x, 0.85, rust);
   } else if (layer > 5.5) {
-    worldMetal = 0.7; worldRough = ra.x * 0.85;
+    ${worn ? `// Manchas anchas: ningún tinte es igual en toda la pieza.
+    float patch_ = sin(vTri.x * 9.1 + sin(vTri.y * 7.3) * 1.6) * sin(vTri.y * 11.7 + sin(vTri.z * 8.9) * 1.4) * 0.5 + 0.5;
+    vec3 own = diffuseColor.rgb;
+    if (layer < 6.5) { worldMetal = 0.72; worldRough = ra.x * 0.8 + 0.12 * patch_; }
+    else if (layer < 7.5) { tone = own * mix(vec3(0.95, 0.9, 0.9), vec3(1.05, 1.03, 1.0), ra.y * 0.6 + patch_ * 0.4); worldRough = 0.66 + 0.12 * patch_; worldMetal = 0.0; }
+    else if (layer < 8.5) { tone = own * mix(0.6, 1.45, ra.y); worldRough = 0.5 + 0.2 * ra.y; worldMetal = 0.0; }
+    else if (layer < 9.5) {
+      // Cuero: brilla donde roza y se queda mate en las arrugas.
+      float rub = smoothstep(0.5, 0.78, ra.y);
+      tone = own * mix(0.72, 1.15, ra.y) + rub * 0.012; worldRough = mix(0.66, 0.4, rub); worldMetal = 0.02;
+    } else { tone = own * mix(0.74, 1.2, ra.y) * mix(0.93, 1.05, patch_); worldRough = 0.95; worldMetal = 0.0; }` : 'worldMetal = 0.7; worldRough = ra.x * 0.85;'}
   } else if (layer < 1.5) {
     // Tierra: arriba de lo llano y salpicada al pie de los muros. Entra primero por lo hundido.
     float foot = 1.0 - smoothstep(0.0, uEarth.y, vWorld.y - uEarth.x);
@@ -88,11 +104,37 @@ if (vKind > -0.5) {
       bend = mix(bend, soil, k); worldRough = mix(worldRough, rb.x, k);
     }
   }
+  ${worn ? `// El polvo del camino: sube desde las botas y se posa en lo que mira arriba.
+  if (layer != 7.0) {
+    float dust = ${opts.skin ? 'smoothstep(-0.52, -0.95, vTri.y) * 0.5 + ' : ''}smoothstep(0.7, 1.0, faceN.y) * 0.1;
+    dust *= smoothstep(0.2, 0.75, 1.0 - ra.y + 0.25 * sin(vTri.x * 31.0 + vTri.z * 27.0));
+    tone = mix(tone, vec3(0.2, 0.175, 0.2), dust); worldRough = mix(worldRough, 0.97, dust);
+  }` : ''}
   diffuseColor.rgb = tone; bend *= uTexel.y;
 }`,
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = worldRough;')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = worldMetal;')
+      .replace('#include <lights_fragment_end>', worn ? `#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+{ vec3 key = directionalLights[0].color, L = directionalLights[0].direction;
+  float nl = dot(normal, L), fuzz = 1.0 - saturate(dot(normal, geometryViewDir));
+  if (vKind > 6.5 && vKind < 7.5) {
+    // Piel: la luz entra y sale enrojecida un poco más allá de donde ya no da. Y a contraluz, lo fino se enciende.
+    float wrap = max((nl + 0.55) / 1.55, 0.0);
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.34, 0.2) * key * max(wrap * wrap - max(nl, 0.0) * 0.72, 0.0) * 0.26;
+    #if NUM_DIR_LIGHTS > 1
+      reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.3, 0.18) * directionalLights[1].color * pow(saturate(dot(geometryViewDir, -directionalLights[1].direction)), 3.0) * fuzz * 0.12;
+    #endif
+  } else if (vKind > 4.5 && vKind < 5.5) {
+    // Cera: se enciende por dentro, sobre todo en lo fino.
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.62, 0.3) * key * max((nl + 0.7) / 1.7 - max(nl, 0.0) * 0.7, 0.0) * (0.12 + fuzz * 0.16);
+  } else if (vKind > 9.5 || (vKind > 3.5 && vKind < 4.5)) {
+    // Tela: la pelusa del canto coge luz sin brillar.
+    reflectedLight.directDiffuse += (diffuseColor.rgb * 0.5 + 0.012) * key * fuzz * fuzz * fuzz * max((nl + 0.6) / 1.6, 0.0) * 0.3;
+  }
+}
+#endif` : '#include <lights_fragment_end>')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + mat3(viewMatrix) * (vTurn * bend));')
       .replace(
         '  gl_FragColor.rgb = mix(gl_FragColor.rgb, atmosphere(ray / d),',
@@ -102,7 +144,7 @@ if (vKind > -0.5) {
   gl_FragColor.rgb = mix(gl_FragColor.rgb, atmosphere(ray / d),`,
       );
   };
-  m.customProgramCacheKey = () => `world-${local}-${inner}`;
+  m.customProgramCacheKey = () => `world-${local}-${worn}-${inner}`;
   return m;
 }
 

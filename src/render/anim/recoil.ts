@@ -1,8 +1,14 @@
 import { Vector3 } from 'three';
 import { clamp } from '../../core/math';
+import type { Zone } from './ragdoll';
 
 /** Lo más que se aparta el dibujo de su sitio, en metros. */
 export const RECOIL_MAX = 0.26;
+
+/** Cuánto se nota en cada parte, según dónde entra: inclinación desde los pies, cintura, cabeza y rodillas. */
+const PARTS: Record<Zone, readonly [lean: number, fold: number, neck: number, knee: number]> = {
+  cabeza: [0.85, 0.7, 2.1, 0], tronco: [1, 1, 1, 0.25], piernas: [-0.55, -0.6, -0.7, 1],
+};
 
 /**
  * Lo que un golpe le hace a un cuerpo, solo a la vista: lo aparta un palmo hacia donde iba, lo inclina
@@ -23,6 +29,9 @@ export class Recoil {
   private foldV = 0;
   private neck = 0;
   private neckV = 0;
+  /** Rodillas que ceden, en metros. */
+  knee = 0;
+  private kneeV = 0;
   /** El golpe respecto al frente: 1, por la espalda; -1, de cara. Y hacia su izquierda. */
   along = -1;
   aside = 0;
@@ -31,7 +40,8 @@ export class Recoil {
   tilt = 0;
   readonly whip = { x: 0, z: 0 };
 
-  take(yaw: number, force: number): void {
+  take(yaw: number, force: number, zone: Zone = 'tronco'): void {
+    const [lean, fold, neck, knee] = PARTS[zone];
     // Otro golpe desde otro lado: lo que quedaba del anterior no salta de dirección, se gasta.
     const keep = clamp(Math.cos(yaw - this.yaw), 0, 1);
     this.lean *= keep;
@@ -42,9 +52,10 @@ export class Recoil {
     this.neckV *= keep;
     this.yaw = yaw;
     this.force = force;
-    this.leanV += 9 * force;
-    this.foldV += 420 * force;
-    this.neckV -= 260 * force;
+    this.leanV += 9 * force * lean;
+    this.foldV += 420 * force * fold;
+    this.neckV -= 260 * force * neck;
+    this.kneeV += 2.4 * force * knee;
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
     this.speed.x += s * 7 * force;
     this.speed.z += c * 7 * force;
@@ -64,6 +75,8 @@ export class Recoil {
       this.lean = clamp(this.lean + this.leanV * h, -0.6, 0.6);
       this.foldV += (-this.fold * 210 - this.foldV * 15) * h;
       this.fold = clamp(this.fold + this.foldV * h, -30, 30);
+      this.kneeV += (-this.knee * 240 - this.kneeV * 17) * h;
+      this.knee = clamp(this.knee + this.kneeV * h, 0, 0.26);
       // La cabeza sigue al tronco con retraso: primero se queda atrás y luego se pasa.
       this.neckV += ((this.fold * 0.5 - this.neck) * 300 - this.neckV * 13) * h;
       this.neck = clamp(this.neck + this.neckV * h, -26, 26);

@@ -164,9 +164,15 @@ float ember = copper * groove;`
 totalEmissiveRadiance += ${opts.braid ? '(vColor.rgb * groove * 0.7 + vec3(1.0, 0.36, 0.2) * ember * 1.6)' : 'vColor.rgb'} * max(vGlow, 0.0)${flashy ? ' * max(1.0 + vFlash.a, 0.0)' : ''};
 float edgeOn = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
 float rimF = pow(edgeOn, 3.0);
+float lit = 1.0;
+${opts.skin || rim >= FIGURE ? `#if NUM_DIR_LIGHTS > 1
+// El filo sale solo del lado del contraluz; en el otro queda lo justo para que la silueta no se pierda.
+lit = mix(0.14, 1.15, smoothstep(-0.25, 0.55, dot(normal, directionalLights[1].direction)));
+#endif` : ''}
+rimF *= lit;
 ${opts.skin ? '// Lo que mira al suelo no recibe contorno: es la entrepierna y las axilas, no la silueta.\nrimF *= smoothstep(-0.65, 0.15, inverseTransformDirection(normal, viewMatrix).y) * smoothstep(0.7, 0.97, 1.0 + min(vGlow, 0.0));' : ''}
 ${opts.skin || rim >= FIGURE ? `// Personajes y Mudos: un filo de luz más fino y vivo arriba, que se nota sobre todo en lo oscuro.
-totalEmissiveRadiance += uRim * pow(edgeOn, 5.0) * smoothstep(-0.2, 0.7, inverseTransformDirection(normal, viewMatrix).y) * 0.95 * (1.0 - smoothstep(0.15, 0.6, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))))${opts.skin ? ' * smoothstep(0.7, 0.97, 1.0 + min(vGlow, 0.0))' : ''};` : ''}
+totalEmissiveRadiance += uRim * lit * pow(edgeOn, 5.0) * smoothstep(-0.2, 0.7, inverseTransformDirection(normal, viewMatrix).y) * 0.95 * (1.0 - smoothstep(0.15, 0.6, dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))))${opts.skin ? ' * smoothstep(0.7, 0.97, 1.0 + min(vGlow, 0.0))' : ''};` : ''}
 totalEmissiveRadiance += uRim * rimF * ${rim.toFixed(2)};
 ${opts.dissolve ? 'totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(2.6, 0.95, 0.42), burn); diffuseColor.rgb *= 1.0 - burn;' : ''}
 ${flashy ? 'totalEmissiveRadiance += vFlash.rgb;' : ''}`,

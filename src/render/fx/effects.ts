@@ -1,5 +1,6 @@
 import { Color, PointLight, Vector3, type Camera, type Object3D } from 'three';
 import { isFinisher } from '../../sim/combat/arsenal';
+import type { EnemyId } from '../../sim/enemies/defs';
 import type { SimEvent } from '../../sim/events';
 import type { Tones } from '../look';
 import { PAL } from '../palette';
@@ -12,6 +13,13 @@ const CORAL = new Color(1.5, 0.45, 0.32);
 const COLD = new Color(0.7, 1.15, 1.6);
 const EMBER = new Color(1.3, 0.55, 0.3);
 const WHITE = new Color(1.7, 1.5, 1.2);
+const STRAW = new Color(0.62, 0.47, 0.26);
+const WAX = new Color(1.15, 0.82, 0.42);
+/** De qué está hecho quien recibe: salta bronce, cera o paja. */
+type Matter = 'cera' | 'bronce' | 'paja' | 'tela';
+const MATTER: Partial<Record<EnemyId, Matter>> = {
+  pabilo: 'cera', goteron: 'cera', madre: 'cera', celador: 'bronce', sacristan: 'bronce', campanero: 'bronce', campanilla: 'bronce', metronomo: 'bronce', muneco: 'paja', muneco_blindado: 'bronce', polilla: 'tela',
+};
 const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.4);
 
 interface Flare {
@@ -78,6 +86,25 @@ export class Effects {
     if (last) this.feel.shake((top ? 0.62 : 0.34) * shake);
     if (last || e.power === 'pesado') this.feel.kick(top ? -4 : last ? -2.4 : -1.2);
   }
+  /** Lo que se desprende de quien recibe el golpe, en `this.p`: el bronce chispea, la cera gotea y la paja y la tela hacen polvo. */
+  private chip(e: Extract<SimEvent, { type: 'hit' }>, of: Matter, big: boolean, k: number): void {
+    const { particles: fx, p } = this;
+    const n = Math.ceil((big ? 9 : 5) * k);
+    if (of === 'bronce') {
+      fx.sparks(p, e.yaw, n + 2, big ? 15 : 11, 2.4, HOT, 0.028, 0.4, 0.03);
+      return;
+    }
+    if (of !== 'cera') {
+      fx.puffs(p, big ? 4 : 2, 0.16, 1.5, of === 'paja' ? STRAW : PAL.clothLight, 0.5, 0.17);
+      return;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = e.yaw + (Math.random() - 0.5) * 1.8;
+      const v = 2 + Math.random() * (big ? 6 : 4);
+      fx.add('spark', p, { v: fx.vel.set(Math.sin(a) * v, 1.5 + Math.random() * 3.5, Math.cos(a) * v), color: WAX, size: 0.055, max: 0.45 + Math.random() * 0.3, gravity: 19, drag: 0.8, alpha: 0.85 });
+    }
+    if (big) fx.puffs(p, 2, 0.12, 1.2, PAL.wax, 0.35, 0.16);
+  }
   /** Una pisada con carga: algo de polvo. */
   tread(at: Vector3, k: number): void {
     this.p.copy(at).setY(at.y - 0.05);
@@ -98,6 +125,7 @@ export class Effects {
         const blocked = e.reaction === 'guardia';
         // Diez golpes en el mismo instante no pueden ser diez fogonazos.
         const k = 1 / (1 + Math.max(0, this.crowd++ - 1) * 0.5);
+        this.chip(e, blocked ? 'bronce' : (MATTER[e.kind ?? 'pabilo'] ?? 'cera'), big, k);
         if (this.lash !== null) {
           this.lashHit(e.yaw + this.lash, big, blocked, k);
           this.blow(e, 1);
@@ -168,6 +196,7 @@ export class Effects {
         p.set(e.pos.x, e.pos.y, e.pos.z);
         star(2.4, CORAL, 0.16, 0.7);
         fx.sparks(p, e.yaw, 10, 9, 2, CORAL);
+        this.flare(p, CORAL, 16);
         feel.screenFlash('daño', 1);
         break;
       case 'playerDeath':
@@ -284,6 +313,7 @@ export class Effects {
       case 'shot':
         p.set(e.pos.x, e.pos.y, e.pos.z);
         fx.sparks(p, 0, 8, 5, 6.28, CORAL);
+        this.flare(p, CORAL, 12, 0.12);
         break;
       case 'reflect':
         p.set(e.pos.x, e.pos.y, e.pos.z);

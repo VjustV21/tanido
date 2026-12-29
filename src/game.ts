@@ -409,6 +409,7 @@ export class Game {
     this.fx.flashScale = this.enemies.flashScale = s.flash;
     this.audio.setVolume({ general: s.volume, music: s.music, fx: s.fx, ambient: s.ambient });
     this.view.configure(this.camera);
+    this.enemies.heavy = { alta: 10, media: 5, baja: 0 }[s.quality];
     this.hud.drawHints(this.input.device);
   }
 
@@ -486,6 +487,7 @@ export class Game {
   private dispatch(e: SimEvent): void {
     // Hacia dónde barre el golpe: las chispas y la víctima salen por ahí.
     if (e.type === 'hit' || e.type === 'hookGrab') this.fx.lash = this.enemies.lash = (this.who.look.sweep?.(e, this.sim.player) ?? null);
+    this.enemies.tip = this.rig.edged ? this.rig.tip : null;
     this.performer.onEvent(e, this.sim.player);
     this.enemies.onEvent(e);
     this.audio.onEvent(e);
@@ -532,7 +534,7 @@ export class Game {
     if (sim.region) this.audio.setScene(boss?.active && boss.stage !== 'remate' ? 'jefe' : 'paseo', sim.region.def.id);
     this.performer.update(p, { alpha, dt, sdt, rank, ringing, enemies: sim.enemies, drawn: this.enemies.drawn });
     const { clock } = this.performer;
-    this.enemies.update(sim.enemies, sim.debris, sim.projectiles.items, alpha, sdt, slowed, clock);
+    this.enemies.update(sim.enemies, sim.debris, sim.projectiles.items, alpha, sdt, slowed, clock, rig.root);
     if (sdt > 0) for (const d of sim.projectiles.items) this.fx.dropTrail(this.tmp.set(d.pos.x, d.pos.y, d.pos.z), d.friendly);
     this.rings.update(sim.rings.items, alpha, clock);
     this.wax.update(sim.wax, alpha);

@@ -7,6 +7,7 @@ import type { SimEvent } from '../sim/events';
 import type { Player } from '../sim/player/player';
 import type { BodyRig } from './bodyRig';
 import { disposeScene } from './dispose';
+import { ContactShadows } from './fx/contact';
 import { Effects, type FeelSink } from './fx/effects';
 import { Scarf } from './fx/scarf';
 import { Trail } from './fx/trail';
@@ -35,6 +36,7 @@ export class Performer {
   readonly rig: BodyRig;
   readonly fx: Effects;
   private readonly trail: Trail;
+  private readonly shadows: ContactShadows;
   private readonly scarves: Scarf[];
   private readonly flair: Flair | null;
   private lounge: Lounge | null = null;
@@ -61,6 +63,7 @@ export class Performer {
     this.fx = new Effects(group, feel, look.tones);
     this.rig.connect(this.fx, (cue) => this.onCue(cue));
     this.trail = new Trail(group);
+    this.shadows = new ContactShadows(group, 4);
     const cloth = stylized({ instanced: false, rim: 0.4 });
     this.scarves = look.cloth.map((c) => new Scarf(group, cloth, c));
     this.flair = look.flair?.(group, this.fx, this.rig) ?? null;
@@ -133,6 +136,7 @@ export class Performer {
       tmp.set(from.x + cos * side, from.y, from.z - sin * side);
       s.update(tmp, rig.yaw, p.grounded ? rig.root.y : -99, sdt, this.clock);
     });
+    this.contact(p);
     this.flair?.update(p, f);
     this.lounge?.update(p, dt, this.idle);
     if (sdt > 0) {
@@ -140,6 +144,18 @@ export class Performer {
       if (p.charge > 0.12) fx.chargeUp(rig.tip, p.charge);
       this.footsteps(p, sdt);
     }
+  }
+
+  /** Una mancha bajo el cuerpo y otra, más honda, bajo cada suela. */
+  private contact(p: Player): void {
+    const { rig, shadows } = this;
+    const { root, ankles, yaw } = rig;
+    const floor = p.grounded ? root.y : ContactShadows.floor(p.sim.physics, root.x, root.y, root.z);
+    if (floor !== null) {
+      shadows.push(root.x, floor, root.z, root.y - floor, 0.46, 0.46, yaw, 0.42);
+      for (const a of ankles) shadows.push(a.x + Math.sin(yaw) * 0.05, floor, a.z + Math.cos(yaw) * 0.05, (a.y - floor - 0.08) * 4, 0.13, 0.21, yaw, 0.72);
+    }
+    shadows.flush();
   }
 
   /** Partículas y luces, cuando la cámara de este cuadro ya está en su sitio. */

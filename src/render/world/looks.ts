@@ -2,8 +2,11 @@ import { Color } from 'three';
 
 /** Capas de la textura común. El orden es el del `sampler2DArray`. */
 export const LAYER = { stone: 0, earth: 1, bronze: 2, wood: 3 } as const;
-/** Las de lo que se lleva o se mueve. `steel` usa el martillado del bronce, sin óxido. */
-export const WORN_LAYER = { ...LAYER, cloth: 4, wax: 5, steel: 6 } as const;
+/**
+ * Las de lo que se lleva o se mueve. Desde `steel` no hay textura propia: cada una toma prestada otra a su
+ * escala (`BORROW`, en `material.ts`) y pone su aspereza y su forma de coger la luz. `fabric` es tela sin trama.
+ */
+export const WORN_LAYER = { ...LAYER, cloth: 4, wax: 5, steel: 6, skin: 7, hair: 8, leather: 9, fabric: 10 } as const;
 export type Layer = keyof typeof LAYER;
 
 /** Todo lo que distingue un sitio de otro. Una zona nueva es una entrada en `ZONES`, no código. */
@@ -108,7 +111,7 @@ export interface RegionLook {
   /** Niebla y cielo mientras el instante está detenido, y cuando vuelve a correr. */
   still?: Air;
   freed: Air;
-  /** Luz principal; sin ella, la fría de siempre. */
+  /** Luz principal; sin ella, la cálida común. */
   sun?: Color;
   /** La gran campana del horizonte. */
   bell: boolean;
