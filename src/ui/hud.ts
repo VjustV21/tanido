@@ -16,11 +16,15 @@ import { hookCandidate } from '../sim/player/targeting';
 import type { Simulation } from '../sim/sim';
 import { RegionHud } from './regionHud';
 
+/** Sin nombre, la definitiva: lo pone cada personaje. */
 const HINTS: readonly [string, readonly Control[]][] = [
   ['Ligero', ['light']], ['Pesado', ['heavy']], ['Lanzador', ['launcher']], ['Saltar', ['jump']],
   ['Esquivar', ['dodge']], ['Parar', ['parry']],
-  ['Cambiar de arma', ['swap']], ['Gancho', ['hook']], ['Repique', ['burst']], ['Fijar', ['lock']],
+  ['Cambiar de arma', ['swap']], ['Gancho', ['hook']], ['', ['burst']], ['Fijar', ['lock']],
 ];
+
+/** Lo que dura en pantalla el nombre de una definitiva. */
+const CRY_MS = 1000;
 
 const div = (id: string, cls = ''): HTMLDivElement => {
   const d = document.createElement('div');
@@ -41,6 +45,9 @@ export class Hud {
   private readonly cold = div('velo-frio', 'velo');
   private readonly dead = div('velo-muerte', 'velo');
   private readonly notice = div('aviso');
+  /** El nombre de la definitiva al soltarla: grande, arriba y un segundo. */
+  private readonly cry = div('grito');
+  private ultimate = '';
   private readonly charge: HTMLElement;
   private readonly call: HTMLElement;
   private readonly arms: readonly HTMLElement[];
@@ -89,12 +96,15 @@ export class Hud {
     this.full = this.life.querySelector('.llena')!;
     this.hints.id = 'ayuda';
     this.dead.textContent = 'Todo vuelve a callar';
-    parent.append(this.canvas, this.hurt, this.cold, this.gold, this.life, this.style, this.wave, this.region.root, this.hints, this.notice, this.dead);
+    parent.append(this.canvas, this.hurt, this.cold, this.gold, this.life, this.style, this.wave, this.region.root, this.hints, this.notice, this.cry, this.dead);
   }
 
   /** Nombres y color de quien juega. */
-  setCharacter({ def, accent }: Character): void {
+  setCharacter({ def, accent, text }: Character): void {
+    this.ultimate = text.ultimate;
+    this.cry.style.setProperty('--acento-claro', accent.light);
     def.weapons.forEach((w, i) => (this.arms[i]!.textContent = WEAPONS[w].name));
+    this.drawHints(this.device);
     this.drum.hidden = !def.weapons.includes('ultima');
     this.life.style.setProperty('--acento', accent.base);
     this.life.style.setProperty('--acento-claro', accent.light);
@@ -104,7 +114,7 @@ export class Hud {
     this.h = this.canvas.height = h;
   }
   setVisible(on: boolean): void {
-    this.life.style.display = this.notice.style.display = this.style.style.display = this.wave.style.display = this.region.root.style.display = this.canvas.style.display = on ? '' : 'none';
+    this.life.style.display = this.notice.style.display = this.style.style.display = this.wave.style.display = this.cry.style.display = this.region.root.style.display = this.canvas.style.display = on ? '' : 'none';
     // Con un grupo encima, la esquina de la ayuda hace falta para ver enemigos.
     const wanted = this.region.root.hidden ? this.s.hints : this.regionHelp;
     this.hints.hidden = !on || !wanted || this.crowded;
@@ -123,7 +133,7 @@ export class Hud {
     const b = this.s.bindings;
     const pad = device === 'mando';
     row(pad ? 'Stick izq.' : (['up', 'left', 'down', 'right'] as const).map((c) => keyName(b[c].key)).join(' '), 'Moverse');
-    for (const [name, [c]] of HINTS) row(pad ? padName(b[c!].pad) : keyName(b[c!].key), name);
+    for (const [name, [c]] of HINTS) row(pad ? padName(b[c!].pad) : keyName(b[c!].key), name || this.ultimate);
     row(pad ? 'Start' : 'Esc', 'Pausa y lista de golpes');
     if (!pad) row('H', 'Ocultar esta ayuda');
   }
@@ -142,6 +152,22 @@ export class Hud {
     this.noticeLeft = seconds;
   }
 
+  /** Arriba, donde solo hay cielo: la acción queda libre. Lo que se avisara en ese sitio espera debajo. */
+  shoutUltimate(): void {
+    this.cry.textContent = this.ultimate;
+    for (const a of this.cry.getAnimations()) a.cancel();
+    this.cry.animate(
+      [
+        { opacity: 0, transform: 'translateX(-50%) scale(1.5)', easing: 'cubic-bezier(.15,.8,.3,1)' },
+        { opacity: 1, transform: 'translateX(-50%) scale(1)', offset: 0.14 },
+        { opacity: 1, transform: 'translateX(-50%) scale(1.03)', offset: 0.8 },
+        { opacity: 0, transform: 'translateX(-50%) scale(1.06)' },
+      ],
+      { duration: CRY_MS },
+    );
+    this.notice.animate([{ opacity: 0 }, { opacity: 0 }], { duration: CRY_MS });
+  }
+
   /** Resonancia, Repique, arma y oleada. */
   private meters(sim: Simulation, dt: number): void {
     const { style, repique, waves } = sim;
@@ -155,7 +181,7 @@ export class Hud {
     this.life.classList.toggle('suena', repique.active || sim.bear.on || sim.oni.out);
     const b = this.s.bindings.burst;
     const key = this.device === 'mando' ? padName(b.pad) : keyName(b.key);
-    const text = repique.active ? 'Repique' : sim.bear.on ? 'Aura de Oso' : sim.oni.out || p.state === 'frenetismo' ? 'Frenetismo' : repique.ready ? `Repique: ${key}` : '';
+    const text = repique.active || sim.bear.on || sim.oni.out || p.state === 'frenetismo' ? this.ultimate : repique.ready ? `${this.ultimate}: ${key}` : '';
     if (this.call.textContent !== text) this.call.textContent = text;
     this.call.classList.toggle('lleno', repique.charge >= 1);
     this.goldK = damp(this.goldK, repique.active ? 0.55 : 0, 5, dt);

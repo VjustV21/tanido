@@ -72,8 +72,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     close: { id: 'vsoplo', range: 1.9 }, relay: { ground: 'vrel', air: 'varel' }, seals: 'deja',
   },
   barra: {
-    id: 'barra', name: 'Barra', style: 'atiza y despeja',
-    about: 'Una barra de metal. Recta, abollada y con óxido. Quien se lleva el batazo sale volando contra los demás.',
+    id: 'barra', name: 'Diavlo', style: 'atiza y despeja',
+    about: 'Un tubo de metal. Recto, abollado y con óxido. Quien se lleva el batazo sale volando contra los demás.',
     attacks: BARRA,
     roots: {
       light: 'b1', heavy: 'bh1', launcher: 'blaunch', airLight: 'ba1', airHeavy: 'bplunge', airLauncher: 'brelift',
@@ -82,7 +82,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     ground: ['b1', 'b2', 'b3', 'b4'], air: ['ba1', 'ba2', 'ba3', 'ba4'], finish: ['bh1', 'blh', 'bllh', 'bh3'], seals: 'cobra',
   },
   trigo: {
-    id: 'trigo', name: 'Trigo', style: 'señala y araña',
+    id: 'trigo', name: 'Habladurías', style: 'señala y araña',
     about: 'Una espiga larga y flexible. Al agitarla acuden gatos, nunca más de seis, y van a por lo que señala.',
     attacks: TRIGO,
     roots: {

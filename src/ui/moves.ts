@@ -37,10 +37,10 @@ const keys = (seq: Control[], o: Omit<Combo, 'seq'> = {}): Pick<Move, 'input' | 
 /** La definitiva de cada uno. La que es un rato se enseña con unos golpes dentro. */
 export const ultimateOf = ({ def, text }: Character): Move =>
   def.echo
-    ? { name: text.ultimate ?? 'Repique', input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light', 'light', 'light'] }, note: `Ocho segundos con el medidor lleno: ${text.repique}. Púlsalo otra vez para guardar lo que quede.` }
+    ? { name: text.ultimate, input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light', 'light', 'light'] }, note: `Ocho segundos con el medidor lleno: ${text.repique}. Púlsalo otra vez para guardar lo que quede.` }
     : def.bear || def.oni
-      ? { name: text.ultimate ?? 'Repique', input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light'] }, note: text.repique }
-      : { name: text.ultimate ?? 'Repique', ...keys(['burst']), note: text.repique };
+      ? { name: text.ultimate, input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light'] }, note: text.repique }
+      : { name: text.ultimate, ...keys(['burst']), note: text.repique };
 /** Lo que hace cualquiera, lleve el arma que lleve. */
 const SHARED = (c: Character): readonly Move[] => [
   { name: 'Relevo', input: seq('light', 'swap', 'light'), note: c.text.relay },
@@ -125,7 +125,7 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('blh'), ...keys(['light', 'heavy']), note: 'Empujón de punta. También convierte al rival en bola.' },
     { name: nm('bllh'), ...keys(['light', 'light', 'heavy']), note: 'Cuatro vueltas que atraen al grupo y lo dispersan.' },
     { name: 'Cadena pesada', ...keys(['heavy', 'heavy', 'heavy']), note: `${nm('bh1')}, ${nm('bh2')} y ${nm('bh3')}. Rompe guardias.` },
-    { name: `${nm('bh1')}, cargado`, ...keys(['heavy'], { hold: true }), note: 'Arrastra la Barra soltando chispas y golpea hacia arriba. Hasta 2,2 veces más daño.' },
+    { name: `${nm('bh1')}, cargado`, ...keys(['heavy'], { hold: true }), note: 'Arrastra a Diavlo soltando chispas y golpea hacia arriba. Hasta 2,2 veces más daño.' },
     { name: nm('blaunch'), ...keys(['launcher']), note: 'Lanza al aire. Mantén el botón para subir, o salta al conectar.' },
     { name: 'Cadena aérea', ...keys(['light', 'light', 'light', 'light'], { air: true }), note: `${nm('ba1')}, ${nm('ba2')}, ${nm('ba3')} y ${nm('ba4')}, que estrella contra el suelo.` },
     { name: nm('brelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
@@ -135,7 +135,7 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
   ],
   trigo: [
     { name: 'Cadena de cuatro', ...keys(['light', 'light', 'light', 'light']), note: `${nm('t1')}, ${nm('t2')}, ${nm('t3')} y ${nm('t4')}. Cada gato salta a lo que señalas y araña.` },
-    { name: 'Dejar marcas', input: () => 'acierta con un gato', note: 'Cada llamada deja una, hasta tres por enemigo. Duran ocho segundos. La Barra las cobra con más daño y empuje.' },
+    { name: 'Dejar marcas', input: () => 'acierta con un gato', note: 'Cada llamada deja una, hasta tres por enemigo. Duran ocho segundos. Diavlo las cobra con más daño y empuje.' },
     { name: nm('th1'), ...keys(['heavy']), note: 'Cinco gatos en línea recta, arrollándolo todo.' },
     { name: nm('tagarra'), ...keys(['heavy'], { hold: true }), note: 'Cuatro gatos se cuelgan de un enemigo cuatro segundos: anda y ataca mucho menos.' },
     { name: nm('tlh'), ...keys(['light', 'heavy']), note: 'Cuatro gatos, cada uno a un enemigo distinto.' },

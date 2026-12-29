@@ -35,6 +35,7 @@ export const YUGEN: Character = {
     difficulty: { level: 2, word: 'Exigente' },
     intro: 'Fundió campanas hasta que dejaron de sonar. Hoy toca en la calle, y carga un espadón por si no gusta.',
     relay: 'Cambia en mitad del combo y ataca: cada arma entra con un golpe propio. Con Vigilia sellas al grupo; con Meridiana detonas los sellos.',
+    ultimate: 'Lluvia de Notas',
     repique: 'un espadón espectral repite tus golpes, nada te interrumpe y curas el doble',
   },
   accent: { base: '#2fc79a', light: '#8fe8cb', wall: [0.017, 0.255, 0.144] },

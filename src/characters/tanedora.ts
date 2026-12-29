@@ -32,6 +32,7 @@ export const TANEDORA: Character = {
     difficulty: { level: 1, word: 'Asequible' },
     intro: 'La campana que medía el tiempo se partió. Llevas un pedazo fundido en el brazo: golpea, y lo detenido vuelve a moverse.',
     relay: 'Cambia en mitad del combo: la otra arma sigue desde el mismo paso, y el relevo corta la recuperación.',
+    ultimate: 'Repique',
     repique: 'cada golpe suena dos veces, nada te interrumpe y curas el doble',
   },
   accent: { base: '#ff6b55', light: '#ff9b7d', wall: [0.653, 0.062, 0.04] },

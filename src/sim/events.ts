@@ -4,6 +4,10 @@ import type { EnemyId } from './enemies/defs';
 import type { Power, WeaponId } from './combat/types';
 import type { PlayerState } from './player/player';
 
+/** Alguien suelta su definitiva, sea cual sea. */
+export const opensUltimate = (e: SimEvent): boolean =>
+  e.type === 'burpStart' || e.type === 'bearStart' || e.type === 'oniStart' || (e.type === 'repique' && e.on);
+
 /**
  * La simulación no dibuja ni suena: anuncia lo que pasa. Render, audio e interfaz escuchan.
  * Los eventos de un tick viven hasta que empieza el siguiente.

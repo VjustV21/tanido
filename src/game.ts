@@ -24,7 +24,7 @@ import { CHARACTER_IDS, measured, type CharacterId } from './sim/characters';
 import { RANKS } from './sim/combat/resonance';
 import type { WeaponId } from './sim/combat/types';
 import { LEVELS, REGION_IDS, isOpen, isRegion, regionOf, type LevelId, type RegionId } from './sim/level';
-import type { SimEvent } from './sim/events';
+import { opensUltimate, type SimEvent } from './sim/events';
 import { floorAt } from './sim/level/floor';
 import type { Progress, RegionDef } from './sim/level/types';
 import { newProgress, type RegionRun } from './sim/region';
@@ -493,6 +493,7 @@ export class Game {
     if (e.type === 'respawn') this.camera.snap(new Vector3(e.pos.x, e.pos.y, e.pos.z), e.yaw);
     this.scenery.onEvent(e);
     if (this.sim.region) this.regionEvent(e, this.sim.region);
+    if (opensUltimate(e)) this.hud.shoutUltimate();
     if (e.type === 'guardBreak') this.hud.say('Guardia rota', 1.1);
     if (e.type === 'wave') this.hud.say(e.index === 0 ? 'Primera oleada' : e.index === e.total - 1 ? 'Última oleada' : `Oleada ${e.index + 1}`, 2);
     if (e.type === 'wavesClear') {

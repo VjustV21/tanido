@@ -931,9 +931,10 @@ const cases = {
     await enter(page, 'g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 4, Math.PI); g.sim.summon({ pabilo: 12, celador: 3, goteron: 3, polilla: 2 }); g.sim.repique.charge = 1;');
     const tap = await fakePad(page);
     await advance(page, 50);
-    assert.match(await st(page, `document.querySelector('.llamada').textContent`), /Repique/);
+    assert.match(await st(page, `document.querySelector('.llamada').textContent`), /^WeloPeste: /);
     await page.keyboard.press('KeyV');
     await advance(page, 1);
+    assert.equal(await st(page, `document.querySelector('#grito').textContent`), 'WeloPeste');
     assert.equal(await st(page, 'g.sim.player.state'), 'eructo');
     await until(page, 'g.sim.enemies.filter((e) => e.poison).length >= 10', 70);
     await until(page, `g.sim.player.state !== 'eructo'`, 60);
@@ -962,7 +963,7 @@ const cases = {
     await page.getByText('Salir al inicio').click();
     await page.evaluate(() => window.tanido.ready);
     await kit(page);
-    await page.getByRole('button', { name: /^Repique/ }).click();
+    await page.getByRole('button', { name: /^WeloPeste/ }).click();
     await until(page, `${LEAD}.flair.fumes.cloud`, 200);
     await until(page, `g.foyer.lead.sim.player.state === "suelo" && !${LEAD}.flair.fumes.cloud`, 300);
   },

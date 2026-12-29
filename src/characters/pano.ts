@@ -25,6 +25,7 @@ export const PANO: Character = {
     difficulty: { level: 2, word: 'Exigente' },
     intro: 'Pica piedra por la mañana y filosofa por la tarde, sin quitarse el casco ni la toga. Tiene una pala, dos manos enormes y un oso dentro.',
     relay: `La Pala entierra ${BURIED_MS / 1000} segundos y las manos arrancan: cambia en mitad del combo y lánzalos.`,
+    ultimate: 'Os Mataré',
     repique: `Un rugido de ${OSO.roar / 1000} segundo atrae a los enemigos cercanos y un oso espectral te envuelve ${OSO.ms / 1000} segundos con el medidor lleno. Andas a la mitad, nada te interrumpe, recibes la mitad de daño y las zarpas llegan más lejos: cada golpe manda a volar a cualquiera contra los demás. Los jefes no vuelan, se tambalean. Púlsalo otra vez para despedir al oso; lo que quede se pierde.`,
   },
   accent: { base: '#4c7dff', light: '#dfe6f5', wall: [0.02, 0.076, 0.678] },

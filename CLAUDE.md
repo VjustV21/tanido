@@ -27,9 +27,9 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `combat/badajo.ts`, `cuerdas.ts`, `meridiana.ts`, `vigilia.ts`, `barra.ts`, `trigo.ts`, `pala.ts`, `manos.ts`, `penultima.ts`, `ultima.ts` — ataques como datos; `arsenal.ts` los reúne con las raíces de cada arma. `resonance.ts` — estilo y Repique. `cancel.ts`, `damage.ts`, `defense.ts`, `shapes.ts` — reglas puras, con tests. `profile.ts` — cifras de la ficha de cada arma, calculadas de sus ataques.
   - `player/player.ts`, `enemies/enemy.ts` — máquinas de estados (`core/fsm.ts`). `enemies/director.ts` — turnos de ataque y agenda de impactos.
   - `notes.ts` — ondas de Vigilia en vuelo. `sim.ts` lleva los sellos y su detonación.
-  - `cats.ts` — los gatos del Trigo (`HitWindow.cats`).
-  - `burp.ts` — el Repique de Mario: nube, muros y contagio. Todas sus cifras, y las del veneno, en `combat/eructo.ts`; el veneno en sí lo lleva cada `Enemy` (`poison`).
-  - `bear.ts` — la definitiva de Pano: rugido y oso.
+  - `cats.ts` — los gatos de Habladurías (`HitWindow.cats`).
+  - `burp.ts` — WeloPeste, la definitiva de Mario: nube, muros y contagio. Todas sus cifras, y las del veneno, en `combat/eructo.ts`; el veneno en sí lo lleva cada `Enemy` (`poison`).
+  - `bear.ts` — Os Mataré, la definitiva de Pano: rugido y oso.
   - `oni.ts` — la de Ina: cortes repetidos, tiros y final; cifras en `combat/frenetismo.ts`. Tambor, ecos y vaina, en `combat/tambor.ts`.
   - `wax.ts` — charcos (frenan, no hieren) y goterones que caen: `sim.wax`.
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
@@ -47,7 +47,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `scenery.ts` (sala) y `regionScenery.ts` (región) cumplen `Stage`; `props.ts` dibuja casas, faroles y demás. `fx/groundRings.ts` — ondas del jefe. `fx/waxPools.ts` — charcos y goterones. `fx/drafts.ts` — tiros de aire.
   - `world/` — aspecto del mundo por zonas: `looks.ts` (datos: una zona nueva es una entrada en las de su región; una región, una entrada en `REGION_LOOKS`: zonas, niebla, luz y si hay lago), `generators.ts` (rocas, ruinas, bronce), `textures.ts` (una textura común por capas y el entorno), `material.ts` (triplanar, tierra, óxido, niebla posada), `kit.ts` (viste sólidos con piezas instanciadas, sin salirse de ellos).
   - `geo.ts` — une primitivas. `Finish` les da cantos, desgaste y suavizado (`WROUGHT`, armas y enemigos); `cached` guarda las mallas por sesión. `enemyParts.ts` — piezas de los Mudos, tres hornadas por semilla.
-  - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Ina: `ina/`; su Oni, `ina/oni.ts`. Mario: `mario/body.ts`; su Barra se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. Gatos: `mario/catBody.ts` (una malla, cuatro pelajes), `catTroupe.ts` (posturas y dibujo por lotes), `flair.ts` (marcas y cadena del gancho), `fumes.ts` (nube, ondas y burbujas del eructo). `lounge.ts`, lo que hace en los menús (`Look.lounge`: gato dormido y eructos). `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
+  - `clay.ts` — cuerpos: volúmenes en el espacio de cada hueso que se funden en una malla con pesos; `skinned.ts` la dibuja con las mismas matrices que las piezas sueltas. Yugen: `yugen/flesh.ts` (volúmenes) y `body.ts` (medidas, y lo duro prendido encima). Tañedora: `tanedoraBody.ts`, todo junto. Ina: `ina/`; su Oni, `ina/oni.ts`. Mario: `mario/body.ts`; Diavlo se apoya sola en la espalda que tenga (`sling`, en `mario/rig.ts`) y `tests/mario.test.ts` mide que no la atraviese. Gatos: `mario/catBody.ts` (una malla, cuatro pelajes), `catTroupe.ts` (posturas y dibujo por lotes), `flair.ts` (marcas y cadena del gancho), `fumes.ts` (nube, ondas y burbujas del eructo). `lounge.ts`, lo que hace en los menús (`Look.lounge`: gato dormido y eructos). `VOLUME` sigue midiendo la ropa: si cambian los cortes, cambia todo.
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla, contorno y disolución.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
@@ -66,6 +66,20 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 
 - Después de cada commit, sube los cambios a GitHub (`git push`). Si la subida falla, dilo: un commit sin subir no está guardado.
 - El repositorio es privado y no lleva claves, datos personales ni nada generado (`.gitignore`).
+
+## Nombres
+
+Los identificadores internos no cambian nunca: van en las partidas guardadas. Lo que se lee sale de `WEAPONS[id].name` y de `text.ultimate`.
+
+| Personaje | Armas (identificador) | Definitiva (archivo) |
+|---|---|---|
+| La Tañedora | Badajo (`badajo`), Cuerdas (`cuerdas`) | Repique |
+| Yugen | Meridiana (`meridiana`), Vigilia (`vigilia`) | **Lluvia de Notas** |
+| Mario | **Diavlo** (`barra`), **Habladurías** (`trigo`) | **WeloPeste** (`burp.ts`, eructo) |
+| Pano | La Pala (`pala`), Las manos (`manos`) | **Os Mataré** (`bear.ts`, oso) |
+| Ina | Penúltima (`penultima`), Última (`ultima`) | Frenetismo (`oni.ts`) |
+
+«Repique» es también el medidor que llena la definitiva de cualquiera. `opensUltimate` (`sim/events.ts`) dice cuándo se suelta una: su nombre sale un segundo arriba (`Hud.shoutUltimate`). `tests/nombres.test.ts` busca nombres antiguos en todo lo que se lee.
 
 ## Depurar
 
@@ -134,15 +148,15 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - En la región la lista de controles no sale sola (H la enseña): enseñan los consejos, una vez cada uno.
 - En el duelo suenan siempre las tres primeras capas; el estilo suma encima.
 - Un sonido nuevo va al final de `SOUNDS`: su ruido depende del puesto y moverlo cambia el timbre de los demás. La salida tiene un techo suave desde 0,9.
-- `bowl` en un golpe convierte a la víctima en bola: mientras vuela, daña y empuja a cada enemigo que toca (una vez), y el batazo se desvía hasta 40° hacia el que tenga a tiro. Solo la Barra lo usa.
-- La Barra en un giro completo da una vuelta por golpe: si cambia el ritmo de los golpes, cambia `spin` en el clip. `tests/mario.test.ts` mide contacto, pies y chepa.
+- `bowl` en un golpe convierte a la víctima en bola: mientras vuela, daña y empuja a cada enemigo que toca (una vez), y el batazo se desvía hasta 40° hacia el que tenga a tiro. Solo Diavlo lo usa.
+- Diavlo en un giro completo da una vuelta por golpe: si cambia el ritmo de los golpes, cambia `spin` en el clip. `tests/mario.test.ts` mide contacto, pies y chepa.
 - Los gatos no tienen cuerpo físico: siguen un camino medido en tiempo y sueltan lo que hacen al dar con una pared o quedarse sin suelo. Por eso no se atascan. Nunca más de seis: los que ya han acabado ceden el sitio, y el gancho (la cadena) los usa a todos. `tests/gatos.test.ts`.
 - Los arañazos usan los mismos `seals` que Yugen (`araña` los deja, `cobra` los gasta con `CLAW_BONUS`), pero sin onda: suman al propio golpe. Los que elevan no cambian su empuje.
 - Los gatos colgados frenan el paso, la embestida y el descanso entre ataques, nunca los tiempos del ataque: el destello debe seguir a 360 ms.
 - `Performer.present()` pone a un personaje en modo menú (portada y selector) y es lo único que crea su `Lounge`: en la partida no existe. Solo hace de las suyas con `idle`; un golpe de muestra lo corta, y nunca espera a nadie ni toca la entrada.
-- Mario se hincha solo hacia delante: así la Barra de la espalda no se mueve ni se hunde. `tests/menuMario.test.ts`.
-- El Repique de Mario no es un rato, es un golpe: `CharacterDef.echo` es `null` y el botón llama a `burp.start()`. `repique.active` nunca se enciende con él, así que no da eco, armadura, cura doble ni capas de música.
-- El eructo gasta todo el medidor. Con menos de lleno (desde 0,35, como los demás) el veneno dura en proporción; el empuje y el aturdimiento, no. Si una caída se lo lleva antes de salir, la carga vuelve.
+- Mario se hincha solo hacia delante: así el Diavlo de la espalda no se mueve ni se hunde. `tests/menuMario.test.ts`.
+- WeloPeste, la definitiva de Mario, no es un rato, es un golpe: `CharacterDef.echo` es `null` y el botón llama a `burp.start()`. `repique.active` nunca se enciende con él, así que no da eco, armadura, cura doble ni capas de música.
+- WeloPeste gasta todo el medidor. Con menos de lleno (desde 0,35, como los demás) el veneno dura en proporción; el empuje y el aturdimiento, no. Si una caída se lo lleva antes de salir, la carga vuelve.
 - El veneno va por ticks de juego: no lo paran el hitstop ni la ralentización, y sí la pausa. No baja a un jefe de su umbral de fase ni lo toca mientras es inmune. La clase de cada enemigo es `EnemyDef.rank`: solo el Sacristán es élite y solo el Campanero, jefe.
 - `player.respawnAt` y morir llaman a `burp.clear()`: por ahí pasan reaparecer, retirarse y caer. Al dejar atrás un encuentro, los Mudos vuelven sanos.
 - El veneno frena paso y embestida (`pace`), nunca los tiempos del ataque ni la espera entre ataques.
@@ -166,7 +180,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Los tiempos de la Pala salen de los de Meridiana por 1,1 (`SLOWER`, en `combat/pala.ts`) y los alcances de Pano, de su talla (`arc`, `ahead`, `front`): si cambia `PANO_BUILD.size`, cambian solos. `tests/panoDibujo.test.ts` mide que la hoja y los puños tocan a la víctima.
 - `bury` entierra a ligeros y medianos en suelo firme (en el aire, a élites y a jefes solo les pega); `grab` agarra, y el ataque siguiente lo lanza (`toss`). A quien no se deja, cabezazo. Arrancar a un enterrado multiplica por `DUG_BONUS`.
 - Quien sale despedido por Pano (`flung`) rebota en el borde de su zona o donde se acaba el suelo, hasta pararse. Por eso nadie cae de una cornisa.
-- El aura de Oso (`bear.ts`, cifras en `combat/oso.ts`) tampoco enciende `repique.active`: el medidor es su reloj, los golpes no lo llenan y despedirla antes pierde lo que quede. Guardarlo daría varios rugidos invulnerables por medidor.
+- Os Mataré (`bear.ts`, cifras en `combat/oso.ts`) tampoco enciende `repique.active`: el medidor es su reloj, los golpes no lo llenan y despedirla antes pierde lo que quede. Guardarlo daría varios rugidos invulnerables por medidor.
 - `clawed` convierte cualquier golpe con el oso fuera: más alcance y todos vuelan menos los jefes, que se tambalean con su `steady`.
 - El oso se dibuja con los huesos de Pano (`BodyRig.lend`), agrandados desde los pies, y se modela al entrar en la partida: hacerlo en el rugido daba un tirón de 250 ms.
 - Equilibrio de Pano: acierta menos golpes que nadie y cada uno vale 1,6 veces el de Yugen; tarda como Mario en las oleadas y encaja el doble. Se ajusta su daño, no el de los demás. `tests/panoPelea.test.ts`.
@@ -192,7 +206,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Los retratos (`tanido.caras`) se rehacen solos al cambiar la compilación (`__TIRADA__`): si cambia un modelo, cambia su cara. El gesto de cada uno es `portrait` en su ficha y se deshace al terminar.
 - `accent.wall` es luz lineal con el ACES ya descontado: lo que se ve es el color del encargo. Si cambia la exposición, hay que recalcularlo.
 - Quien juega lo hace en la página publicada, que sale de `dist-single/`: un cambio que deba verse no está entregado hasta `npm run build:single` y publicarla. Ina «faltaba» en el selector por eso.
-- Todo personaje nuevo aparece solo en el selector con su ficha completa (`call`, `portrait`, `accent.wall`). La lista admite cualquier número y enseña cuatro. `portrait.weapon` retrata con otra arma si la de presentarse tapa la cara, y `text.ultimate` da nombre a la definitiva que no se llame «Repique».
+- Todo personaje nuevo aparece solo en el selector con su ficha completa (`call`, `portrait`, `accent.wall`). La lista admite cualquier número y enseña cuatro. `portrait.weapon` retrata con otra arma si la de presentarse tapa la cara, y `text.ultimate` da nombre a la definitiva.
 - Ina nunca lleva dos armas en las manos: al cambiar, guarda una y saca la otra. El revólver guardado va oculto bajo la chaqueta y el disparo sale en el tick de la pulsación: la animación lo alcanza, no lo retrasa. `tests/inaDibujo.test.ts`.
 - Los ecos de Última usan los mismos `seals` que Yugen, pero hasta seis. Estallan al cerrarse la vaina, no al golpear, y salpican a quien esté pegado y no lleve ninguno (`ECO.splash`): sin eso no valían contra grupos.
 - El tambor se recarga solo en 0,7 s y una esquiva lo corta. La sexta bala pega el doble; el HUD pinta las seis.
@@ -205,7 +219,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Un arma nueva necesita su entrada en `BLOWS` y, si usa capas fuera de sus golpes, en `EXTRA`: `layersFor` dice qué se prepara al elegir personaje. Lo que falte se hace en el momento, y eso puede costar un cuadro.
 - En una serie de varios golpes solo suena a remate el fuerte (`forceOf`): cuatro remates seguidos no son ninguno. Cada golpe lleva su propio aire.
 - En Última la cola es el eco del disparo (`SHOT_ECHO`), y por eso su `tail` está vacío. En una ráfaga suena un solo eco.
-- El aire del Trigo acompaña al gesto de Mario; el zarpazo suena cuando el gato llega.
+- El aire de Habladurías acompaña al gesto de Mario; el zarpazo suena cuando el gato llega.
 - El saxofón gana cuerpo con un realce de graves y una octava por debajo (`under`), dentro de la misma nota: sigue siendo una voz.
 - El suelo que se pisa lo da `sim/level/floor.ts` a partir de los sólidos; un charco de cera manda sobre él.
 - `TRIM` (`blows.ts`) rebaja los golpes grandes en su origen porque daban contra el techo de la salida. Si uno nuevo satura, se baja ahí, no en el compresor común: cambiaría a todos. Lo miden `npm run e2e -- sonido` (Pala), `sonidoManos`, `sonidoBadajo`… uno por arma, con audio de verdad y veinte enemigos.

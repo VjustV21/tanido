@@ -95,12 +95,12 @@ export class SoundRoom {
     for (const c of Object.values(CAST)) {
       const [a, b] = c.def.weapons;
       this.chapter(c.def.name);
-      this.group('Definitiva', [this.button(c.text.ultimate ?? 'Repique', strike(a, 'definitiva'))]);
+      this.group('Definitiva', [this.button(c.text.ultimate, strike(a, 'definitiva'))]);
       for (const w of [a, b]) {
         this.group(`${WEAPONS[w].name}: fuerza y material`, [...row(w, three), this.button('Los cinco materiales en fila', materials(w))]);
         this.group(`${WEAPONS[w].name}: sus ataques`, Object.values(WEAPONS[w].attacks).map((x) => this.button(x.name, () => this.audio.rehearse(w, { id: x.id }, this.material, this.at))));
       }
-      if (c.def.id === 'pano') this.group('Con el aura de Oso', [...row('oso', three), this.button('Los cinco materiales en fila', materials('oso'))]);
+      if (c.def.id === 'pano') this.group(`Con ${c.text.ultimate}`, [...row('oso', three), this.button('Los cinco materiales en fila', materials('oso'))]);
     }
     this.chapter('De todos');
     const pos = (): { x: number; y: number; z: number } => this.at;
