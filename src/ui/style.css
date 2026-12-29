@@ -273,6 +273,7 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 /* «Sin Campana»: la cuenta, a la izquierda, donde las regiones ponen el destino. */
 .sin .cuenta { left: 34px; top: 26px; }
 .sin .cuenta b { display: block; font: 400 1.9em/1 var(--titulo); color: var(--tinta); font-variant-numeric: tabular-nums; }
+.sin .cuenta i { display: block; margin-top: .2em; font: 700 1.15em/1.2 var(--texto); font-style: normal; font-variant-numeric: tabular-nums; }
 .sin .cuenta span { display: block; margin-top: .25em; color: var(--oro); font-weight: 700; }
 .sin .tarjeta { top: 15vh; }
 
@@ -295,3 +296,42 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 .naipe p { font-size: 1.04em; line-height: 1.38; color: #d9d8ee; }
 @keyframes reparte { from { opacity: 0; transform: translateY(7vh) rotate(1.5deg); } }
 @media (max-width: 900px) { .mano { gap: 1vw; } .pantalla .naipe { width: 31vw; min-height: 0; padding: 1.2em .9em; } }
+
+/* Resumen de una sesión: la hoja a la izquierda; a la derecha, quien ha jugado. */
+.resumen { display: flex; align-items: center; padding: 0 0 0 6vw; background: linear-gradient(90deg, rgba(10, 11, 31, .95) 34%, rgba(10, 11, 31, .55) 58%, transparent 76%); }
+.resumen .hoja { width: min(46em, 54vw); display: grid; gap: 1.6vh; }
+.resumen h2 { font-size: calc(var(--u) * 2.5); line-height: 1; color: #fff8ee; text-shadow: .04em .05em 0 var(--acento); }
+.resumen .lugar { color: var(--bruma); margin-top: -.6vh; }
+.resumen .espera { opacity: 0; transform: translateX(-1.6em); }
+.resumen .renglon, .resumen .datos, .resumen .suma, .resumen .avisos, .resumen .salidas, .resumen .sello { transition: opacity .16s, transform .24s cubic-bezier(.2, .8, .25, 1); }
+.renglon { display: grid; grid-template-columns: 1fr 5em 7em; align-items: baseline; padding: .34em .2em .34em .8em; border-left: 3px solid color-mix(in srgb, var(--acento) 70%, transparent); border-bottom: 1px solid rgba(205, 202, 240, .12); font-size: 1.1em; }
+.doble .renglon { grid-template-columns: 1fr 4.5em 7em 7em; }
+.renglon i { font-style: normal; color: var(--bruma); text-align: right; }
+.renglon b { text-align: right; font-variant-numeric: tabular-nums; color: #fff8ee; }
+.doble .renglon b:last-child { color: var(--claro); }
+.renglon.cabeza { border-color: transparent; font-size: .92em; padding-block: 0; }
+.renglon.cabeza b { color: var(--bruma); font-weight: 400; }
+.resumen .datos { display: flex; flex-wrap: wrap; gap: .5em 2em; padding-left: .9em; }
+.resumen .datos div { display: grid; }
+.resumen .datos span, .resumen .datos i { font-style: normal; color: var(--bruma); font-size: .92em; }
+.resumen .datos b { font-size: 1.12em; font-variant-numeric: tabular-nums; }
+.resumen .datos i { color: var(--claro); }
+.suma { display: flex; align-items: center; justify-content: space-between; gap: 2em; padding-left: .9em; }
+.cifra span, .sello span { display: block; color: var(--bruma); }
+.cifra b { display: block; font: 400 calc(var(--u) * 3.6)/1 var(--titulo); color: #ffe3b4; font-variant-numeric: tabular-nums; }
+.cifra i { font-style: normal; color: var(--claro); }
+/* La nota, en una chapa con forma de campana. */
+.sello { width: 9.4em; padding: 1.5em .6em 1.9em; text-align: center; background: linear-gradient(196deg, #f0c98c, #a8733a 26%, #d9a45f 50%, #6d4526 76%, #c2904f); clip-path: polygon(38% 0, 62% 0, 74% 12%, 82% 60%, 100% 84%, 100% 90%, 60% 90%, 56% 100%, 44% 100%, 40% 90%, 0 90%, 0 84%, 18% 60%, 26% 12%); color: #1a1230; }
+.sello span { color: #3a2440; font-size: .86em; }
+.sello b { font: 400 1.35em/1.1 var(--titulo); }
+.sello.espera { transform: rotate(-14deg) scale(1.25); }
+.sello.n0, .sello.n1 { filter: saturate(.35) brightness(.72); }
+.sello.n5 { filter: brightness(1.25) drop-shadow(0 0 1em rgba(255, 210, 140, .6)); }
+.avisos { display: flex; flex-wrap: wrap; gap: .3em 1.6em; padding-left: .9em; color: var(--tinta); }
+.avisos .record { color: #ffcf7a; font-weight: 700; }
+.avisos .falta { flex-basis: 100%; color: var(--bruma); }
+.avisos .dicho { flex-basis: 100%; font: 400 1.15em/1.3 var(--titulo); color: var(--claro); }
+.salidas { display: flex; gap: .8em; margin-top: .6vh; }
+.pantalla .salida { padding: .62em 1.5em; font-weight: 700; color: var(--tinta); background: rgba(205, 202, 240, .1); clip-path: polygon(.7em 0, 100% 0, 100% calc(100% - .7em), calc(100% - .7em) 100%, 0 100%, 0 .7em); }
+.pantalla .salida.activa { color: #1a1230; background: linear-gradient(180deg, #ffe0a8, #d79a52); }
+@media (max-width: 900px) { .resumen { padding-left: 4vw; } .resumen .hoja { width: 74vw; } }

@@ -116,7 +116,7 @@ export class Hud {
     this.h = this.canvas.height = h;
   }
   setVisible(on: boolean): void {
-    this.life.style.display = this.notice.style.display = this.style.style.display = this.wave.style.display = this.cry.style.display = this.region.root.style.display = this.endless.root.style.display = this.canvas.style.display = on ? '' : 'none';
+    this.dead.style.display = this.life.style.display = this.notice.style.display = this.style.style.display = this.wave.style.display = this.cry.style.display = this.region.root.style.display = this.endless.root.style.display = this.canvas.style.display = on ? '' : 'none';
     // Con un grupo encima, la esquina de la ayuda hace falta para ver enemigos.
     const wanted = this.region.root.hidden && this.endless.root.hidden ? this.s.hints : this.regionHelp;
     this.hints.hidden = !on || !wanted || this.crowded;

@@ -1,0 +1,153 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { bank, dismiss, emptyLedger, general, loadLedger, repairLedger, worthTelling, writeLedger, type Session } from '../src/extras/ledger';
+import { SCORE, Tally, addSheets, gradeOf, newSheet, repairSheet, totalOf } from '../src/sim/score';
+import type { SimEvent } from '../src/sim/events';
+import { v3 } from '../src/core/math';
+
+const hit = (attack: string, o: Partial<Extract<SimEvent, { type: 'hit' }>> = {}): SimEvent =>
+  ({ type: 'hit', targetId: 1, pos: v3(), yaw: 0, power: 'ligero', reaction: 'daño' as never, damage: 5, hitstop: 0, lethal: false, bell: false, attack, ...o });
+const swing = (attack: string): SimEvent => ({ type: 'swing', attack, weapon: 'badajo', power: 'ligero' });
+const death = (kind: 'pabilo' | 'muneco'): SimEvent => ({ type: 'death', enemyId: 1, kind, pos: v3(), yaw: 0, last: false });
+const make = (rank = 0) => {
+  const at = { rank };
+  return { at, t: new Tally(newSheet(), () => at.rank) };
+};
+const land = (t: Tally, id: string): number => {
+  const before = t.sheet.points.estilo;
+  t.hear(swing(id));
+  t.hear(hit(id));
+  return t.sheet.points.estilo - before;
+};
+
+describe('puntuación', () => {
+  it('repetir el mismo ataque vale cada vez menos; variar, no', () => {
+    const { t } = make();
+    const same = [1, 2, 3, 4].map(() => land(t, 'l1'));
+    for (let i = 1; i < same.length; i++) expect(same[i]!).toBeLessThan(same[i - 1]!);
+    const u = make().t;
+    expect(['l1', 'h1', 'a1', 'llh'].map((id) => land(u, id))).toEqual([16, 16, 16, 16]);
+  });
+  it('la Resonancia multiplica de uno a cinco', () => {
+    expect(SCORE.resonance[0]).toBe(1);
+    expect(SCORE.resonance.at(-1)).toBe(5);
+    const [low, high] = [make(0).t, make(5).t];
+    for (const t of [low, high]) (t.hear(death('pabilo')), t.hear({ type: 'parry', pos: v3() }), t.hear({ type: 'perfect', pos: v3() }));
+    expect(high.total).toBe(low.total * 5);
+  });
+  it('dar a varios suma, pero no sin límite, y los muñecos no valen nada', () => {
+    const { t } = make();
+    t.hear(swing('l1'));
+    for (let i = 0; i < 30; i++) t.hear(hit('l1', { targetId: i }));
+    expect(t.total).toBeLessThan(SCORE.hit.ligero * 2);
+    const before = t.total;
+    t.hear(death('muneco'));
+    expect(t.total).toBe(before);
+  });
+  it('el combo se corta al recibir un golpe o al dejar de pegar', () => {
+    const { t } = make();
+    for (let i = 0; i < 6; i++) land(t, `x${i}`);
+    t.hear({ type: 'playerHit', pos: v3(), yaw: 0, damage: 12, staggered: true });
+    land(t, 'y');
+    expect(t.sheet.stats).toMatchObject({ combo: 6, hurt: 12 });
+    for (let i = 0; i < 200; i++) t.tick();
+    for (let i = 0; i < 3; i++) land(t, `z${i}`);
+    expect(t.sheet.stats.combo).toBe(6);
+  });
+  it('las oleadas limpias y los secretos valen lo mismo con cualquier Resonancia', () => {
+    const totals = [0, 5].map((rank) => {
+      const { t } = make(rank);
+      t.hear({ type: 'endlessClear', wave: 3, clean: true, boss: false });
+      t.hear({ type: 'endlessClear', wave: 4, clean: false, boss: false });
+      t.hear({ type: 'echoHeard', id: 'x', text: '', pos: v3() });
+      return t.total;
+    });
+    expect(totals[0]).toBe(totals[1]);
+  });
+  it('dos sesiones suman puntos y guardan el mejor combo; una hoja rota vale cero', () => {
+    const [a, b] = [make().t, make(2).t];
+    land(a, 'l1');
+    land(b, 'l1');
+    land(b, 'l2');
+    a.tick();
+    b.tick();
+    const sum = addSheets(a.sheet, b.sheet);
+    expect(sum.stats).toMatchObject({ time: 2, combo: 2, rank: 2 });
+    expect(sum.points.estilo).toBe(a.sheet.points.estilo + b.sheet.points.estilo);
+    expect(totalOf(repairSheet({ points: { estilo: 'mil', enemigos: -4 }, stats: null }))).toBe(0);
+  });
+  it('morir baja la nota de un mundo, y nunca se sale de la escala', () => {
+    const s = newSheet();
+    s.stats.time = 3600;
+    s.points.enemigos = 1500;
+    const clean = gradeOf(s, 'mundo');
+    s.stats.deaths = 1;
+    expect(gradeOf(s, 'mundo')).toBe(clean - 1);
+    s.points.enemigos = 0;
+    s.stats.deaths = 30;
+    expect(gradeOf(s, 'mundo')).toBe(0);
+  });
+});
+
+const session = (id: string, score: number, o: Partial<Session> = {}): Session => {
+  const sheet = newSheet();
+  sheet.points.enemigos = score;
+  sheet.stats.time = 7200;
+  return { id, mode: 'oleadas', who: 'tanedora', where: 'brocal', difficulty: 'normal', mods: [], sheet, wave: 7, won: false, ...o };
+};
+
+describe('marcas', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    globalThis.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) } as unknown as Storage;
+  });
+  it('cada personaje guarda sus cinco mejores, y la general las mezcla', () => {
+    const l = emptyLedger();
+    [300, 900, 100, 700, 500, 800].forEach((n, i) => bank(l, session(`a${i}`, n)));
+    bank(l, session('b', 850, { who: 'mario' }));
+    expect(l.best.tanedora!.map((e) => e.score)).toEqual([900, 800, 700, 500, 300]);
+    expect(general(l).slice(0, 3).map((e) => [e.who, e.score])).toEqual([['tanedora', 900], ['mario', 850], ['tanedora', 800]]);
+  });
+  it('solo es récord si supera lo mejor', () => {
+    const l = emptyLedger();
+    expect([500, 400, 600].map((n, i) => bank(l, session(`${i}`, n))!.record)).toEqual([true, false, true]);
+  });
+  it('una sesión se cobra una vez, aunque se recargue a mitad del resumen', () => {
+    const l = emptyLedger();
+    const first = bank(l, session('x', 400))!;
+    writeLedger(l);
+    const back = loadLedger();
+    expect(bank(back, session('x', 400))).toEqual(first);
+    expect(back.best.tanedora).toHaveLength(1);
+    dismiss(back);
+    expect(bank(back, session('x', 400))).toBeNull();
+    expect(back.best.tanedora).toHaveLength(1);
+  });
+  it('el contrarreloj guarda el mejor tiempo, y solo si se termina', () => {
+    const l = emptyLedger();
+    bank(l, session('1', 10, { mode: 'jefes', won: false }));
+    expect(l.trial.tanedora).toBeUndefined();
+    expect(bank(l, session('2', 10, { mode: 'jefes', won: true }))!.record).toBe(true);
+    const slow = session('3', 10, { mode: 'jefes', won: true });
+    slow.sheet.stats.time = 9000;
+    expect(bank(l, slow)!.record).toBe(false);
+    expect(l.trial.tanedora).toBe(7200);
+  });
+  it('va en su propia clave y sobrevive a un guardado roto', () => {
+    localStorage.setItem('tanido.partidas.v2', 'intacta');
+    const l = emptyLedger();
+    bank(l, session('x', 400));
+    writeLedger(l);
+    expect(localStorage.getItem('tanido.partidas.v2')).toBe('intacta');
+    expect(repairLedger({ best: { tanedora: [null, { score: 'x' }, { score: 5 }], nadie: 3 }, paid: 'no', open: { session: { id: 3 } } })).toMatchObject({ best: { tanedora: [{ score: 5 }] }, paid: [], open: null });
+  });
+  it('menos de medio minuto y sin puntos no merece resumen', () => {
+    const s = session('x', 0);
+    s.sheet.stats.time = 60 * 29;
+    expect(worthTelling(s)).toBe(false);
+    s.sheet.stats.time = 60 * 31;
+    expect(worthTelling(s)).toBe(true);
+    s.sheet.stats.time = 60;
+    s.sheet.points.estilo = 5;
+    expect(worthTelling(s)).toBe(true);
+  });
+});

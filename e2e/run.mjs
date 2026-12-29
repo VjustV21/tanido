@@ -773,9 +773,25 @@ const cases = {
     await choose(/Mis mejoras/);
     assert.ok(await page.locator('.fila').count() >= 2);
     await press('back');
+    // El resumen: ya está cobrado antes de verse, una pulsación lo completa y otra sigue.
     await choose(/Terminar la partida/);
+    await page.evaluate(() => window.tanido.ready);
     await advance(page, 10);
-    assert.ok(await st(page, 'g.menu.open'));
+    const best = "JSON.parse(localStorage.getItem('tanido.sincampana.v1')).best.tanedora";
+    assert.deepEqual(await st(page, `[g.summary.open, g.summary.busy, ${best}.length, ${best}[0].score === g.ledger.open.receipt.total]`), [true, true, 1, true]);
+    await press('ok');
+    assert.deepEqual(await st(page, '[g.summary.open, g.summary.busy]'), [true, false]);
+    // Se cierra con el resumen a la vista: al volver sigue ahí, sin cobrar otra vez.
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await manual(page);
+    const again = await hands(page, true);
+    await advance(page, 260);
+    assert.deepEqual(await st(page, `[g.summary.open, g.summary.busy, ${best}.length]`), [true, false, 1]);
+    await again('right');
+    await again('ok');
+    await advance(page, 5);
+    assert.deepEqual(await st(page, '[g.summary.open, g.menu.open, g.menu.page, g.ledger.open]'), [false, true, 'campana', null]);
     assert.equal(await st(page, "localStorage.getItem('tanido.partidas.v2')"), null, 'la historia no se entera');
     assert.deepEqual(errors, []);
   },

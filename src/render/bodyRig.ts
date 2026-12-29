@@ -210,6 +210,8 @@ export abstract class BodyRig {
    */
   protected rest: Rest | null = null;
   protected restK = 0;
+  /** Gesto por encima del reposo, en lo que se suma a cada giro. */
+  flourish: Partial<Pose> | null = null;
   protected drawTime = DRAW;
   /** Manos al cambiar de arma: el brazo va de una postura a otra en vez de saltar. */
   private readonly handFrom = [new Vector3(), new Vector3()] as const;
@@ -441,6 +443,7 @@ export abstract class BodyRig {
     this.restK = still ? damp(this.restK, 1, 9, dt) : 0;
     if (this.restK < 1e-3) return;
     for (const k of Object.keys(rest) as PoseKey[]) o[k] = lerp(o[k], rest[k]!, this.restK);
+    if (this.flourish) for (const k of Object.keys(this.flourish) as PoseKey[]) o[k] += this.flourish[k]! * this.restK;
   }
 
   private target(p: Player, t: number, dt: number, o: Pose): void {

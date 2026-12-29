@@ -40,6 +40,9 @@ import { Hud } from './ui/hud';
 import { Menu, status, type Journey } from './ui/menu';
 import { BoonCards } from './ui/cards';
 import { Selector } from './ui/selector';
+import { bank, dismiss, loadLedger, worthTelling, writeLedger, type Receipt, type Session } from './extras/ledger';
+import { RESULT_POSE } from './extras/poses';
+import { Summary } from './ui/summary';
 
 function journeyOf(r: RegionDef, p: Progress | undefined): Journey | null {
   if (!p) return null;
@@ -51,6 +54,8 @@ function journeyOf(r: RegionDef, p: Progress | undefined): Journey | null {
 }
 const MAX_STEPS = 5;
 /** La región que cuenta en una partida: la última en la que se ha jugado, si sigue abierta. */
+/** Un nombre que no se repite. */
+const newId = (): string => `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
 const hereOf = (save?: SaveGame | null): RegionId => REGION_IDS.find((id) => id === save?.last && isOpen(id, save.regions ?? {})) ?? REGION_IDS[0]!;
 
 /** Une simulación (60 Hz fijos) y presentación (a la frecuencia de la pantalla). */
@@ -73,6 +78,12 @@ export class Game {
   readonly cards: BoonCards;
   /** La partida de «Sin Campana» en curso: la próxima arena se monta con ella. */
   private run: EndlessState | null = null;
+  /** Marcas y sesión abierta. Aparte de las partidas de la historia. */
+  readonly ledger = loadLedger();
+  readonly summary: Summary;
+  /** Identifica la sesión en curso. */
+  private session = '';
+  private sinceNoted = 0;
   /** Se está montando la arena siguiente: nada avanza. */
   private moving = false;
   private readonly curtain = document.createElement('div');
@@ -97,6 +108,7 @@ export class Game {
     const { chosen } = loadSave();
     const game = new Game(host, await Simulation.create(LEVELS.sala, 7, chosen));
     await game.openFoyer();
+    game.recover();
     return game;
   }
 
@@ -135,6 +147,7 @@ export class Game {
     this.menu = new Menu(host, this.settings, this.input, this.who);
     this.selector = new Selector(host, CHARACTER_IDS.map((id) => CAST[id]), this.settings, this.input);
     this.cards = new BoonCards(host, this.input);
+    this.summary = new Summary(host);
     this.wireSelector();
     this.wireEndless();
     if (this.save) sim.player.weapon = this.save.weapon;
@@ -157,6 +170,7 @@ export class Game {
       const { [this.here]: _, ...regions } = save.regions;
       this.write({ ...save, regions });
     };
+    addEventListener('pagehide', () => this.note());
     addEventListener('pagehide', () => this.sim.region && this.foyer === null && this.store(this.sim.region.progress));
     this.menu.onPlay = () => {
       this.audio.start();
@@ -213,6 +227,12 @@ export class Game {
       if (!e.repeat) this.cards.key(code);
       return;
     }
+    if (this.summary.open) {
+      if (/^(Arrow|Space|Enter)/.test(code)) e.preventDefault();
+      this.audio.start();
+      if (!e.repeat) this.summary.key(code);
+      return;
+    }
     if (this.menu.open) {
       if (/^(Arrow|Space|Enter)/.test(code)) e.preventDefault();
       this.audio.start();
@@ -243,6 +263,7 @@ export class Game {
     this.input.unlock();
     if (this.sim.region) this.store(this.sim.region.progress);
     this.chart();
+    this.note();
     this.menu.show('pausa');
   }
 
@@ -330,7 +351,12 @@ export class Game {
   // --- «Sin Campana» ----------------------------------------------------------
 
   private wireEndless(): void {
-    const { menu, cards } = this;
+    const { menu, cards, summary } = this;
+    summary.onSound = () => this.audio.play('ui');
+    summary.onBell = (step) => {
+      if (step === null) this.audio.play('bigToll', { gain: 0.5, rate: 1.4 });
+      else this.audio.play('toll', { gain: 0.32, rate: 1.1 * 2 ** ([0, 2, 4, 7, 9, 12, 14][step]! / 12) });
+    };
     cards.onSound = () => this.audio.play('ui');
     cards.onPick = (i) => {
       this.sim.endless?.choose(i);
@@ -347,11 +373,13 @@ export class Game {
       },
       boons: () => Object.entries(this.sim.endless!.state.boons) as [BoonId, number][],
       quit: () => this.sim.endless && this.finish(),
+      ledger: () => this.ledger,
     };
   }
   /** Empieza una partida del modo. */
   private enlist(mode: EndlessMode): void {
     this.run = newRun(mode, (Date.now() & 0xffffff) + 1, this.settings.difficulty);
+    this.session = newId();
     this.menu.enter(arenaOf(1));
   }
   private endlessEvent(e: SimEvent): void {
@@ -378,8 +406,9 @@ export class Game {
     this.moving = false;
     this.curtain.classList.remove('puesta');
   }
-  /** Se acabó: por caer, por terminar o por dejarlo. */
+  /** Se acabó: por caer, por terminar o por dejarlo. Primero se cobra; enseñarlo viene después. */
   private finish(): void {
+    const receipt = this.settle(this.current()!);
     this.run = null;
     this.rumble.stop();
     this.input.enabled = false;
@@ -388,6 +417,62 @@ export class Game {
     this.menu.settle();
     this.menu.onLeave();
     this.menu.show('campana');
+    if (receipt) this.ready = this.ready.then(() => this.tell(receipt));
+  }
+
+  // --- Sesiones y resumen -----------------------------------------------------
+
+  /** La sesión en curso, tal como va. */
+  private current(): Session | null {
+    const run = this.sim.endless;
+    if (!run || !this.session) return null;
+    const { mode, difficulty, sheet } = run.state;
+    return { id: this.session, mode, who: this.saves.chosen, where: this.level, difficulty, mods: [], sheet: structuredClone(sheet), wave: run.cleared, won: run.won };
+  }
+  /** La deja apuntada: si el juego se cierra de golpe, se cobra al volver. */
+  private note(): void {
+    const session = this.current();
+    if (!session || this.foyer) return;
+    this.ledger.open = { session };
+    writeLedger(this.ledger);
+  }
+  /** Cobra una sesión, una sola vez, y lo guarda. */
+  private settle(session: Session): Receipt | null {
+    this.session = '';
+    const told = worthTelling(session);
+    const receipt = told ? bank(this.ledger, session) : null;
+    if (!receipt) dismiss(this.ledger);
+    writeLedger(this.ledger);
+    return receipt;
+  }
+  /** Al abrir el juego: lo que quedó a medias, o cobrado y sin enseñar. */
+  private recover(): void {
+    const { open } = this.ledger;
+    if (!open) return;
+    const receipt = open.receipt ?? this.settle(open.session);
+    if (receipt) this.tell(receipt);
+  }
+  private tell(receipt: Receipt): void {
+    const { session } = receipt;
+    const { foyer, menu } = this;
+    menu.aside();
+    foyer?.pick(session.who);
+    foyer?.strike(RESULT_POSE[receipt.record || session.won ? 'gloria' : receipt.grade >= 3 ? 'firme' : 'rendida']);
+    const done = (then: () => void) => () => {
+      dismiss(this.ledger);
+      writeLedger(this.ledger);
+      foyer?.strike(null);
+      foyer?.pick(this.saves.chosen);
+      then();
+    };
+    this.summary.show({
+      title: session.won ? 'Todos en silencio' : 'Fin de la partida',
+      receipt,
+      choices: [
+        { label: 'Otra vez', ok: done(() => this.enlist(session.mode === 'jefes' ? 'jefes' : 'oleadas')) },
+        { label: 'Volver al menú', ok: done(() => menu.show('campana')) },
+      ],
+    }, CAST[session.who]);
   }
 
   // --- Partidas guardadas ---------------------------------------------------
@@ -531,7 +616,10 @@ export class Game {
   /** Avanza `dt` segundos reales: entrada, ticks que toquen y animación interpolada. */
   frame(dt: number): void {
     const nav = this.input.poll(dt);
-    if (this.selector.open) this.selector.pad(nav, dt);
+    if (this.summary.open) {
+      this.summary.update(dt);
+      this.summary.pad(nav);
+    } else if (this.selector.open) this.selector.pad(nav, dt);
     else if (this.menu.open) this.menu.pad(nav);
     else if (nav.start && !this.cards.open && !this.moving) this.pause();
     if (this.foyer) {
@@ -573,6 +661,12 @@ export class Game {
           this.acc = 0;
           break;
         }
+      }
+      // Cada pocos segundos queda apuntado lo hecho.
+      this.sinceNoted += dt;
+      if (this.sinceNoted > 5) {
+        this.sinceNoted = 0;
+        this.note();
       }
       if (n > 0) this.perf.simMs += ((performance.now() - t0) / n - this.perf.simMs) * 0.05;
     }

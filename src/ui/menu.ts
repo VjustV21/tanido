@@ -142,6 +142,7 @@ export class Menu {
   private back(): void {
     if (this.page === 'final' || this.page === 'pausa') this.play();
     else if (this.page === 'creditos') this.accept();
+    else if (this.page.startsWith('marcas:')) this.show('marcas');
     else if (this.page === 'modificadores' || this.page === 'marcas' || this.page === 'tienda' || this.page === 'maestria') this.show('campana', PARENT[this.page]);
     else if (this.page === 'campana') this.show('inicio', 'Sin Campana');
     else if (this.page !== 'inicio') this.show(this.home);
@@ -151,6 +152,10 @@ export class Menu {
     this.started = true;
     this.hide();
     this.onPlay();
+  }
+  /** Deja el sitio a otra pantalla. Sigue mandando el menú: vuelve con `show`. */
+  aside(): void {
+    this.root.hidden = true;
   }
   /** Se acabó la partida en curso: la página de inicio vuelve a ser la de casa. */
   settle(): void {
@@ -191,7 +196,7 @@ export class Menu {
     const tally = (j: Journey): string => [`Encuentros ${j.fights[0]} de ${j.fights[1]}`, `ecos ${j.echoes[0]} de ${j.echoes[1]}`, clock(j.seconds), `muertes: ${j.deaths}`].map((x) => x.replaceAll(' ', '\u00a0')).join(' · ');
     switch (this.page) {
       default:
-        return endlessPage(this.page, this.desk, { go, back: () => this.back(), play: () => this.play(), again: () => this.commit(), foot: nav });
+        return endlessPage(this.page, this.desk, { go, back: () => this.back(), play: () => this.play(), foot: nav });
       case 'inicio':
         return {
           title: 'TAÑIDO',

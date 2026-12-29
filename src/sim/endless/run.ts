@@ -10,6 +10,7 @@ import type { Simulation } from '../sim';
 import { boonOf, poolFor, topOf, type BoonId } from './boons';
 import { BOSS, COST, FORMATIONS, LAYERS, PRESSURE, RUN, TRIAL, arenaOf, budget } from './data';
 import { BoonKit } from './kit';
+import { SCORE, Tally, newSheet, type Sheet } from '../score';
 
 export type EndlessMode = 'oleadas' | 'jefes';
 /** Una partida del modo, entera y en datos: pasa de una arena a la siguiente y se puede guardar. */
@@ -29,9 +30,10 @@ export interface EndlessState {
   style: number;
   /** Ya ha gastado Última vuelta. */
   saved: boolean;
+  sheet: Sheet;
 }
 export const newRun = (mode: EndlessMode, seed: number, difficulty: Difficulty, bought: readonly BoonId[] = []): EndlessState => ({
-  mode, seed, difficulty, wave: 0, boons: {}, bought, time: 0, hp: null, charge: 0, style: 0, saved: false,
+  mode, seed, difficulty, wave: 0, boons: {}, bought, time: 0, hp: null, charge: 0, style: 0, saved: false, sheet: newSheet(),
 });
 
 /** Todos los jefes que existan: añadir uno a `ENEMIES` lo suma al contrarreloj. */
@@ -96,6 +98,10 @@ export class EndlessRun {
   /** Cartas entre las que se elige ahora. */
   offer: BoonId[] = [];
   readonly kit: BoonKit;
+  readonly tally: Tally;
+  /** Contrarreloj terminado. */
+  won = false;
+  private over: number | null = null;
   private wait = ticks(RUN.intro);
   private plan: WavePlan | null = null;
   private pending: Squad[] = [];
@@ -104,6 +110,8 @@ export class EndlessRun {
 
   constructor(private readonly sim: Simulation, readonly state: EndlessState) {
     this.kit = new BoonKit(sim, state.boons);
+    this.tally = new Tally(state.sheet, () => sim.style.rank);
+    this.weigh();
     const p = sim.player;
     if (state.hp !== null) p.hp = state.hp;
     sim.repique.charge = state.charge;
@@ -121,7 +129,7 @@ export class EndlessRun {
   }
   /** Oleadas ya vencidas. */
   get cleared(): number {
-    return this.phase === 'pelea' || this.phase === 'fin' ? this.state.wave - 1 : this.state.wave;
+    return this.over ?? (this.phase === 'pelea' ? this.state.wave - 1 : this.state.wave);
   }
   get left(): number {
     return this.sim.hostiles + this.pending.reduce((n, s) => n + size(s), 0);
@@ -141,6 +149,10 @@ export class EndlessRun {
       patience: base.patience * Math.max(PRESSURE.patienceMin, 1 - (w - 1) * PRESSURE.patience),
     };
     this.sim.difficulty = this.sim.director.rules = rules;
+  }
+  /** Lo que vale cada punto en esta partida. */
+  private weigh(): void {
+    this.tally.factor = SCORE.difficulty[this.state.difficulty] * (1 + (this.kit.lvl('avaricia') ? this.kit.v('avaricia', 'puntos') : 0));
   }
   /** La ficha de un enemigo, con lo que le toca en esta oleada. */
   toughen(def: EnemyDef): EnemyDef {
@@ -174,6 +186,7 @@ export class EndlessRun {
   }
   hear(e: SimEvent): void {
     if (e.type === 'playerHit') this.clean = false;
+    this.tally.hear(e);
     this.kit.hear(e);
   }
   /** Ha caído: aquí no se reaparece. */
@@ -186,8 +199,11 @@ export class EndlessRun {
   }
   private end(won: boolean): void {
     if (this.phase === 'fin') return;
+    const wave = this.cleared;
     this.phase = 'fin';
-    this.sim.emit({ type: 'endlessOver', won, wave: this.cleared });
+    this.over = wave;
+    this.won = won;
+    this.sim.emit({ type: 'endlessOver', won, wave });
   }
 
   // --- La marcha ----------------------------------------------------------------
@@ -195,6 +211,7 @@ export class EndlessRun {
   tick(): void {
     this.kit.tick();
     if (!this.sim.player.alive) return;
+    if (this.phase !== 'fin') this.tally.tick();
     switch (this.phase) {
       case 'calma':
         if (--this.wait <= 0) this.launch();
@@ -275,6 +292,7 @@ export class EndlessRun {
     const level = (this.state.boons[id] = this.kit.lvl(id) + 1);
     this.offer = [];
     this.sim.repique.gift = this.kit.charge;
+    this.weigh();
     this.sim.emit({ type: 'boon', id, level });
     this.settle();
   }

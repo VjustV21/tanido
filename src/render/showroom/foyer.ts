@@ -12,6 +12,7 @@ import { SKIN } from '../../sim/physics';
 import { Simulation } from '../../sim/sim';
 import type { Combo } from '../../ui/moves';
 import { FACE_BONES } from '../anim/face';
+import type { Pose } from '../anim/pose';
 import type { Skin } from '../clay';
 import { disposeScene } from '../dispose';
 import { Performer } from '../performer';
@@ -151,6 +152,10 @@ export class Foyer {
     const p = next.sim.player;
     p.yaw = p.prevYaw = this.yaw - 0.4 * (from || 1);
     this.backdrop.paint(next.who.accent.wall);
+  }
+  /** Cómo está plantado el señalado, además de su reposo. */
+  strike(pose: Partial<Pose> | null): void {
+    for (const a of this.actors) a.performer.rig.flourish = a === this.lead ? pose : null;
   }
   setMode(mode: FoyerMode): void {
     if (mode === this.mode) return;

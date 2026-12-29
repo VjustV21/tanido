@@ -13,6 +13,7 @@ export class EndlessHud {
   private readonly wave = el('div', 'cuenta');
   private readonly number = el('b');
   private readonly rest = el('span');
+  private readonly score = el('i');
   private readonly card = el('div', 'tarjeta');
   private readonly boss = el('div', 'jefe');
   private readonly name = el('b');
@@ -28,7 +29,7 @@ export class EndlessHud {
     bar.append(this.ghost, this.life);
     guard.append(this.guard);
     this.boss.append(this.name, bar, guard);
-    this.wave.append(this.number, this.rest);
+    this.wave.append(this.number, this.score, this.rest);
     this.root.append(this.wave, this.card, this.boss);
   }
 
@@ -44,6 +45,8 @@ export class EndlessHud {
   update(run: EndlessRun, dt: number): void {
     const trial = run.state.mode === 'jefes';
     write(this.number, trial ? stopwatch(run.state.time) : run.state.wave ? `Oleada ${run.state.wave}` : 'Sin Campana');
+    const { total, multiplier } = run.tally;
+    write(this.score, `${total.toLocaleString('es-ES')}${multiplier > 1 ? ` ×${String(multiplier).replace('.', ',')}` : ''}`);
     write(this.rest, run.phase === 'pelea' && !trial ? `Quedan ${run.left}` : '');
     this.wave.style.opacity = '1';
     this.cardLeft -= dt;
