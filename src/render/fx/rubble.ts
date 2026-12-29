@@ -15,9 +15,12 @@ const SCRATCH_LIFE = 3;
 const FADE = 0.9;
 const STEPS = 5;
 
-/** Forma de una marca: tramo de grieta, raya de filo, o tres garras. */
-const KIND = { grieta: 0, filo: 1, garra: 2 } as const;
+/** Forma de una marca: tramo de grieta, raya de filo, tres garras, gota de cera, paja suelta o polvo de tela. */
+const KIND = { grieta: 0, filo: 1, garra: 2, gota: 3, paja: 4, polvo: 5 } as const;
 type Kind = keyof typeof KIND;
+/** De qué está hecho quien recibe el golpe, y de qué el suelo. */
+export type Matter = 'cera' | 'bronce' | 'paja' | 'tela';
+export type Ground = 'piedra' | 'madera' | 'bronce' | 'cera';
 
 interface Mark {
   life: number;
@@ -61,21 +64,48 @@ void main(){ vL = iLook; vUv = uv; vec4 v = modelViewMatrix * instanceMatrix * v
 float h1(float n){ return fract(sin(n * 127.1) * 43758.5453); }
 float n1(float x){ float i = floor(x), f = fract(x); return mix(h1(i), h1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
 void main(){
-  float x = vUv.x - 0.5, y = vUv.y, seed = vL.w * 57.0, a, deep;
+  float x = vUv.x - 0.5, y = vUv.y, seed = vL.w * 57.0, a, deep = 0.0, cover = 0.86;
+  vec3 ink = vec3(0.007, 0.0065, 0.011);
   if (vL.z < 0.5) {
     float d = abs(x - (n1(y * 7.0 + seed) - 0.5) * 0.34) * 2.0, w = 0.3 + 0.3 * n1(y * 12.0 + seed * 3.0);
     a = smoothstep(w, w * 0.6, d); deep = smoothstep(w * 0.7, 0.0, d);
   } else if (vL.z < 1.5) {
     float d = abs(x) * 2.0, w = 0.35 + 0.45 * n1(y * 9.0 + seed);
     a = smoothstep(w, w * 0.4, d) * (0.55 + 0.45 * n1(y * 23.0 + seed)); deep = a;
-  } else {
+  } else if (vL.z < 2.5) {
     float bend = (y - 0.5) * (y - 0.5) * 0.3, d = 1.0;
     for (int i = -1; i <= 1; i++) d = min(d, abs(x - bend + 0.04 - float(i) * 0.29));
     float w = 0.085 * sin(y * 3.14159) * (0.6 + 0.6 * n1(y * 14.0 + seed));
     a = smoothstep(w, w * 0.3, d) * step(0.004, w); deep = a;
+  } else if (vL.z < 3.5) {
+    // Gota aplastada: borde redondo con bulto y brillo, y tres salpicaduras.
+    vec2 q = vec2(x, y - 0.5);
+    float g = atan(q.y, q.x), d = length(q) / (0.27 + 0.045 * sin(g * 3.0 + seed) + 0.03 * sin(g * 5.0 - seed * 2.0));
+    vec2 lean = q / 0.3;
+    for (int i = 0; i < 3; i++) {
+      float n = seed + float(i) * 7.3, t = h1(n) * 6.283, r = 0.03 + 0.035 * h1(n + 2.0);
+      vec2 s = q - vec2(cos(t), sin(t)) * (0.33 + 0.1 * h1(n + 1.0));
+      if (length(s) / r < d) { d = length(s) / r; lean = s / r; }
+    }
+    a = smoothstep(1.0, 0.86, d); cover = 0.95; deep = a * 0.35;
+    float edge = smoothstep(0.45, 0.95, d);
+    ink = vec3(0.33, 0.225, 0.175) * (0.72 + 0.5 * edge * dot(lean, vec2(-0.6, 0.7)));
+  } else if (vL.z < 4.5) {
+    // Briznas: nueve pajas caídas de cualquier manera.
+    vec2 q = vec2(x, y - 0.5); a = 0.0;
+    for (int i = 0; i < 9; i++) {
+      float n = seed + float(i) * 3.7, t = h1(n) * 6.283, l = 0.05 + 0.07 * h1(n + 3.0);
+      vec2 s = q - vec2(h1(n + 1.0) - 0.5, h1(n + 2.0) - 0.5) * 0.74, u = vec2(cos(t), sin(t));
+      a = max(a, smoothstep(0.013, 0.006, abs(dot(s, vec2(-u.y, u.x)))) * step(abs(dot(s, u)), l) * (0.7 + 0.3 * h1(n + 4.0)));
+    }
+    cover = 0.9; ink = vec3(0.31, 0.17, 0.085);
+  } else {
+    vec2 q = vec2(x, y - 0.5);
+    float d = length(q) * 2.0 + (n1(x * 9.0 + seed) + n1(y * 9.0 - seed) - 1.0) * 0.4;
+    a = smoothstep(0.95, 0.1, d); cover = 0.32; ink = vec3(0.2, 0.155, 0.215);
   }
   a *= vL.x * exp(-vFar * 0.018);
-  gl_FragColor = vec4(vec3(0.007, 0.0065, 0.011) * a * 0.86 + uHeat * vec3(1.0, 0.4 + 0.5 * vL.y, 0.25 + 0.5 * vL.y) * deep * vL.y * a * 0.8, a * 0.86);
+  gl_FragColor = vec4(ink * a * cover + uHeat * vec3(1.0, 0.4 + 0.5 * vL.y, 0.25 + 0.5 * vL.y) * deep * vL.y * a * 0.8, a * cover);
 }`,
     });
     this.mesh = new InstancedMesh(geo, mat, MAX_MARKS);
@@ -140,6 +170,8 @@ export class Rubble {
   get count(): number {
     return this.marks.count;
   }
+  /** De qué es el suelo en un punto. Lo pone quien conoce el nivel. */
+  under: (at: Vec3) => Ground = () => 'piedra';
 
   /** Tramo de marca entre dos puntos del suelo. */
   private stroke(kind: Kind, x0: number, z0: number, x1: number, z1: number, y: number, width: number, life: number, heat: number, wait = 0): void {
@@ -150,25 +182,38 @@ export class Rubble {
 
   /**
    * Un golpe contra el suelo: `radius` manda en lo que se abre y en lo que salta. `heavy` levanta losas.
-   * `solid` dice si hay suelo en un punto: una grieta no sigue por el aire más allá del borde.
+   * `solid` dice si hay suelo en un punto: una grieta no sigue por el aire más allá del borde. Cada suelo se
+   * rompe como lo que es: la madera se abre en rajas rectas, el bronce se raya y la cera salpica.
    */
   smash(at: Vec3, radius: number, yaw: number, heavy = true, heat = 1, solid: (x: number, z: number) => boolean = () => true): void {
+    const ground = this.under(at);
     const arms = Math.round(4 + radius);
+    if (ground === 'cera') {
+      for (let i = 0; i < arms + 2; i++) {
+        const a = yaw + i * 2.4;
+        const r = radius * (0.1 + 0.6 * Math.random());
+        const [x, z] = [at.x + Math.sin(a) * r, at.z + Math.cos(a) * r];
+        if (solid(x, z)) this.blot(x, at.y, z, a, 0.3 + Math.random() * 0.25 + radius * 0.06, 1.2, SCAR_LIFE, heat * 0.5, 0.05 + Math.random() * 0.12);
+      }
+      return;
+    }
+    const straight = ground === 'piedra' ? 1 : ground === 'madera' ? 0.22 : 0.05;
     for (let i = 0; i < arms; i++) {
       let a = yaw + (i / arms) * Math.PI * 2 + (Math.random() - 0.5) * 0.7;
       let { x, z } = at;
       const len = (radius * (0.4 + Math.random() * 0.45)) / STEPS;
       for (let k = 0; k < STEPS; k++) {
-        a += (Math.random() - 0.5) * 1.2;
+        a += (Math.random() - 0.5) * 1.2 * straight;
         const nx = x + Math.sin(a) * len;
         const nz = z + Math.cos(a) * len;
         if (!solid(nx, nz)) break;
-        this.stroke('grieta', x - Math.sin(a) * len * 0.08, z - Math.cos(a) * len * 0.08, nx, nz, at.y, 0.36 * (1 - k / (STEPS + 0.8)) * (0.7 + radius * 0.12), SCAR_LIFE, heat, (k / STEPS) * 0.07);
+        this.stroke(ground === 'bronce' ? 'filo' : 'grieta', x - Math.sin(a) * len * 0.08, z - Math.cos(a) * len * 0.08, nx, nz, at.y, (ground === 'piedra' ? 0.36 : ground === 'madera' ? 0.2 : 0.07) * (1 - k / (STEPS + 0.8)) * (0.7 + radius * 0.12), SCAR_LIFE, heat, (k / STEPS) * 0.07);
         x = nx;
         z = nz;
       }
     }
-    if (heavy) {
+    if (ground === 'bronce') return;
+    if (heavy && ground === 'piedra') {
       for (let i = 0; i < Math.round(radius * 1.6); i++) {
         const a = Math.random() * 6.283;
         const r = radius * (0.16 + Math.random() * 0.22);
@@ -181,7 +226,36 @@ export class Rubble {
         o.m.compose(this.v.set(at.x + Math.sin(a) * r, at.y - 0.01, at.z + Math.cos(a) * r), this.q, this.s.set(w, w * 0.8, w)).multiply(this.m2.makeRotationY(a));
       }
     }
-    this.toss(at, Math.round((4 + radius * 3) * (heavy ? 1 : 0.45)), radius * 0.35, 3.4 + radius * 0.7, 0.09 + radius * 0.012);
+    this.toss(at, Math.round((4 + radius * 3) * (heavy && ground === 'piedra' ? 1 : 0.45)), radius * 0.35, 3.4 + radius * 0.7, 0.09 + radius * 0.012);
+  }
+
+  /** Mancha redonda, estirada `long` veces a lo largo de `yaw`. */
+  private blot(x: number, y: number, z: number, yaw: number, size: number, long: number, life: number, heat: number, wait: number, kind: Kind = 'gota'): void {
+    this.m.makeRotationY(yaw).scale(this.s.set(size, 1, size * long)).setPosition(x, y + 0.013, z);
+    this.marks.add(kind, this.m, life, heat, wait);
+  }
+  /**
+   * Lo que deja en el suelo quien recibe un golpe hacia `yaw`: la cera gotea y cuaja, el bronce salta en
+   * chispas que rayan, la paja se desparrama y la tela suelta polvo. `floor` da la altura del suelo, si lo hay.
+   */
+  stain(of: Matter, at: Vec3, yaw: number, big: boolean, floor: (x: number, z: number) => number | null): void {
+    const n = of === 'cera' ? (big ? 3 : 1) : of === 'bronce' && big ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const a = yaw + (Math.random() - 0.5) * 1.3;
+      const r = (of === 'paja' || of === 'tela' ? 0.15 : 0.45) + Math.random() * (big ? 0.9 : 0.4);
+      const [x, z] = [at.x + Math.sin(a) * r, at.z + Math.cos(a) * r];
+      const y = floor(x, z);
+      if (y === null) continue;
+      // Tarda en caer lo que tarda en caer.
+      const wait = Math.sqrt(Math.max(0, at.y - y) / 10) * 0.8;
+      if (of === 'cera') this.blot(x, y, z, a, (big ? 0.3 : 0.2) + Math.random() * 0.16, 1.3 + Math.random() * 0.4, SCAR_LIFE, 0.35, wait);
+      else if (of === 'paja') this.blot(x, y, z, a, big ? 1.05 : 0.7, 1, SCAR_LIFE, 0, wait, 'paja');
+      else if (of === 'tela') this.blot(x, y, z, a, big ? 1.3 : 0.8, 1.2, SCRATCH_LIFE, 0, wait * 0.5, 'polvo');
+      else {
+        const l = 0.14 + Math.random() * (big ? 0.3 : 0.14);
+        this.stroke('filo', x, z, x + Math.sin(a) * l, z + Math.cos(a) * l, y, 0.045, SCRATCH_LIFE, 1, wait * 0.4);
+      }
+    }
   }
 
   /** Raya de un filo que roza el suelo. */

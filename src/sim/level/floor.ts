@@ -1,6 +1,6 @@
 import type { Solid, Surface } from './types';
 
-/** Qué hay bajo unos pies en (x, y, z): la cara de arriba más alta que quede a mano. Solo la usa el sonido de los pasos. */
+/** Qué hay bajo unos pies en (x, y, z): la cara de arriba más alta que quede a mano. La usan el sonido de los pasos y las marcas de los golpes. */
 export function floorAt(solids: readonly Solid[], x: number, y: number, z: number): Surface | null {
   let best: Surface | null = null;
   let top = y - 0.7;

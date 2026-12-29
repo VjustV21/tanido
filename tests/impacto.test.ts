@@ -118,6 +118,36 @@ describe('marcas y partículas', () => {
     r.update(1 / 60);
     expect(r.count).toBe(0);
   });
+  it('cada material deja lo suyo en el suelo, solo donde lo hay, y se borra', () => {
+    const added = (r: Rubble): string[] => {
+      const seen: string[] = [];
+      const marks = (r as unknown as { marks: { add(kind: string, ...a: unknown[]): void } }).marks;
+      const own = marks.add.bind(marks);
+      marks.add = (kind, ...a) => (seen.push(kind), own(kind, ...a));
+      return seen;
+    };
+    for (const [of, kind] of [['cera', 'gota'], ['bronce', 'filo'], ['paja', 'paja'], ['tela', 'polvo']] as const) {
+      const r = new Rubble(new Scene(), new Color());
+      const seen = added(r);
+      r.stain(of, { x: 0, y: 1, z: 0 }, 0, true, () => null);
+      expect(seen, of).toEqual([]);
+      r.stain(of, { x: 0, y: 1, z: 0 }, 0, true, () => 0);
+      expect(new Set(seen), of).toEqual(new Set([kind]));
+      for (let t = 0; t < SCAR_LIFE + 1; t += 1 / 60) r.update(1 / 60);
+      expect(r.count, of).toBe(0);
+      for (let i = 0; i < 900; i++) r.stain(of, { x: 0, y: 1, z: 0 }, i, true, () => 0);
+      r.update(1 / 60);
+      expect(r.count, of).toBeLessThanOrEqual(MAX_MARKS);
+    }
+    // Y un mazazo rompe cada suelo como lo que es.
+    for (const [ground, kind] of [['piedra', 'grieta'], ['madera', 'grieta'], ['bronce', 'filo'], ['cera', 'gota']] as const) {
+      const r = new Rubble(new Scene(), new Color());
+      const seen = added(r);
+      r.under = () => ground;
+      r.smash(at, 3, 0);
+      expect(new Set(seen), ground).toEqual(new Set([kind]));
+    }
+  });
   it('miles de chispas reutilizan siempre las mismas', () => {
     const p = new Particles(new Scene());
     const inner = p as unknown as { live: object[]; spare: object[] };

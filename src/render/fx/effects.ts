@@ -5,7 +5,7 @@ import type { SimEvent } from '../../sim/events';
 import type { Tones } from '../look';
 import { PAL } from '../palette';
 import { Particles } from './particles';
-import { Rubble } from './rubble';
+import { Rubble, type Matter } from './rubble';
 
 const HOT = new Color(1.6, 0.95, 0.6);
 /** Coral de los Mudos y del peligro. El de cada personaje viene en `Tones`. */
@@ -16,10 +16,11 @@ const WHITE = new Color(1.7, 1.5, 1.2);
 const STRAW = new Color(0.62, 0.47, 0.26);
 const WAX = new Color(1.15, 0.82, 0.42);
 /** De qué está hecho quien recibe: salta bronce, cera o paja. */
-type Matter = 'cera' | 'bronce' | 'paja' | 'tela';
 const MATTER: Partial<Record<EnemyId, Matter>> = {
   pabilo: 'cera', goteron: 'cera', madre: 'cera', celador: 'bronce', sacristan: 'bronce', campanero: 'bronce', campanilla: 'bronce', metronomo: 'bronce', muneco: 'paja', muneco_blindado: 'bronce', polilla: 'tela',
 };
+/** Qué salta con este golpe: de una guardia, siempre bronce. */
+export const matterOf = (e: Extract<SimEvent, { type: 'hit' }>): Matter => (e.reaction === 'guardia' ? 'bronce' : (MATTER[e.kind ?? 'pabilo'] ?? 'cera'));
 const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.4);
 
 interface Flare {
@@ -125,7 +126,7 @@ export class Effects {
         const blocked = e.reaction === 'guardia';
         // Diez golpes en el mismo instante no pueden ser diez fogonazos.
         const k = 1 / (1 + Math.max(0, this.crowd++ - 1) * 0.5);
-        this.chip(e, blocked ? 'bronce' : (MATTER[e.kind ?? 'pabilo'] ?? 'cera'), big, k);
+        this.chip(e, matterOf(e), big, k);
         if (this.lash !== null) {
           this.lashHit(e.yaw + this.lash, big, blocked, k);
           this.blow(e, 1);

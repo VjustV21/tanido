@@ -1,14 +1,16 @@
 import { Group, Vector3, type Camera, type Object3D } from 'three';
-import { damp } from '../core/math';
+import { damp, type Vec3 } from '../core/math';
 import { ticks } from '../core/time';
 import { attackById } from '../sim/combat/arsenal';
 import type { Enemy } from '../sim/enemies/enemy';
 import type { SimEvent } from '../sim/events';
+import { floorAt } from '../sim/level/floor';
 import type { Player } from '../sim/player/player';
 import type { BodyRig } from './bodyRig';
 import { disposeScene } from './dispose';
 import { ContactShadows } from './fx/contact';
-import { Effects, type FeelSink } from './fx/effects';
+import { Effects, matterOf, type FeelSink } from './fx/effects';
+import type { Ground } from './fx/rubble';
 import { Scarf } from './fx/scarf';
 import { Trail } from './fx/trail';
 import type { Flair, Look, Lounge } from './look';
@@ -61,6 +63,7 @@ export class Performer {
     scene.add(group);
     this.rig = look.rig(group);
     this.fx = new Effects(group, feel, look.tones);
+    this.fx.rubble.under = (at) => this.ground(at);
     this.rig.connect(this.fx, (cue) => this.onCue(cue));
     this.trail = new Trail(group);
     this.shadows = new ContactShadows(group, 4);
@@ -75,13 +78,25 @@ export class Performer {
     this.lounge = this.look.lounge?.(this.group, this.rig, (sound) => this.onCue(sound)) ?? null;
   }
 
+  private who: Player | null = null;
+  /** De qué es el suelo que pisa: la cera derramada tapa lo que haya debajo. */
+  private ground(at: Vec3): Ground {
+    if (!this.who) return 'piedra';
+    const { wax, level } = this.who.sim;
+    if (wax.grip(at) < 1) return 'cera';
+    const floor = floorAt(level.solids, at.x, at.y, at.z);
+    return floor === 'madera' || floor === 'bronce' ? floor : 'piedra';
+  }
+
   onEvent(e: SimEvent, p: Player): void {
+    this.who = p;
     this.rig.onEvent(e);
     this.fx.onEvent(e);
     this.flair?.onEvent(e, p);
     this.wound(e, p);
   }
 
+  private stains = 0;
   /** Lo que cada golpe le hace al suelo. */
   private wound(e: SimEvent, p: Player): void {
     const { rubble } = this.fx;
@@ -93,6 +108,14 @@ export class Performer {
     } else if (e.type === 'hit' && e.attack && p.grounded && attackById(e.attack).weapon === 'trigo') {
       // Los gatos se llevan por delante también las losas.
       if (Math.abs(e.pos.y - p.pos.y) < 1.7) rubble.claw(this.tmp.set(e.pos.x, p.pos.y, e.pos.z), e.yaw + (Math.random() - 0.5) * 0.9, 0.5 + Math.random() * 0.25);
+    }
+    // Lo que salta de la víctima acaba en el suelo. En un barrido contra veinte, basta con unas pocas.
+    if (e.type === 'hit' && this.stains++ < 4) {
+      const { physics } = p.sim;
+      rubble.stain(matterOf(e), e.pos, e.yaw, e.power !== 'ligero', (x, z) => {
+        const hit = physics.raycast(x, e.pos.y, z, 0, -1, 0, 4);
+        return hit && e.pos.y - hit.dist;
+      });
     }
   }
   /** Un filo que va a ras de suelo lo raya por donde pasa. */
@@ -111,6 +134,7 @@ export class Performer {
     const { alpha, dt, sdt, rank = 0, ringing = false, enemies = [], drawn = NOBODY } = f;
     const { rig, fx, tmp, look } = this;
     this.clock += sdt;
+    this.stains = 0;
     rig.heat = damp(rig.heat, rank * 0.22 + (ringing ? 1.8 : 0), 5, dt);
     fx.rank = rank;
     fx.repique = ringing;
