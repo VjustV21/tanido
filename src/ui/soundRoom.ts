@@ -1,9 +1,12 @@
 import type { AudioEngine } from '../audio/audio';
-import { FORCES, MATERIALS, type Material } from '../audio/blows';
+import { FORCES, MATERIALS, STEPS, type Floor, type Material } from '../audio/blows';
 import { LAYER_NAMES } from '../audio/layers';
 import { SOUNDS, type SoundName } from '../audio/synth';
+import { CAST } from '../characters';
 import { WEAPONS } from '../sim/combat/arsenal';
 import type { WeaponId } from '../sim/combat/types';
+import type { EnemyId } from '../sim/enemies/defs';
+import type { SimEvent } from '../sim/events';
 import { el } from './dom';
 
 /** Dónde se pone lo que suena, en metros respecto a quien escucha. */
@@ -73,6 +76,10 @@ export class SoundRoom {
     this.root.append(head, tools, this.body);
 
     const strike = (who: WeaponId | 'oso', force: (typeof FORCES)[number]) => (): void => this.audio.rehearse(who, { force }, this.material, this.at);
+    const materials = (who: WeaponId | 'oso') => (): void => {
+      this.quiet();
+      MATERIALS.forEach((m, i) => this.later(i * 1100, () => this.audio.rehearse(who, { force: 'ligero' }, m, this.at)));
+    };
     const row = (who: WeaponId | 'oso', all: readonly (typeof FORCES)[number][]): HTMLElement[] => [
       ...all.map((f) => this.button(cap(f), strike(who, f))),
       this.button('Comparar en fila', () => {
@@ -85,20 +92,45 @@ export class SoundRoom {
       }),
     ];
     const three = FORCES.slice(0, 3);
-    this.group('Pano, la Pala: fuerza', row('pala', three));
-    this.group('Pano, los puños: fuerza', row('manos', three));
-    this.group('Pano, el aura de Oso', [this.button('Definitiva: el rugido', strike('oso', 'definitiva')), ...row('oso', three)]);
-    this.group('Contra cada material', (['pala', 'manos', 'oso'] as const).map((who) => this.button(`${{ pala: 'Pala', manos: 'Puños', oso: 'Oso' }[who]}: los cinco en fila`, () => {
-      this.quiet();
-      MATERIALS.forEach((m, i) => this.later(i * 1100, () => this.audio.rehearse(who, { force: 'ligero' }, m, this.at)));
-    })));
-    for (const w of ['pala', 'manos'] as const) {
-      this.group(`Ataques de ${w === 'pala' ? 'la Pala' : 'los puños'}`, Object.values(WEAPONS[w].attacks).map((a) => this.button(a.name, () => this.audio.rehearse(w, { id: a.id }, this.material, this.at))));
+    for (const c of Object.values(CAST)) {
+      const [a, b] = c.def.weapons;
+      this.chapter(c.def.name);
+      this.group('Definitiva', [this.button(c.text.ultimate ?? 'Repique', strike(a, 'definitiva'))]);
+      for (const w of [a, b]) {
+        this.group(`${WEAPONS[w].name}: fuerza y material`, [...row(w, three), this.button('Los cinco materiales en fila', materials(w))]);
+        this.group(`${WEAPONS[w].name}: sus ataques`, Object.values(WEAPONS[w].attacks).map((x) => this.button(x.name, () => this.audio.rehearse(w, { id: x.id }, this.material, this.at))));
+      }
+      if (c.def.id === 'pano') this.group('Con el aura de Oso', [...row('oso', three), this.button('Los cinco materiales en fila', materials('oso'))]);
     }
+    this.chapter('De todos');
+    const pos = (): { x: number; y: number; z: number } => this.at;
+    const say = (...all: SimEvent[]) => (): void => {
+      for (const e of all) this.audio.onEvent(e);
+      this.audio.flush();
+    };
+    this.group('Pasos', (Object.keys(STEPS) as Floor[]).filter((f) => f !== 'muro' && f !== 'columna').map((f) => this.button({ losa: 'Losa', roca: 'Roca', madera: 'Madera', teja: 'Teja', bronce: 'Bronce', cera: 'Cera' }[f as 'losa'], () => {
+      this.quiet();
+      for (let i = 0; i < 4; i++) this.later(i * 300, () => this.audio.stepOn(f));
+    })));
+    this.group('Defensa', [
+      this.button('Esquiva', () => say({ type: 'dodge', pos: pos(), yaw: 0, air: false })()),
+      this.button('Esquiva perfecta', () => say({ type: 'perfect', pos: pos() })()),
+      this.button('Parada perfecta', () => say({ type: 'parry', pos: pos() })()),
+      this.button('Daño recibido', () => say({ type: 'playerHit', pos: pos(), yaw: 0, damage: 10, staggered: false })()),
+      this.button('Daño que tambalea', () => say({ type: 'playerHit', pos: pos(), yaw: 0, damage: 30, staggered: true })()),
+    ]);
+    const fall = (kind: EnemyId): SimEvent => ({ type: 'death', enemyId: 0, kind, pos: this.at, yaw: 0, last: false });
+    this.group('Muerte de enemigos', [
+      this.button('De cera', () => say(fall('pabilo'))()), this.button('De bronce', () => say(fall('celador'))()), this.button('De tela', () => say(fall('polilla'))()),
+      this.button('Diez a la vez', () => say(...Array.from({ length: 10 }, (_, i) => fall((['pabilo', 'celador', 'polilla'] as const)[i % 3]!)))()),
+    ]);
     this.group('Capas sueltas', LAYER_NAMES.map((n) => this.button(n, () => this.audio.solo(n, this.at))));
     this.group('Los demás sonidos', (Object.keys(SOUNDS) as SoundName[]).sort((a, b) => a.localeCompare(b, 'es')).map((n) => this.button(n, () => this.audio.play(n, { at: this.at }))));
   }
 
+  private chapter(title: string): void {
+    this.body.append(el('h2', 'capitulo', title));
+  }
   private group(title: string, items: readonly HTMLElement[]): void {
     const g = el('div', 'grupo');
     g.append(el('h3', '', title), ...items);

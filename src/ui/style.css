@@ -94,6 +94,7 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 .sala-sonido h2, .sala-sonido h3 { margin: 0; font-family: var(--titulo); font-weight: 400; color: var(--bronce); }
 .sala-sonido h2 { font-size: 1.6em; }
 .sala-sonido h3 { flex-basis: 100%; font-size: 1.1em; }
+.sala-sonido .capitulo { margin-top: 10px; border-bottom: 1px solid rgba(194, 144, 79, .4); }
 .mandos-sonido { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
 .sala-sonido .cuerpo { overflow-y: auto; display: grid; gap: 16px; align-content: start; padding-right: 6px; }
 .sala-sonido .grupo { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -51,7 +51,7 @@ const belch = (len: number, pitch: readonly [number, number, number], mouth: rea
  * Maullido: una voz de garganta corta que abre la boca y la cierra, «mi-a-u». Los formantes se deslizan
  * por `mouth`, y `pitch` es la curva del tono: con eso basta para que cada gato tenga la suya.
  */
-const meow = (len: number, pitch: readonly [number, number, number], mouth: readonly [number, number], rasp: number) => (): Voice => {
+export const meow = (len: number, pitch: readonly [number, number, number], mouth: readonly [number, number], rasp: number) => (): Voice => {
   let phase = 0;
   let last = 0;
   const lp = lowNoise();

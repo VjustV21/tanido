@@ -1,8 +1,10 @@
+import { ticks } from '../core/time';
+import type { EnemyId } from '../sim/enemies/defs';
 import { attackById } from '../sim/combat/arsenal';
 import type { WeaponId } from '../sim/combat/types';
 import type { SimEvent } from '../sim/events';
-import { BEAR, BLOWS, Deck, ROAR, ROAR_AT, forceOf, materialOf, strike, type BlowVoice, type Force, type Material, type Part, type Strike } from './blows';
-import { LAYERS as SHEETS, LAYER_NAMES, VARIANTS, drawLayer, renderLayer, type LayerDef, type LayerName, type Sheet } from './layers';
+import { BEAR, BLOWS, DEATHS, Deck, ONI, ROAR, ROAR_AT, SHOT, SHOT_ECHO, STEPS, WEIGHT, forceOf, layersFor, madeOf, materialOf, strike, type BlowVoice, type Floor, type Force, type Material, type Part, type Strike } from './blows';
+import { LAYERS as SHEETS, VARIANTS, drawLayer, renderLayer, type LayerDef, type LayerName, type Sheet } from './layers';
 import { Music } from './music';
 import { COMBAT, LAYERS, REGION_SCORES, mix } from './score';
 import { PRIORITY, VoicePool, type Sounding } from './pool';
@@ -44,6 +46,8 @@ interface Struck {
   material: Material | null;
   ground: boolean;
   at: Place;
+  /** Los ecos del Repique y lo que choca de rebote suenan detrás del golpe, no encima. */
+  soft?: boolean;
 }
 
 /** Motor de sonido: capas pregeneradas, reverberación de nave de piedra y compresor final. */
@@ -65,14 +69,20 @@ export class AudioEngine {
   private room!: GainNode;
   private wet!: GainNode;
   private readonly bank = new Map<SoundName, AudioBuffer>();
-  private readonly last = new Map<SoundName, number>();
+  private readonly last = new Map<string, number>();
   private readonly pool = new VoicePool();
   private readonly deck = new Deck();
   private readonly sheets = new Map<string, AudioBuffer>();
   private priority: number = PRIORITY.resto;
-  /** El aire del ataque en marcha: si algo lo corta antes de llegar, se calla. */
-  private windup: { voices: Sounding[]; contact: number } | null = null;
+  /** El aire del ataque en marcha, golpe a golpe: si algo lo corta antes de llegar, se calla. */
+  private windup: { voices: Sounding[]; contact: number }[] = [];
+  /** Los que han caído en este tick. */
+  private fallen: { kind: EnemyId; at: Place }[] = [];
+  /** Qué se está pisando. Lo dice quien lleva la partida. */
+  floor: () => Floor = () => 'losa';
   private struck: Struck[] = [];
+  /** El último golpe que ha sonado. */
+  private blow = { at: -1, rank: 0 };
   private bear = false;
   private attack: string | undefined;
   /** La sala de sonido pide música para oír cómo se aparta. */
@@ -150,23 +160,34 @@ export class AudioEngine {
     this.setCombat(this.state.rank, this.state.fighting, this.state.repique);
     this.brew();
   }
-  /** Prepara todas las capas a ratos de 3 ms, para no parar el juego. La que haga falta antes se hace en el momento. */
+  private readonly todo: { name: LayerName; v: number }[] = [];
+  private brewing = false;
+  /** Lo que necesitan estas armas, por delante de lo que quedara. Se llama al elegir personaje, antes incluso de haber sonido. */
+  prepare(weapons: readonly WeaponId[]): void {
+    const wanted = layersFor(weapons).flatMap((name) => Array.from({ length: VARIANTS }, (_, v) => ({ name, v })));
+    this.todo.splice(0, this.todo.length, ...wanted.filter(({ name, v }) => !this.sheets.has(name + v)));
+    this.brew();
+  }
+  /** Hace las capas pedidas a ratos de 3 ms, para no parar el juego. La que haga falta antes se hace en el momento. */
   private brew(): void {
-    const todo = LAYER_NAMES.flatMap((name) => Array.from({ length: VARIANTS }, (_, v) => ({ name, v })));
-    let now: ReturnType<typeof drawLayer> | null = null;
+    if (this.brewing || !this.ctx || !this.todo.length) return;
+    this.brewing = true;
+    let now: { key: string; made: ReturnType<typeof drawLayer> } | null = null;
     const work = (): void => {
       const from = performance.now();
-      while (todo.length && performance.now() - from < 3) {
-        const { name, v } = todo[0]!;
-        if (this.sheets.has(name + v)) {
-          todo.shift();
-          now = null;
+      while (this.todo.length && performance.now() - from < 3) {
+        const { name, v } = this.todo[0]!;
+        const key = name + v;
+        if (this.sheets.has(key)) {
+          this.todo.shift();
           continue;
         }
-        const r = (now ??= drawLayer(name, v, this.ctx!.sampleRate)).next();
-        if (r.done) this.keep(name + v, r.value);
+        if (now?.key !== key) now = { key, made: drawLayer(name, v, this.ctx!.sampleRate) };
+        const r = now.made.next();
+        if (r.done) this.keep(key, r.value);
       }
-      if (todo.length) setTimeout(work, 12);
+      this.brewing = this.todo.length > 0;
+      if (this.brewing) setTimeout(work, 12);
     };
     work();
   }
@@ -375,7 +396,7 @@ export class AudioEngine {
     return this.spread(parts, this.deck.shade(), at, delay);
   }
   private spread(parts: readonly Part[], shade: { rate: number; gain: number }, at?: Place, delay = 0, skip = 0): Sounding[] {
-    const stand = this.stand(at, this.lane.dry, shade.gain);
+    const stand = this.stand(at, this.priority === PRIORITY.aviso ? this.fxBus : this.lane.dry, shade.gain);
     if (!stand) return [];
     return parts.flatMap((p) => {
       const d: LayerDef = SHEETS[p.layer];
@@ -396,8 +417,9 @@ export class AudioEngine {
     this.hushes++;
     this.hushSax(0.05);
     this.pool.stop(0.04);
-    this.windup = null;
+    this.windup = [];
     this.struck = [];
+    this.fallen = [];
     const { ctx } = this;
     if (!ctx) return;
     const { dry, wet } = this.lane;
@@ -431,10 +453,21 @@ export class AudioEngine {
 
   // --- Golpes por capas ---------------------------------------------------------
 
-  /** Quién suena ahora por capas; `null`, un arma que aún va con las voces de siempre. */
-  private blowOf(w: WeaponId): BlowVoice | null {
-    const own = BLOWS[w];
-    return own ? (this.bear ? BEAR : own) : null;
+  private blowOf(w: WeaponId): BlowVoice {
+    return this.bear ? BEAR : BLOWS[w];
+  }
+  /** Una capa suelta. Con `once`, varias iguales en el mismo instante son una. */
+  private lone(part: Part, o: { at?: Place; gain?: number; rate?: number; delay?: number; once?: number } = {}): Sounding[] {
+    if (!this.ctx) return [];
+    const now = this.ctx.currentTime + (o.delay ?? 0);
+    if (o.once && Math.abs(now - (this.last.get(part.layer) ?? -9)) < o.once) return [];
+    if (o.once) this.last.set(part.layer, now);
+    return this.sheaf([{ layer: part.layer, gain: part.gain * (o.gain ?? 1), rate: part.rate * (o.rate ?? 1) }], o.at, o.delay);
+  }
+  /** Un disparo de Última y la calle que lo devuelve. */
+  private shoot(force: Strike['force'], o: { at?: Place; gain?: number; rate?: number } = {}): void {
+    this.lone(SHOT[force], o);
+    this.lone(SHOT_ECHO[force], { ...o, once: 0.2 });
   }
   /** El aire se adelanta para llegar a lo más alto justo en el contacto. */
   private breeze(voice: BlowVoice, force: Strike['force'], contact: number, at?: Place): Sounding[] {
@@ -446,19 +479,24 @@ export class AudioEngine {
     return this.spread([air], shade, at, Math.max(0, lead), Math.max(0, -lead) * rate);
   }
   private wind(voice: BlowVoice, id: string, force: Strike['force']): void {
-    const contact = contactOf(id);
-    if (!contact || !this.ctx) return;
-    const voices = this.breeze(voice, force, contact);
-    if (id === 'ph1') {
-      const dug = this.play('dig', { delay: 0.11, gain: 0.8 });
-      if (dug) voices.push(dug);
+    if (!this.ctx) return;
+    const def = attackById(id);
+    // En una serie, un silbido por golpe; el último, si es más fuerte, lo dice.
+    for (const h of def.hits) {
+      const contact = ticks(h.from ?? def.startup) / 60;
+      if (!contact) continue;
+      const voices = this.breeze(voice, def.hits.length > 1 ? forceOf(id, h.power) : force, contact);
+      if (id === 'ph1') {
+        const dug = this.play('dig', { delay: 0.11, gain: 0.8 });
+        if (dug) voices.push(dug);
+      }
+      this.windup.push({ voices, contact: this.ctx.currentTime + contact });
     }
-    this.windup = { voices, contact: this.ctx.currentTime + contact };
   }
   /** Algo ha cortado el ataque: si aún no había llegado, su aire se calla. */
   private unwind(): void {
-    if (this.windup && this.ctx && this.ctx.currentTime < this.windup.contact - 0.03) for (const v of this.windup.voices) v.stop(0.04);
-    this.windup = null;
+    for (const w of this.windup) if (this.ctx && this.ctx.currentTime < w.contact - 0.03) for (const v of w.voices) v.stop(0.04);
+    this.windup = [];
   }
   /**
    * Fin del tick: lo que ha pegado a la vez suena como un solo golpe, en medio de todos. `bear`: si el oso sigue fuera;
@@ -466,6 +504,7 @@ export class AudioEngine {
    */
   flush(bear = this.bear): void {
     this.bear = bear;
+    this.mourn();
     const all = this.struck;
     if (!all.length) return;
     this.struck = [];
@@ -474,9 +513,39 @@ export class AudioEngine {
     const mean = (k: 'x' | 'y' | 'z'): number => all.reduce((n, s) => n + (s.at[k] ?? 0), 0) / all.length;
     const materials = all.flatMap((s) => s.material ?? []);
     this.priority = PRIORITY.golpe;
-    this.sheaf(strike(all[0]!.voice, { force, materials, ground: all.some((s) => s.ground), count: materials.length }), { x: mean('x'), y: mean('y'), z: mean('z') });
+    // Una onda cruza a veinte en veinte ticks seguidos: también eso es un golpe, el primero, y los demás van detrás.
+    const now = this.ctx?.currentTime ?? 0;
+    const rank = order.indexOf(force);
+    const trailing = now - this.blow.at < 0.055 && rank <= this.blow.rank;
+    this.blow = { at: now, rank: trailing ? this.blow.rank : rank };
+    const quiet = (all.every((s) => s.soft) ? 0.5 : 1) * (trailing ? 0.4 : 1);
+    this.sheaf(strike(all[0]!.voice, { force, materials, ground: all.some((s) => s.ground), count: materials.length }).slice(0, trailing ? 2 : 3).map((p) => ({ ...p, gain: p.gain * quiet })), { x: mean('x'), y: mean('y'), z: mean('z') });
     this.priority = PRIORITY.resto;
-    if (force === 'remate') this.duck('remate');
+    if (force === 'remate' && !trailing) this.duck('remate');
+  }
+  /** Los caídos del tick: una voz por materia, en medio de los suyos. */
+  private mourn(): void {
+    const all = this.fallen;
+    if (!all.length) return;
+    this.fallen = [];
+    for (const m of ['bronce', 'cera', 'tela'] as const) {
+      const mine = all.filter((f) => madeOf(f.kind) === m);
+      if (!mine.length) continue;
+      const mean = (k: 'x' | 'y' | 'z'): number => mine.reduce((n, f) => n + (f.at[k] ?? 0), 0) / mine.length;
+      this.lone(DEATHS[m], { at: { x: mean('x'), y: mean('y'), z: mean('z') }, gain: 1 + Math.min(0.4, Math.log2(mine.length) * 0.12) });
+    }
+  }
+  /** La definitiva de cada uno. */
+  private climax(who: 'oso' | 'repique' | 'eructo' | 'oni'): void {
+    if (who === 'oso') return this.roar();
+    if (who === 'oni') {
+      this.play('inhala', { gain: 0.7, rate: 0.8 });
+      this.sheaf(ONI, undefined, 0.12);
+      return this.duck('definitiva', 0.12);
+    }
+    this.play(who === 'repique' ? 'burst' : 'eructazo');
+    this.sheaf(WEIGHT);
+    this.duck('definitiva');
   }
   private roar(delay = 0): void {
     this.play('inhala', { gain: 0.8, rate: 1.4, delay });
@@ -489,15 +558,16 @@ export class AudioEngine {
   /** Un golpe entero, con su aire delante. `id`: un ataque de verdad, con sus tiempos. */
   rehearse(who: WeaponId | 'oso', what: { id: string } | { force: Force }, material: Material, at?: Place): void {
     const voice = who === 'oso' ? BEAR : BLOWS[who];
-    if (!voice) return;
     this.priority = PRIORITY.golpe;
-    if ('force' in what && what.force === 'definitiva') this.roar();
+    if ('force' in what && what.force === 'definitiva') this.climax(who === 'barra' || who === 'trigo' ? 'eructo' : who === 'penultima' || who === 'ultima' ? 'oni' : who === 'oso' || who === 'pala' || who === 'manos' ? 'oso' : 'repique');
     else {
       const id = 'id' in what ? what.id : undefined;
       const force = 'id' in what ? forceOf(what.id, attackById(what.id).hits[0]!.power) : (what.force as Strike['force']);
       const def = id ? attackById(id) : null;
-      const contact = id ? contactOf(id) : 0.3;
-      if (contact) this.breeze(voice, force, contact, at);
+      const contact = id ? contactOf(id) : who === 'ultima' ? 0.02 : 0.3;
+      // Solo las balas truenan: el culatazo y el gancho, no.
+      if (who === 'ultima' && (!def || def.ammo)) this.shoot(force);
+      if (contact && !(who === 'ultima' && !def)) this.breeze(voice, force, contact, at);
       this.sheaf(strike(voice, { force, materials: [materialOf(undefined, false, id) === 'piedra' ? 'piedra' : material], ground: Boolean(def?.hits[0]!.shock), count: 1 }), at, contact);
       if (force === 'remate') this.duck('remate', contact);
     }
@@ -508,8 +578,9 @@ export class AudioEngine {
     const { x, y, z, yaw } = this.listener;
     return { x: x + left * Math.cos(yaw) + ahead * Math.sin(yaw), y, z: z - left * Math.sin(yaw) + ahead * Math.cos(yaw) };
   }
-  solo(name: LayerName, at?: Place): void {
-    this.sheaf([{ layer: name, gain: 1, rate: 1 }], at);
+  /** Una capa suelta: en la sala, y en las presentaciones. */
+  solo(name: LayerName, at?: Place, o: { gain?: number; rate?: number; delay?: number } = {}): void {
+    this.lone({ layer: name, gain: 1, rate: 1 }, { ...(at && { at }), ...o });
   }
   /** Voces abiertas ahora mismo. */
   get voices(): number {
@@ -563,7 +634,6 @@ export class AudioEngine {
   }
   private readonly chordIn = (seconds: number): readonly number[] => this.music?.chord(seconds) ?? [0, 3, 7];
 
-  private readonly say = (name: SoundName, o?: PlayOptions): unknown => this.play(name, o);
   private weapon: WeaponId = 'badajo';
   /** Cuándo maulló el último. */
   private mewed = 0;
@@ -573,16 +643,18 @@ export class AudioEngine {
     this.weapon = w;
   }
 
+  stepOn(floor: Floor, o: { gain?: number; rate?: number } = {}): void {
+    this.lone(STEPS[floor], o);
+  }
   /** Una pisada. Con carga suena más grave y más llena. */
   step(sprint: boolean, load = 0, gain = 1): void {
-    this.play('step', { gain: (sprint ? 1.4 : 1) * gain * (1 + load * 0.5), rate: 1 - load * 0.22 });
+    this.stepOn(this.floor(), { gain: (sprint ? 1.4 : 1) * gain * (1 + load * 0.5), rate: 1 - load * 0.22 });
     if (load > 0) this.play('land', { gain: 0.28 * load * gain, rate: 0.7 });
   }
 
-  /** Sonidos que nacen del dibujo: algo vuelve a su funda, el aire de un tajo, la punta contra el suelo. */
+  /** Sonidos que nacen del dibujo: algo vuelve a su funda, la punta contra el suelo. El aire de cada tajo va con el golpe. */
   cue(name: string, gain = 1): void {
     if (name === 'recoger') this.play('whip', { gain: 0.4 * gain, rate: 1.5 });
-    else if (name === 'tajo' || name === 'tajo pesado') VOICES.meridiana.cut!((n, o) => this.play(n, { ...o, gain: (o?.gain ?? 1) * gain }), name === 'tajo pesado');
     else if (name === 'roce') this.play('scrape', { gain });
     else if (name.startsWith('eructo')) this.play(name as SoundName, { gain });
   }
@@ -605,14 +677,18 @@ export class AudioEngine {
 
   private sound(e: SimEvent): void {
     switch (e.type) {
-      case 'swap':
+      case 'swap': {
         this.weapon = e.weapon;
         if (!VOICES[e.weapon].plays) this.horn?.cut('solo', 0.07);
-        this.play(VOICES[e.weapon].draw, { gain: e.combo ? 1.3 : 1 });
+        const { draw } = VOICES[e.weapon];
+        if (typeof draw === 'string') this.play(draw, { gain: e.combo ? 1.3 : 1 });
+        else this.lone(draw, { gain: e.combo ? 1.3 : 1 });
         break;
+      }
       case 'hookCast': {
         const { cast } = VOICES[this.weapon];
-        if (cast) this.play(cast.name, cast);
+        if (cast === 'tiro') this.shoot('ligero', { gain: 0.9 });
+        else if (cast) this.play(cast.name, cast);
         else this.play('whip', { rate: 1.3 });
         break;
       }
@@ -625,7 +701,7 @@ export class AudioEngine {
         else this.play('rankDown');
         break;
       case 'repique':
-        if (e.on) this.play('burst');
+        if (e.on) this.climax('repique');
         else this.play('toll', { rate: 0.8, gain: 0.7 });
         if (this.horn) {
           if (e.on) this.horn.play(ringingPhrase(this.chordIn, this.music?.beat ?? 0), 0, 'melodía');
@@ -637,7 +713,7 @@ export class AudioEngine {
         this.play('inhala', { gain: 1, delay: 0.17 });
         break;
       case 'burp':
-        this.play('eructazo');
+        this.climax('eructo');
         break;
       case 'bearStart':
         this.unwind();
@@ -652,27 +728,27 @@ export class AudioEngine {
         }
         break;
       case 'oniStart':
-        this.play('inhala', { gain: 0.7, rate: 0.8 });
-        this.play('oni', { delay: 0.12 });
+        this.unwind();
+        this.climax('oni');
         break;
       case 'oni':
         if (e.on) this.play('bigToll', { gain: 0.7, rate: 0.7 });
         else this.play('toll', { rate: 0.7, gain: 0.4 });
         break;
       case 'oniCut':
-        this.play('filo', { at: e.pos, gain: 0.75, rate: 0.62 });
+        this.lone(BLOWS.penultima.body.pesado, { at: e.pos, gain: 0.5, rate: 0.68, once: 0.03 });
         break;
       case 'oniShot':
-        this.play('disparo', { at: e.pos, gain: 0.42, rate: 0.68 });
+        this.lone(SHOT.pesado, { at: e.pos, gain: 0.5, rate: 0.8, once: 0.03 });
         break;
       case 'oniFinale':
         this.play('filo', { gain: 1, rate: 0.8 });
         this.play('inhala', { gain: 0.6, rate: 1.5, delay: 0.1 });
         break;
       case 'oniStrike':
-        this.play('disparo', { gain: 1, rate: 0.55 });
-        for (let i = 0; i < 4; i++) this.play('filo', { gain: 1.1, rate: 0.55 + i * 0.12, delay: i * 0.03 });
-        this.play('quake', { gain: 0.8 });
+        this.sheaf([{ layer: 'corteRemate', gain: 0.62, rate: 0.7 }, { layer: 'tiroSeco', gain: 0.7, rate: 0.6 }, { layer: 'colaDefinitiva', gain: 0.7, rate: 1 }]);
+        for (let i = 1; i < 4; i++) this.play('filo', { gain: 1.1, rate: 0.55 + i * 0.12, delay: i * 0.03 });
+        this.duck('definitiva');
         break;
       case 'buried':
         // Al entrar, la tierra ya va en la cola del propio golpe.
@@ -681,11 +757,11 @@ export class AudioEngine {
         else this.play('dig', { at: e.pos, gain: 1.1, rate: 0.85 });
         break;
       case 'grab':
-        this.struck.push({ voice: this.blowOf('manos')!, force: 'ligero', material: e.dug ? 'piedra' : 'tela', ground: false, at: e.pos });
+        this.struck.push({ voice: this.blowOf('manos'), force: 'ligero', material: e.dug ? 'piedra' : 'tela', ground: false, at: e.pos });
         break;
       case 'waveEnd':
         if (!e.rock) break;
-        this.struck.push({ voice: this.blowOf('pala')!, force: 'pesado', material: 'piedra', ground: false, at: e.pos });
+        this.struck.push({ voice: this.blowOf('pala'), force: 'pesado', material: 'piedra', ground: false, at: e.pos });
         break;
       case 'poisonTick':
         // Con veinte envenenados borbotean por turnos, no a coro.
@@ -734,25 +810,24 @@ export class AudioEngine {
         this.weapon = e.weapon;
         this.attack = e.attack;
         this.unwind();
-        const blow = this.blowOf(e.weapon);
-        if (blow) this.wind(blow, e.attack, forceOf(e.attack, e.power));
-        VOICES[e.weapon].swing?.(this.say, e);
+        this.wind(this.blowOf(e.weapon), e.attack, forceOf(e.attack, e.power));
         if (VOICES[e.weapon].plays) this.perform(e.attack);
         break;
       }
       case 'gunshot':
-        this.play('disparo', { gain: e.last ? 1.25 : 0.85, rate: e.last ? 0.74 : 1 });
+        this.shoot(e.last ? 'remate' : forceOf(e.attack, attackById(e.attack).hits[0]!.power));
         if (e.last) this.play('toll', { gain: 0.4, rate: 1.9 });
         this.play('casquillo', { gain: 0.7, delay: 0.24 + Math.random() * 0.08 });
         break;
       case 'reload':
-        if (!e.on) this.play('tambor', { gain: 0.9 });
+        // El giro acompaña a la recarga; el cierre la da por hecha.
+        this.lone({ layer: e.on ? 'giroTambor' : 'cierre', gain: 1, rate: 1 });
         break;
       case 'sheathe':
-        this.play('vaina', { gain: e.echoes > 0 ? 1.2 : 0.8, rate: e.echoes > 0 ? 0.92 : 1 });
+        this.lone({ layer: 'clic', gain: e.echoes > 0 ? 1.4 : 1, rate: e.echoes > 0 ? 0.92 : 1 });
         break;
       case 'echoBurst':
-        this.play('filo', { at: e.pos, gain: 1.1, rate: 0.95 });
+        this.lone(BLOWS.penultima.body.pesado, { at: e.pos, gain: 0.45 + e.count * 0.05, rate: 1.1, once: 0.03 });
         for (let i = 1; i < Math.min(4, e.count); i++) this.play('filo', { at: e.pos, gain: 0.9, rate: 1 + i * 0.12, delay: i * 0.04 });
         this.play('shards', { at: e.pos, gain: 0.35 + e.count * 0.1 });
         if (e.count >= 6) this.play('bigToll', { at: e.pos, gain: 0.55, rate: 1.7 });
@@ -799,52 +874,34 @@ export class AudioEngine {
         if (e.bell) this.play('toll', { at });
         const from = e.attack ? attackById(e.attack).weapon : this.weapon;
         // Lo que se lleva por delante quien sale volando es cuerpo contra cuerpo.
-        const blow = this.blowOf(e.attack ? from : BLOWS[from] ? 'manos' : from);
-        if (blow) this.struck.push({ voice: blow, force: e.attack ? forceOf(e.attack, e.power) : 'ligero', material: materialOf(e.kind, e.reaction === 'guardia', e.attack), ground: false, at });
-        else if (e.reaction === 'guardia') {
-          this.play('guard', { at });
-          this.play('thump', { at, gain: 0.5 });
-          break;
-        }
+        const blow = this.blowOf(!e.attack && (from === 'pala' || from === 'barra') ? 'manos' : from);
+        this.struck.push({ voice: blow, force: e.attack ? forceOf(e.attack, e.power) : 'ligero', material: materialOf(e.kind, e.reaction === 'guardia', e.attack), ground: false, at, soft: !e.attack });
         // Con Resonancia, los golpes entran en la armonía: la racha toca.
         const semi = this.state.rank > 0 ? (this.music?.tune() ?? null) : null;
         if (semi !== null) this.play('tone', { at, gain: 0.5 + this.state.rank * 0.12, rate: 2 ** (semi / 12) });
-        VOICES[from].hit?.(this.say, e);
         break;
       }
-      case 'shock': {
-        const blow = this.blowOf(this.weapon);
-        if (blow) {
-          this.struck.push({ voice: blow, force: forceOf(this.attack, e.power), material: null, ground: true, at: e.pos });
-          break;
-        }
-        const { shock } = VOICES[this.weapon];
-        if (shock) {
-          shock(this.say, e.pos, e.radius);
-          break;
-        }
-        this.play('boom', { at: e.pos, gain: 0.9, rate: 1.25 - e.radius * 0.07 });
-        this.play('clang', { at: e.pos, gain: 0.7, rate: 0.55 });
+      case 'shock':
+        this.struck.push({ voice: this.blowOf(this.weapon), force: forceOf(this.attack, e.power), material: null, ground: true, at: e.pos });
         break;
-      }
       case 'charge':
         if (e.level) this.play('tick', { rate: 2 ** ([0, 4, 7][e.level - 1]! / 12), gain: 0.8 + e.level * 0.2 });
         if (!e.level || e.full) this.play(e.full ? 'charged' : 'charge');
         break;
       case 'dodge':
-        this.play('dodge');
+        this.lone({ layer: 'esquiva', gain: 1, rate: e.air ? 1.15 : 1 });
         break;
       case 'perfect':
-        this.play('perfect');
+        this.lone({ layer: 'esquivaPerfecta', gain: 1, rate: 1 });
         break;
       case 'parryStart':
         this.play('parryUp');
         break;
       case 'parry':
-        this.play('parry');
+        this.lone({ layer: 'parada', gain: 1, rate: 1 });
         break;
       case 'playerHit':
-        this.play('hurt');
+        this.lone({ layer: e.staggered ? 'heridaHonda' : 'herida', gain: 1, rate: 1 });
         break;
       case 'playerDeath':
         // Lo que estuviera haciendo se corta con quien cae.
@@ -863,6 +920,7 @@ export class AudioEngine {
         break;
       case 'land':
         this.play('land', { gain: Math.min(1.4, 0.4 + e.speed * 0.04), rate: 1 - e.load * 0.25 });
+        this.lone(STEPS[this.floor()], { gain: Math.min(2.6, 1 + e.speed * 0.09), rate: 0.85 });
         if (e.load > 0 && e.speed > 5) {
           const k = Math.min(1, e.speed / 20) * e.load;
           this.play('thump', { gain: 0.35 + 0.65 * k, rate: 0.62 });
@@ -891,7 +949,7 @@ export class AudioEngine {
         this.play('shatter', { at: e.pos });
         break;
       case 'death':
-        this.play('enemyDeath', { at: e.pos });
+        this.fallen.push({ kind: e.kind, at: e.pos });
         if (e.last) this.play('toll', { rate: 0.75, delay: 0.12 });
         break;
       case 'spawn':

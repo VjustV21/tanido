@@ -10,12 +10,14 @@ interface Take {
 }
 interface Sounding {
   src: AudioBufferSourceNode;
+  /** La octava de abajo del solista: casi no se oye, pero se nota si falta. */
+  under: OscillatorNode | null;
   env: GainNode;
   end: number;
 }
 /** El solista solo puede dar una nota a la vez, como un saxofón. El coro acompaña a las detonaciones. */
 export type Part = 'solo' | 'melodía' | 'coro';
-const LEVEL: Record<Part, number> = { solo: 0.62, melodía: 0.4, coro: 0.34 };
+const LEVEL: Record<Part, number> = { solo: 0.48, melodía: 0.4, coro: 0.34 };
 
 async function bytes(url: string): Promise<ArrayBuffer> {
   if (!url.startsWith('data:')) return (await fetch(url)).arrayBuffer();
@@ -39,8 +41,14 @@ export class Sax {
       bus.gain.value = LEVEL[part];
       const send = ctx.createGain();
       send.gain.value = 0.34;
-      bus.connect(out);
-      bus.connect(send).connect(wet);
+      // Cuerpo: la caja del tenor, por debajo de 300 Hz, que las muestras traen flaca.
+      const chest = ctx.createBiquadFilter();
+      chest.type = 'lowshelf';
+      chest.frequency.value = 290;
+      chest.gain.value = part === 'solo' ? 3 : 2;
+      bus.connect(chest);
+      chest.connect(out);
+      chest.connect(send).connect(wet);
       this.parts[part] = { bus, now: [] };
     }
     const lfo = ctx.createOscillator();
@@ -80,7 +88,7 @@ export class Sax {
     if (part === 'solo') this.duck(notes);
     const p = this.parts[part];
     p.now = p.now.filter((v) => v.end > this.ctx.currentTime);
-    for (const n of notes) p.now.push(this.note(n, this.ctx.currentTime + Math.max(0, delay + n.at), p.bus));
+    for (const n of notes) p.now.push(this.note(n, this.ctx.currentTime + Math.max(0, delay + n.at), p.bus, part === 'solo'));
   }
 
   /** La melodía del Repique se aparta mientras el solista toca. */
@@ -94,7 +102,7 @@ export class Sax {
     g.setTargetAtTime(LEVEL['melodía'], t + last.at + last.len + 0.2, 0.15);
   }
 
-  private note(n: Note, t: number, out: AudioNode): Sounding {
+  private note(n: Note, t: number, out: AudioNode, full: boolean): Sounding {
     const { ctx } = this;
     const take = this.takes.reduce((a, b) => (Math.abs(b.midi - n.midi) < Math.abs(a.midi - n.midi) ? b : a));
     const src = ctx.createBufferSource();
@@ -125,11 +133,24 @@ export class Sax {
     env.gain.setValueAtTime(n.gain, t + Math.max(0.01, n.len - 0.03));
     env.gain.setTargetAtTime(0, t + Math.max(0.01, n.len - 0.03), n.len > 0.25 ? 0.05 : 0.022);
     src.connect(tone).connect(env).connect(out);
+    let under: OscillatorNode | null = null;
+    if (full) {
+      under = ctx.createOscillator();
+      under.type = 'triangle';
+      under.frequency.value = 440 * 2 ** ((n.midi - 81) / 12);
+      under.detune.setValueAtTime(off + (n.from ?? 0) * 100, t);
+      if (n.from) under.detune.setTargetAtTime(off, t, 0.022);
+      const level = ctx.createGain();
+      level.gain.value = 0.1;
+      under.connect(level).connect(env);
+      under.start(t);
+    }
     src.start(t, take.start);
     const end = t + n.len + (n.len > 0.25 ? 0.3 : 0.15);
     src.stop(end);
+    under?.stop(end);
     src.addEventListener('ended', () => env.disconnect());
-    return { src, env, end };
+    return { src, under, env, end };
   }
 
   /** Se corta como al dejar de soplar: baja en `fade` segundos y cae un poco de tono. */
@@ -145,6 +166,8 @@ export class Sax {
       if (fade > 0.04) v.src.detune.setTargetAtTime(-90, t, fade);
       v.end = Math.min(v.end, t + fade * 2.5);
       v.src.stop(v.end);
+      if (fade > 0.04) v.under?.detune.setTargetAtTime(-90, t, fade);
+      v.under?.stop(v.end);
     }
   }
 }

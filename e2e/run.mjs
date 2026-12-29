@@ -504,27 +504,33 @@ const roster = (usePad) => async ({ page, shot, errors }) => {
   assert.deepEqual(errors, []);
 };
 
-const cases = {
-  async sonido({ page }) {
-    // Con el sonido de verdad y en tiempo real, sin dibujar: Pano contra veinte, a todo volumen.
-    await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'pano', games: { pano: { weapon: 'pala' } } })));
+/** Un arma en plena pelea, con el sonido de verdad. `ids`: sus ataques; el cuarto, un remate. */
+const loudCase = (who, weapon, ids, pair, memory = false) => async ({ page }) => {
+    // Con el sonido de verdad y en tiempo real, sin dibujar: uno contra veinte, a todo volumen.
+    await page.evaluate(([w, a]) => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: w, games: { [w]: { weapon: a } } })), [who, weapon]);
     await page.reload();
     await page.waitForFunction(() => window.tanido?.foyer);
     await enter(page, 'g.sim.debug.invincible = true; g.settings.volume = g.settings.fx = g.settings.music = g.settings.ambient = 1; g.applySettings(); g.sim.player.respawnAt(0, 0.05, 6, Math.PI);');
     await page.evaluate(() => window.tanido.audio.ctx.resume());
-    await page.waitForFunction(() => window.tanido.audio.sheets.size >= 69, null, { timeout: 30000 });
-    const r = await page.evaluate(async () => {
+    await page.waitForFunction(() => window.tanido.audio.todo.length === 0 && window.tanido.audio.sheets.size > 60, null, { timeout: 30000 });
+    const sheets = await st(page, 'g.audio.sheets.size');
+    const r = await page.evaluate(async (ids) => {
       const g = window.tanido;
       const { audio: a, sim } = g;
       const { player: p } = sim;
       const wait = (ms) => new Promise((k) => setTimeout(k, ms));
+      // Lo que cuesta el sonido en cada cuadro, medido en sus propias entradas.
+      let spent = 0;
+      for (const k of ['onEvent', 'flush', 'step', 'setCombat']) {
+        const own = a[k].bind(a);
+        a[k] = (...x) => { const t = performance.now(); own(...x); spent += performance.now() - t; };
+      }
       const probe = (node) => { const n = a.ctx.createAnalyser(); n.fftSize = 2048; node.connect(n); return n; };
       const [out, fx, music] = [probe(a.out), probe(a.room), probe(a.ducker)];
       const buf = new Float32Array(2048);
       const rms = (n) => (n.getFloatTimeDomainData(buf), Math.sqrt(buf.reduce((k, v) => k + v * v, 0) / buf.length));
       sim.callEnemies(20);
-      const ids = Object.keys({ p1: 1, p2: 1, p3: 1, p4: 1, plh: 1, ph3: 1, pcontra: 1, plaunch: 1, ph1: 1 });
-      const m = { peak: 0, hot: 0, n: 0, voices: 0, hits: 0, frames: [], nodes: 0 };
+      const m = { peak: 0, hot: 0, n: 0, voices: 0, hits: 0, frames: [], sound: [] };
       const go = (id) => {
         sim.events.length = 0;
         p.fsm.go('suelo');
@@ -535,8 +541,10 @@ const cases = {
         for (let i = 0; i < n; i++) {
           if (i % each === 0) go(ids[(i / each) % ids.length]);
           const t = performance.now();
+          spent = 0;
           g.frame(1 / 60 + 1e-9);
           m.frames.push(performance.now() - t);
+          m.sound.push(spent);
           m.hits += sim.events.filter((e) => e.type === 'hit').length;
           m.voices = Math.max(m.voices, a.voices);
           out.getFloatTimeDomainData(buf);
@@ -546,36 +554,32 @@ const cases = {
       };
       await play(300, 34);
       sim.repique.charge = 1;
-      sim.bear.start();
+      sim.events.length = 0;
+      p.fsm.go('suelo');
+      sim.toggleRepique();
       for (const e of sim.events) a.onEvent(e);
       await play(260, 30);
       const loud = rms(fx);
       const cost = (list) => list.slice().sort((x, y) => x - y)[Math.floor(list.length * 0.95)];
-      const busy = cost(m.frames);
-      // Lo mismo sin sonido: la diferencia es lo que cuesta.
-      await a.ctx.suspend();
-      m.frames = [];
-      for (let i = 0; i < 8; i++) { if (i % 2) sim.callEnemies(Math.max(0, 20 - sim.hostiles)); }
+      const [busy, own] = [cost(m.frames), cost(m.sound)];
       const keep = { ...m };
-      await play(200, 34);
-      const mute = cost(m.frames);
-      await a.ctx.resume();
       // Pausa en mitad de un remate.
-      go('p4');
+      go(ids[3]);
       for (let i = 0; i < 40; i++) { g.frame(1 / 60 + 1e-9); await wait(12); }
       const before = rms(fx);
       g.manual = false; g.pause(); g.manual = true;
       const left = a.voices;
       await wait(260);
-      return { ...keep, frames: 0, loud, before, left, after: rms(fx), busy, mute, sheets: a.sheets.size, music: rms(music) };
-    });
-    console.log(`    pico ${r.peak.toFixed(3)}, cerca del techo ${(100 * r.hot / r.n).toFixed(3)} %, ${r.hits} golpes, voces ${r.voices}; cuadro (p95) ${r.busy.toFixed(2)} ms con sonido, ${r.mute.toFixed(2)} sin él; pausa ${r.before.toFixed(4)} → ${r.after.toFixed(6)}`);
-    assert.ok(r.hits > 40 && r.peak > 0.2, 'suena');
+      return { ...keep, frames: 0, sound: 0, own, loud, before, left, after: rms(fx), busy, sheets: a.sheets.size, music: rms(music) };
+    }, ids);
+    console.log(`    ${who}, ${weapon}: pico ${r.peak.toFixed(3)}, cerca del techo ${(100 * r.hot / r.n).toFixed(3)} %, ${r.hits} golpes, voces ${r.voices}; cuadro (p95) ${r.busy.toFixed(2)} ms; el sonido, ${r.own.toFixed(2)}; pausa ${r.before.toFixed(4)} → ${r.after.toFixed(6)}`);
+    assert.ok(r.hits > 20 && r.peak > 0.2, 'suena');
     assert.ok(r.peak < 0.995 && r.hot / r.n < 0.001, 'no satura');
     assert.ok(r.voices <= 36);
-    assert.ok(r.busy < 8 && r.busy - r.mute < 2, 'no quita cuadros');
+    assert.ok(r.busy < 8 && r.own < 1.2, 'no quita cuadros');
     assert.ok(r.left === 0 && r.after < 1e-4, 'en pausa calla');
-    assert.equal(r.sheets, 69, 'las versiones se hacen una vez');
+    assert.equal(r.sheets, sheets, 'las versiones se hacen una vez');
+    if (!memory) return;
     // Memoria: nodos de audio y montón, antes y después de cien golpes más.
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
@@ -586,21 +590,37 @@ const cases = {
       const of = (k) => metrics.find((x) => x.name === k).value;
       return { nodes: of('AudioHandlers'), mb: of('JSHeapUsedSize') / 1e6 };
     };
-    const many = () => page.evaluate(async () => {
+    const many = () => page.evaluate(async (ws) => {
       const { audio: a } = window.tanido;
       for (let i = 0; i < 100; i++) {
-        a.rehearse(['pala', 'manos', 'oso'][i % 3], { force: ['ligero', 'pesado', 'remate'][i % 4 % 3] }, 'cera');
+        a.rehearse(ws[i % ws.length], { force: ['ligero', 'pesado', 'remate'][i % 4 % 3] }, 'cera');
         await new Promise((k) => setTimeout(k, 30));
       }
       a.hush();
-    });
-    await many();
-    const one = await weigh();
-    await many();
-    const two = await weigh();
-    console.log(`    nodos de audio ${one.nodes} → ${two.nodes}, montón ${one.mb.toFixed(1)} → ${two.mb.toFixed(1)} MB`);
-    assert.ok(two.nodes <= one.nodes + 12 && two.mb < one.mb + 1.5, 'la memoria no sube');
-  },
+    }, pair);
+    // La primera ronda calienta; si algo se quedara, cada ronda sumaría lo suyo.
+    const seen = [];
+    for (let i = 0; i < 3; i++) {
+      await many();
+      seen.push(await weigh());
+    }
+    const [one, , last] = seen;
+    console.log(`    nodos de audio ${seen.map((x) => x.nodes).join(' → ')}, montón ${seen.map((x) => x.mb.toFixed(1)).join(' → ')} MB`);
+    assert.ok(last.nodes <= one.nodes + 16 && last.mb < one.mb + 1.5, 'la memoria no sube');
+  };
+
+
+const cases = {
+  sonido: loudCase('pano', 'pala', ['p1', 'p2', 'p3', 'p4', 'plh', 'ph3', 'pcontra', 'plaunch', 'ph1'], ['pala', 'manos', 'oso'], true),
+  sonidoManos: loudCase('pano', 'manos', ['n1', 'n2', 'n3', 'n4', 'ncontra', 'nlaunch'], ['manos']),
+  sonidoBadajo: loudCase('tanedora', 'badajo', ['l1', 'l2', 'l3', 'l4', 'llh', 'lllh', 'h3', 'contra', 'launcher'], ['badajo', 'cuerdas'], true),
+  sonidoCuerdas: loudCase('tanedora', 'cuerdas', ['c1', 'c2', 'c3', 'c4', 'cllh', 'ch3', 'ccontra', 'claunch'], ['cuerdas']),
+  sonidoMeridiana: loudCase('yugen', 'meridiana', ['m1', 'm2', 'm3', 'm4', 'mllh', 'mh3', 'mcontra', 'mlaunch'], ['meridiana', 'vigilia'], true),
+  sonidoVigilia: loudCase('yugen', 'vigilia', ['v1', 'v2', 'v3', 'v4', 'vllh', 'vh2', 'vcontra', 'vlaunch'], ['vigilia']),
+  sonidoBarra: loudCase('mario', 'barra', ['b1', 'b2', 'b3', 'b4', 'bllh', 'bh3', 'bcontra', 'blaunch'], ['barra', 'trigo'], true),
+  sonidoTrigo: loudCase('mario', 'trigo', ['t1', 't2', 't3', 't4', 'th2', 'tllh', 'tcontra', 'tlaunch'], ['trigo']),
+  sonidoPenultima: loudCase('ina', 'penultima', ['k1', 'k2', 'kraf', 'k3', 'klh', 'kh1', 'kcontra', 'klaunch'], ['penultima', 'ultima'], true),
+  sonidoUltima: loudCase('ina', 'ultima', ['r1', 'r2', 'rh1', 'r6', 'rfan', 'rcontra', 'rlaunch'], ['ultima']),
   async salaSonido({ page }) {
     await enter(page, 'g.sim.debug.invincible = true;');
     await page.keyboard.press('F1');

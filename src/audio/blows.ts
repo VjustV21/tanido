@@ -1,6 +1,7 @@
 import type { WeaponId } from '../sim/combat/types';
 import { attackById, isFinisher } from '../sim/combat/arsenal';
 import type { EnemyId } from '../sim/enemies/defs';
+import type { Surface } from '../sim/level/types';
 import type { LayerName } from './layers';
 
 /** Cuánto pega. Tienen que distinguirse con los ojos cerrados: `tests/sonido.test.ts` lo mide. */
@@ -25,12 +26,14 @@ export interface BlowVoice {
   /** Cuánto se oye el material, y cuánto baja de tono con la fuerza. */
   stuff: number;
   tail: Partial<Record<Struck, Part>>;
+  /** Cuánto retumba el suelo en sus remates; si no se dice, del todo. */
+  quake?: number;
 }
 
 const part = (layer: LayerName, gain = 1, rate = 1): Part => ({ layer, gain, rate });
 
 /** De qué está hecho cada uno. Con la guardia puesta, lo que suena es el escudo. */
-const MADE_OF: Record<EnemyId, Material> = {
+const MADE_OF: Record<EnemyId, 'cera' | 'bronce' | 'tela'> = {
   pabilo: 'cera', goteron: 'cera', madre: 'cera', celador: 'bronce', campanero: 'bronce', sacristan: 'tela', polilla: 'tela',
   muneco: 'tela', muneco_blindado: 'bronce', metronomo: 'bronce', campanilla: 'bronce',
 };
@@ -41,14 +44,71 @@ export const materialOf = (kind: EnemyId | undefined, guarded: boolean, attack?:
   (attack && OWN[attack]) || (guarded ? 'escudo' : kind ? MADE_OF[kind] : 'tela');
 
 export const forceOf = (attack: string | undefined, power: string): Struck => {
-  if (power === 'devastador' || isFinisher(attack)) return 'remate';
+  if (power === 'devastador') return 'remate';
+  // En una serie de varios golpes, solo remata el fuerte: cuatro remates seguidos no son ninguno.
+  if (isFinisher(attack) && !(power === 'ligero' && attackById(attack!).hits.length > 1)) return 'remate';
   // Caer con todo encima es rematar, aunque no cierre ninguna serie.
   if (attack && attackById(attack).startup === 0) return 'remate';
   return power === 'ligero' ? 'ligero' : 'pesado';
 };
 
-/** Las armas que ya suenan por capas. Las demás siguen en `voices.ts`. */
-export const BLOWS: Partial<Record<WeaponId, BlowVoice>> = {
+/** A qué suena cada arma. */
+export const BLOWS: Record<WeaponId, BlowVoice> = {
+  // Badajo: todo él es media campana.
+  badajo: {
+    air: { ligero: part('aireAncho', 0.6, 1.4), pesado: part('aireAncho', 1, 1), remate: part('aireAncho', 1.3, 0.8) },
+    body: { ligero: part('campanaSeca'), pesado: part('campanaHonda', 0.95), remate: part('campanaRemate', 0.88) },
+    stuff: 0.8,
+    tail: { pesado: part('colaPesada', 0.8), remate: part('colaRemate', 0.8) },
+  },
+  // Cuerdas: ni un gramo de más. Todo arriba, y un cuerpo pequeño debajo.
+  cuerdas: {
+    air: { ligero: part('silbido', 0.9, 1.12), pesado: part('silbido', 1.25, 0.86), remate: part('silbido', 1.5, 0.72) },
+    body: { ligero: part('chasquidoSeco'), pesado: part('chasquidoHondo'), remate: part('chasquidoRemate') },
+    stuff: 0.7,
+    tail: { pesado: part('colaPesada', 0.45, 1.3), remate: part('colaRemate', 0.7, 1.2) },
+  },
+  meridiana: {
+    air: { ligero: part('aireAncho', 1, 0.98), pesado: part('aireAncho', 1.4, 0.76), remate: part('aireAncho', 1.7, 0.6) },
+    body: { ligero: part('hojaSeca'), pesado: part('hojaHonda'), remate: part('hojaRemate', 0.92) },
+    stuff: 0.85,
+    tail: { pesado: part('colaPesada', 1, 0.86), remate: part('colaRemate', 0.95, 0.82) },
+  },
+  // Vigilia: el cuerpo va por debajo del saxofón, que sigue mandando.
+  vigilia: {
+    air: { ligero: part('soplo', 0.9, 1.1), pesado: part('soplo', 1.3, 0.86), remate: part('soplo', 1.5, 0.74) },
+    body: { ligero: part('ondaSeca'), pesado: part('ondaHonda', 0.82), remate: part('ondaRemate', 0.64) },
+    stuff: 0.6,
+    // Cola corta: dos graves largos a la vez, este y el del saxofón, daban contra el techo.
+    tail: { pesado: part('colaPesada', 0.45, 1.3), remate: part('colaRemate', 0.45, 1.25) },
+    quake: 0.45,
+  },
+  barra: {
+    air: { ligero: part('airePuño', 0.9, 1.25), pesado: part('aireAncho', 0.85, 1.2), remate: part('aireAncho', 1.1, 1) },
+    body: { ligero: part('cloncSeco'), pesado: part('cloncHondo'), remate: part('cloncRemate') },
+    stuff: 0.6,
+    tail: { pesado: part('colaPesada', 0.7, 1.15), remate: part('tuboRueda') },
+  },
+  trigo: {
+    air: { ligero: part('espiga', 1, 1.12), pesado: part('espiga', 1.35, 0.88), remate: part('espiga', 1.5, 0.76) },
+    body: { ligero: part('zarpazoSeco'), pesado: part('zarpazoHondo'), remate: part('zarpazoRemate') },
+    stuff: 0.55,
+    tail: { pesado: part('bufido'), remate: part('maullido') },
+  },
+  penultima: {
+    air: { ligero: part('desenvaine', 0.9, 1.12), pesado: part('desenvaine', 1.25, 0.92), remate: part('desenvaine', 1.45, 0.82) },
+    body: { ligero: part('corteSeco'), pesado: part('corteHondo'), remate: part('corteRemate') },
+    stuff: 0.55,
+    tail: { pesado: part('colaPesada', 0.5, 1.25), remate: part('colaRemate', 0.7, 1.12) },
+  },
+  // Última: el estampido sale con la bala (`SHOT`); aquí, lo que hace al llegar.
+  ultima: {
+    air: { ligero: part('airePuño', 0.7, 1.2), pesado: part('airePuño', 1, 0.95), remate: part('airePuño', 1.2, 0.8) },
+    body: { ligero: part('balazo'), pesado: part('puñoHondo', 0.85, 1.2), remate: part('puñoRemate', 0.95, 1.1) },
+    stuff: 0.75,
+    // La cola ya la pone el eco del disparo.
+    tail: {},
+  },
   // Hierro plano y ancho: seca en los ligeros y honda en los pesados.
   pala: {
     air: { ligero: part('aireAncho', 0.8, 1.12), pesado: part('aireAncho', 1.15, 0.86), remate: part('aireAncho', 1.45, 0.7) },
@@ -74,6 +134,39 @@ export const BEAR: BlowVoice = {
 /** El rugido. `ROAR_AT`: lo que tarda en coger aire. */
 export const ROAR: readonly Part[] = [part('pecho', 0.72), part('rugido', 0.72), part('colaDefinitiva', 0.8)];
 export const ROAR_AT = 0.26;
+/** El de Ina: no es una fiera, es algo que estaba debajo. */
+export const ONI: readonly Part[] = [part('rugidoOni', 0.8), part('pecho', 0.55, 0.8), part('colaDefinitiva', 0.8, 0.9)];
+/** Las demás definitivas ponen su voz (la campana del Repique, el eructo) y esto les da el mismo peso debajo. */
+export const WEIGHT: readonly Part[] = [part('pecho', 0.95), part('colaDefinitiva', 1.25)];
+
+/** Un disparo de Última. El eco va aparte: en una ráfaga basta con uno. */
+export const SHOT: Record<Struck, Part> = { ligero: part('tiroSeco', 0.62, 1.06), pesado: part('tiroSeco', 0.8, 0.76), remate: part('tiroSeco', 1, 0.58) };
+export const SHOT_ECHO: Record<Struck, Part> = { ligero: part('ecoTiro', 0.42, 1.1), pesado: part('ecoTiro', 1.15, 0.92), remate: part('ecoTiro', 1.9, 0.74) };
+
+/** Qué se pisa, y cómo suena. */
+export const STEPS = {
+  losa: part('pasoPiedra'), muro: part('pasoPiedra', 1, 1.1), columna: part('pasoPiedra', 1, 1.05), roca: part('pasoRoca'),
+  madera: part('pasoMadera'), teja: part('pasoTeja'), bronce: part('pasoBronce'), cera: part('pasoCera'),
+} satisfies Record<Surface | 'cera', Part>;
+export type Floor = keyof typeof STEPS;
+/** Cómo se va cada uno: como lo que es. */
+export const DEATHS: Record<Exclude<Material, 'piedra' | 'escudo'>, Part> = { cera: part('muerteCera'), bronce: part('muerteBronce'), tela: part('muerteTela') };
+export const madeOf = (kind: EnemyId): keyof typeof DEATHS => MADE_OF[kind];
+
+const layersIn = (v: BlowVoice): LayerName[] => [...Object.values(v.air), ...Object.values(v.body), ...Object.values(v.tail)].map((p) => p.layer);
+const EXTRA: Partial<Record<WeaponId, readonly LayerName[]>> = {
+  pala: [...layersIn(BEAR), ...ROAR.map((p) => p.layer)],
+  penultima: ['clic', 'rugidoOni', 'tiroSeco'],
+  ultima: ['tiroSeco', 'ecoTiro', 'giroTambor', 'cierre'],
+  // Lo que choca con quien sale rodando es cuerpo contra cuerpo.
+  barra: ['puñoSeco'],
+};
+/** Lo que hace falta tener listo para pelear con estas armas: primero lo suyo y luego lo de todos. */
+export const layersFor = (weapons: readonly WeaponId[]): LayerName[] => [...new Set<LayerName>([
+  ...weapons.flatMap((w) => [...layersIn(BLOWS[w]), ...(EXTRA[w] ?? [])]),
+  ...MATERIALS, 'colaTierra', 'esquiva', 'parada', 'herida', 'pasoPiedra', 'heridaHonda', 'esquivaPerfecta',
+  ...Object.values(DEATHS).map((p) => p.layer), ...WEIGHT.map((p) => p.layer), ...Object.values(STEPS).map((p) => p.layer),
+])];
 
 /** Lo que ha tocado un golpe en un instante. `ground`: además, el suelo. */
 export interface Strike {
@@ -100,7 +193,7 @@ export function strike(voice: BlowVoice, s: Strike): Part[] {
   for (const m of s.materials) tally.set(m, (tally.get(m) ?? 0) + (m === 'escudo' ? 1.5 : 1));
   const top = [...tally].sort((a, b) => b[1] - a[1])[0]?.[0] ?? (s.ground ? 'piedra' : null);
   if (top) out.push({ layer: top, gain: voice.stuff * LOUDER[s.force] * full, rate: LOWER[s.force] });
-  const tail = s.ground && s.force === 'remate' ? part('colaTierra') : voice.tail[s.force];
+  const tail = s.ground && s.force === 'remate' ? part('colaTierra', voice.quake) : voice.tail[s.force];
   if (tail) out.push(tail);
   return out.map((p) => ({ ...p, gain: p.gain * TRIM[s.force] }));
 }

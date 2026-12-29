@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { AudioEngine } from './audio/audio';
+import type { Floor } from './audio/blows';
 import { CAST, type Character } from './characters';
 import { clamp, distXZ } from './core/math';
 import { loadSave, writeSave, type SaveGame } from './core/save';
@@ -24,6 +25,7 @@ import { RANKS } from './sim/combat/resonance';
 import type { WeaponId } from './sim/combat/types';
 import { LEVELS, REGION_IDS, isOpen, isRegion, regionOf, type LevelId, type RegionId } from './sim/level';
 import type { SimEvent } from './sim/events';
+import { floorAt } from './sim/level/floor';
 import type { Progress, RegionDef } from './sim/level/types';
 import { newProgress, type RegionRun } from './sim/region';
 import { Simulation } from './sim/sim';
@@ -163,6 +165,7 @@ export class Game {
       this.chart();
       this.ready = this.restart('sala').then(() => this.openFoyer());
     };
+    this.audio.floor = () => this.tread();
     this.menu.onChange = () => this.applySettings();
     this.menu.onSound = () => this.audio.play('ui');
     this.input.onDevice = (d) => {
@@ -223,6 +226,14 @@ export class Game {
     this.menu.show('pausa');
   }
 
+  /** Lo que se pisa: cera si hay un charco; si no, lo que diga el nivel. */
+  private tread(): Floor {
+    const { sim } = this;
+    if (this.foyer) return 'losa';
+    const { x, y, z } = sim.player.pos;
+    return sim.wax.grip(sim.player.pos) < 1 ? 'cera' : (floorAt(sim.level.solids, x, y, z) ?? 'losa');
+  }
+
   /** Monta en la escena al personaje elegido. */
   private stageCharacter(): Performer {
     const p = new Performer(this.view.scene, this.who.look, {
@@ -233,6 +244,7 @@ export class Game {
     });
     p.onCue = (cue) => this.audio.cue(cue);
     p.onStep = (sprint, load = 0) => this.audio.step(sprint, load);
+    this.audio.prepare(this.who.def.weapons);
     this.hud.setCharacter(this.who);
     this.camera.eye = measured(this.who.def.build).eye;
     return p;
@@ -354,6 +366,7 @@ export class Game {
     selector.onFocus = (id) => {
       // Primero se calla el anterior: por deprisa que se pase, solo se oye al que se ve.
       audio.reset();
+      audio.prepare(CAST[id].def.weapons);
       CAST[id].call(audio);
     };
     selector.onChoose = (id) => this.choose(id);

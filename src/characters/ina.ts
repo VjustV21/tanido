@@ -23,12 +23,13 @@ export const INA: Character = {
   portrait: FACE,
   call(audio) {
     // La vaina que se cierra.
-    audio.play('vaina', { gain: 1.3 });
+    audio.solo('clic', undefined, { gain: 1.8 });
   },
   greet(audio) {
     // El tambor gira y, sin prisa, la vaina.
-    audio.play('tambor', { gain: 1.1 });
-    audio.play('vaina', { gain: 1.2, delay: TAMBOR.reload / 1000 });
+    audio.solo('giroTambor', undefined, { gain: 1.3 });
+    audio.solo('cierre', undefined, { gain: 1.2, delay: 0.45 });
+    audio.solo('clic', undefined, { gain: 1.7, delay: TAMBOR.reload / 1000 });
     return TAMBOR.reload / 1000 + 0.3;
   },
   look: INA_LOOK,
