@@ -10,7 +10,7 @@ import type { Flash } from '../../batch';
 import type { Skin } from '../../clay';
 import type { Effects } from '../../fx/effects';
 import { cached } from '../../geo';
-import { LOOSE, SKELETON, SOLE, backAt, buildSkin } from './body';
+import { FACE, LOOSE, SKELETON, SOLE, TEMPER, backAt, buildSkin } from './body';
 import { BAR_CLIPS, WHEAT_CLIPS, WHEEL } from './clips';
 import { FUME } from './fumes';
 import { BAR, SPIKE, buildParts } from './parts';
@@ -94,7 +94,7 @@ export class MarioRig extends BodyRig {
     super(
       scene,
       {
-        skeleton: SKELETON, parts: () => cached('mario', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...BAR_CLIPS, ...WHEAT_CLIPS }, panels: [], sole: SOLE,
+        skeleton: SKELETON, parts: () => cached('mario', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...BAR_CLIPS, ...WHEAT_CLIPS }, panels: [], sole: SOLE, temper: TEMPER, face: FACE,
         // La espiga se queda atrás y da el latigazo cuando la mano para.
         loose: { ...LOOSE, trigo: { at: SPIKE, max: 0.46, puff: 0, stiff: 170, brake: 6.5 } },
         // Pasos largos y sin prisa; las sandalias no patinan.
@@ -365,7 +365,7 @@ export class MarioRig extends BodyRig {
       const front = this.a.setFromMatrixColumn(arm, 2).lerp(dir, held);
       boneMatrix(this.b.setFromMatrixPosition(arm), this.wrist.set(0, -SKELETON.fore, 0).applyMatrix4(arm), front, this.m);
       this.emit(side ? 'palmL' : 'palmR', this.m);
-      if (this.grips(side)) this.emit(side ? 'fistL' : 'fistR', this.m);
+      if (this.grips(side)) this.emit(side ? 'fistL' : 'fistR', this.clench(this.m, SKELETON.fore, side ? 1 : -1));
       else this.emit(side ? 'manoL' : 'manoR', this.m);
     }
   }

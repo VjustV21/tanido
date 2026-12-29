@@ -24,7 +24,7 @@ export class ContactShadows {
     const mat = new ShaderMaterial({
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       vertexShader: 'attribute float iDark; varying vec2 vP; varying float vD; void main(){ vP = position.xz; vD = iDark; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec2 vP; varying float vD; void main(){ float k = max(0.0, 1.0 - dot(vP, vP)); gl_FragColor = vec4(0.012, 0.008, 0.03, vD * k * k); }',
+      fragmentShader: 'varying vec2 vP; varying float vD; void main(){ float k = max(0.0, 1.0 - dot(vP, vP)); gl_FragColor = vec4(0.012, 0.008, 0.03, vD * k * (0.35 + 0.65 * k)); }',
     });
     this.mesh = new InstancedMesh(geo, mat, cap);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);

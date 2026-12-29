@@ -27,5 +27,7 @@ export const TONE = {
   awn: c('#f1d98f'),
 } as const;
 madeOf('cloth', TONE.wheat, TONE.wheatShade, TONE.petrol, TONE.petrolDark, TONE.denim, TONE.denimPale);
-madeOf('wax', TONE.leather, TONE.sole);
+madeOf('leather', TONE.leather, TONE.sole);
+madeOf('skin', TONE.skin, TONE.lip);
+madeOf('hair', TONE.hair, TONE.beard);
 madeOf('steel', TONE.metal, TONE.lens);

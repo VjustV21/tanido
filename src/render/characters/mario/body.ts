@@ -1,5 +1,7 @@
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Matrix4, TubeGeometry, Vector3, type Color } from 'three';
 import { Rng } from '../../../core/rng';
+import { faceBones, flexFace, type FaceDef } from '../../anim/face';
+import type { Temper } from '../../anim/life';
 import type { Give } from '../../anim/slack';
 import { sculptPose, type Skeleton } from '../../bodyRig';
 import { Clay, ball, cord, rows, smooth, trunk, type Lump, type Mass, type Skin, type Slice } from '../../clay';
@@ -409,8 +411,18 @@ const slingMass = (): Mass => {
   return { cell: 0.0085, blend: 0.003, lumps: [worn('chest', body, 0.009, (x, y, z) => Math.abs((y - 0.255) * 0.78 + x * 0.63 - z * 0.05) - 0.0115, [-0.24, -0.02, -0.2], [0.24, 0.56, 0.17], TONE.leather)] };
 };
 
+/** Suelto y encorvado: nada lo sujeta del todo, así que todo se balancea, se pasa y vuelve. */
+export const TEMPER: Temper = { lean: 1.15, follow: 9.5, firm: 0.42, drag: 1.7, breath: 1.15, shift: 1.6, tire: 1.35, slouch: 6 };
+/** Con las gafas puestas no se le ven los ojos: todo lo dice la boca. */
+export const FACE: FaceDef = {
+  eye: [0.04, 0.085, 0.09],
+  jaw: { at: [0, -0.045, 0.084], r: 0.076, hinge: [0.03, 0.008], mouth: 0.0145, open: 0.19 },
+};
+
 export function buildSkin(): Skin {
-  const clay = new Clay(sculptPose(SKELETON));
+  const bind = sculptPose(SKELETON);
+  faceBones(bind);
+  const clay = new Clay(bind);
   const cuff = sleeve('uarmL').d;
   const masses = [
     teeMass(), shirtMass(), shortsMass(), legMass(), toeMass(), sandalMass(), armMass(), headMass(), hairMass(), beardMass(), slingMass(),
@@ -419,6 +431,7 @@ export function buildSkin(): Skin {
     claw('uarmL', cuff, 1, [0.006, -0.09], 0.35, 0.09, TONE.wheatShade),
   ];
   for (const m of masses) clay.add(m);
+  flexFace(clay, FACE);
   clay.pin('chest', shirtTrim().build(true)).pin('pelvis', shortsTrim().build(true)).pin('head', shades().build(true));
   clay.pin('boot', sole(-1).build(true)).pin('boot:1', sole(1).build(true));
   clay.pin('thigh', hem(3).build(true)).pin('thigh:1', hem(11).build(true));

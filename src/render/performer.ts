@@ -152,8 +152,8 @@ export class Performer {
     const { root, ankles, yaw } = rig;
     const floor = p.grounded ? root.y : ContactShadows.floor(p.sim.physics, root.x, root.y, root.z);
     if (floor !== null) {
-      shadows.push(root.x, floor, root.z, root.y - floor, 0.46, 0.46, yaw, 0.42);
-      for (const a of ankles) shadows.push(a.x + Math.sin(yaw) * 0.05, floor, a.z + Math.cos(yaw) * 0.05, (a.y - floor - 0.08) * 4, 0.13, 0.21, yaw, 0.72);
+      shadows.push(root.x, floor, root.z, root.y - floor, 0.52, 0.52, yaw, 0.5);
+      for (const a of ankles) shadows.push(a.x + Math.sin(yaw) * 0.05, floor, a.z + Math.cos(yaw) * 0.05, (a.y - floor - 0.08) * 4, 0.17, 0.27, yaw, 0.9);
     }
     shadows.flush();
   }
