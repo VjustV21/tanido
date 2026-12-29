@@ -272,6 +272,8 @@ const fullRegion = (id) => async ({ page, shot, errors }) => {
     await page.reload();
     await page.waitForFunction(() => window.tanido);
     await manual(page);
+    // Lo que quedó a medias al recargar se cuenta antes que nada.
+    if (await st(page, 'g.summary.open')) await summed(page, 'Resumen de la partida', 'inicio');
     await page.addScriptTag({ content: await pilotCode, type: 'module' });
     await page.waitForFunction(() => window.leg);
   };
@@ -340,6 +342,8 @@ const fullHive = (id, tour) => async ({ page, shot, errors }) => {
     await page.reload();
     await page.waitForFunction(() => window.tanido);
     await manual(page);
+    // Lo que quedó a medias al recargar se cuenta antes que nada.
+    if (await st(page, 'g.summary.open')) await summed(page, 'Resumen de la partida', 'inicio');
     await page.addScriptTag({ content: await pilotCode, type: 'module' });
     await page.waitForFunction(() => window.leg);
   };
