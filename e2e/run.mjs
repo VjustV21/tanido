@@ -303,9 +303,10 @@ const fullRegion = (id) => async ({ page, shot, errors }) => {
     fell.push(...r.fell);
   }
   await until(page, `g.menu.open`, 1200);
-  assert.equal(await st(page, 'g.menu.page'), 'final');
+  await summed(page, 'Mundo completado', 'final');
   await shot(`region-${id}-final`);
   await pick(page, /Seguir por el barrio/);
+  await page.evaluate(() => window.tanido.ready);
   await play('salida');
   const { caida } = (await saveOf(page, id)).regions;
   assert.deepEqual([caida.done, caida.boss, caida.cleared.length], [true, 3, 6]);
@@ -313,6 +314,19 @@ const fullRegion = (id) => async ({ page, shot, errors }) => {
   assert.match(await page.locator('.fila.activa').textContent(), /Continuar.*terminada/);
   console.log(`    ${id}: ${seconds} s de juego, ${caida.deaths} muertes, caídas: ${fell.join(', ') || 'ninguna'}`);
   assert.deepEqual(errors, []);
+};
+/** El resumen de una sesión de historia: ya está cobrada; una pulsación lo completa y otra sigue. */
+const summed = async (page, title, next) => {
+  await page.evaluate(() => window.tanido.ready);
+  await until(page, 'g.summary.open', 5);
+  assert.equal(await page.locator('.resumen h2').textContent(), title);
+  assert.deepEqual(await st(page, '[g.ledger.paid.includes(g.ledger.open.session.id), g.ledger.open.session.mode]'), [true, 'mundo']);
+  if (next === 'final') console.log(`    ${await page.locator('.resumen .hoja').evaluate((n) => [...n.querySelectorAll('.renglon, .datos > div, .suma')].map((r) => r.textContent).join(' | '))}`);
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await st(page, '[g.summary.open, g.summary.busy]'), [true, false]);
+  await page.keyboard.press('Enter');
+  await advance(page, 2);
+  assert.deepEqual(await st(page, '[g.summary.open, g.menu.open, g.menu.page, g.ledger.open]'), [false, true, next, null]);
 };
 /** La Colmena entera, desde el final de La Caída y con una recarga a mitad. */
 const HIVE_TOURS = [
@@ -362,7 +376,7 @@ const fullHive = (id, tour) => async ({ page, shot, errors }) => {
   assert.deepEqual(await st(page, '[...g.sim.region.progress.cleared].sort()'), [...before.regions.colmena.cleared].sort(), 'lo vencido no vuelve');
   await run(rest);
   await until(page, `g.menu.open`, 1200);
-  assert.equal(await st(page, 'g.menu.page'), 'final');
+  await summed(page, 'Mundo completado', 'final');
   await shot(`colmena-${id}-final`);
   const { colmena } = (await saveOf(page, id)).regions;
   assert.deepEqual([colmena.done, colmena.boss, ['velas', 'panal', 'obrador'].every((c) => colmena.rung.includes(c))], [true, 3, true]);
@@ -684,7 +698,7 @@ const cases = {
     await page.waitForFunction(() => window.leg);
     await page.evaluate(() => void window.leg(window.tanido, 'jefe'));
     await until(page, 'g.menu.open', 1500);
-    assert.equal(await st(page, 'g.menu.page'), 'final');
+    await summed(page, 'Mundo completado', 'final');
     await shot('viaje-final-caida');
     await pick(page, /Ir a La Colmena/);
     await page.evaluate(() => window.tanido.ready);
@@ -883,6 +897,82 @@ const cases = {
     await advance(page, 5);
     assert.deepEqual(await st(page, '[g.summary.open, g.ledger.trial.tanedora > 0, g.ledger.open.receipt.record, g.ledger.open.session.won]'), [true, true, true, true]);
     assert.equal(await st(page, "localStorage.getItem('tanido.partidas.v2')"), null);
+    assert.deepEqual(errors, []);
+  },
+
+  async resumen({ page, errors }) {
+    // Sesiones de historia: cerrar de golpe, salir, viajar y terminar. Con teclado y con mando, y se cobra una vez.
+    const base = { echoes: [], learned: [], deaths: 0, checkpoint: 'cima', cleared: ['patio'], rung: [], boss: 0 };
+    const regions = { caida: { ...base, done: true, time: 700 }, colmena: { ...base, checkpoint: 'postigo', cleared: [], done: false, time: 10 } };
+    await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), { chosen: 'tanedora', games: { tanedora: { weapon: 'badajo', last: 'colmena', regions } } });
+    const load = async () => {
+      await page.reload();
+      await page.waitForFunction(() => window.tanido);
+      await manual(page);
+      await advance(page, 3);
+    };
+    /** Puntos de verdad para el marcador, sin pelearlos. */
+    const earn = async () => {
+      await page.evaluate(() => { for (let i = 0; i < 9; i++) window.tanido.tally.hear({ type: i % 3 ? 'parry' : 'perfect' }); });
+      await advance(page, 5);
+    };
+    const title = () => page.locator('.resumen h2').textContent();
+    await load();
+    await pick(page, /Continuar/);
+    await advance(page, 30);
+    await pause(page);
+    await pick(page, /Salir al inicio/);
+    await advance(page, 5);
+    assert.deepEqual(await st(page, '[g.summary.open, g.menu.page, g.ledger.ecos]'), [false, 'inicio', 0], 'sin nada que contar no hay resumen');
+    // Se cierra de golpe en plena partida.
+    await pick(page, /Continuar/);
+    await earn();
+    await load();
+    assert.deepEqual([await st(page, 'g.summary.open'), await title()], [true, 'Resumen de la partida']);
+    const ecos = await st(page, 'g.ledger.ecos');
+    assert.ok(ecos > 0);
+    await load();
+    assert.deepEqual(await st(page, '[g.summary.open, g.ledger.ecos]'), [true, ecos], 'recargar con el resumen a la vista no cobra otra vez');
+    await summed(page, 'Resumen de la partida', 'inicio');
+    // En pausa no pasa el tiempo; se sale con mando.
+    const press = await hands(page, true);
+    const choose = async (name) => {
+      for (let i = 0; !name.test(await page.locator('.fila.activa').textContent()); i++) {
+        assert.ok(i < 16, `no está en el menú: ${name}`);
+        await press('down');
+      }
+      await press('ok');
+      await page.evaluate(() => window.tanido.ready);
+    };
+    await choose(/Continuar/);
+    await earn();
+    await pause(page);
+    const time = await st(page, 'g.tally.sheet.stats.time');
+    await advance(page, 90);
+    assert.equal(await st(page, 'g.tally.sheet.stats.time'), time, 'la pausa no suma');
+    await choose(/Viajar/);
+    await choose(/La Caída/);
+    await advance(page, 3);
+    assert.deepEqual([await title(), await page.locator('.salida').allTextContents()], ['Resumen de la partida', ['Ir a La Caída', 'Volver al menú']]);
+    await advance(page, 240);
+    assert.equal(await st(page, 'g.summary.busy'), false, 'entero en menos de cuatro segundos');
+    await press('ok');
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 5);
+    assert.deepEqual(await st(page, '[g.level, g.menu.open, g.summary.open, g.tally.total]'), ['caida', false, false, 0], 'cada mundo, su sesión');
+    assert.equal(await st(page, 'g.ledger.ecos'), ecos * 2);
+    // Mundo completado: dos columnas, lo que falta y repetir, que pide confirmación.
+    await earn();
+    await page.evaluate(() => { window.tanido.depart(null, true); return window.tanido.ready; });
+    await advance(page, 3);
+    assert.equal(await title(), 'Mundo completado');
+    assert.equal(await page.locator('.puntuacion.doble').count(), 1);
+    assert.match(await page.locator('.avisos').textContent(), /Te queda por encontrar: \d+ secretos/);
+    await press('ok');
+    await press('right');
+    await press('ok');
+    assert.equal(await st(page, 'g.menu.page'), 'borrar');
+    assert.match(await page.locator('.fila.activa').textContent(), /No, volver/);
     assert.deepEqual(errors, []);
   },
 

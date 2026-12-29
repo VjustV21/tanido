@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CATALOG, KINDS, LEVELS_AT, MASTERY, SHOP, boonsOf, levelAt, itemOf, wornOf } from '../src/extras/catalog';
 import { CHARACTER_IDS } from '../src/sim/characters';
-import { ECOS, buy, ecosFor, owns, wear, xpFor } from '../src/extras/ledger';
+import { ECOS, buy, ecosFor, forget, owns, wear, xpFor } from '../src/extras/ledger';
 import { BOONS, BOON_IDS, boonOf } from '../src/sim/endless/boons';
 import { bank, dismiss, emptyLedger, general, loadLedger, repairLedger, worthTelling, writeLedger, type Session } from '../src/extras/ledger';
 import { SCORE, Tally, addSheets, gradeOf, newSheet, repairSheet, totalOf } from '../src/sim/score';
@@ -249,5 +249,33 @@ describe('maestría', () => {
   });
   it('recargar da lo que falte para el nivel que se tenga', () => {
     expect(repairLedger({ xp: { mario: LEVELS_AT[2] } }).owned).toEqual(MASTERY.mario.slice(0, 3).map((i) => i.id));
+  });
+});
+
+describe('sesiones de historia', () => {
+  const world = (id: string, points: number, o = {}): Session => ({ ...session(id, points), mode: 'mundo', where: 'caida', won: false, ...o });
+  it('suma cada sesión al total del mundo, y solo lo enseña al terminarlo', () => {
+    const l = emptyLedger();
+    expect(bank(l, world('a', 1000))!.overall).toBeUndefined();
+    bank(l, world('a', 1000));
+    const r = bank(l, world('b', 500, { won: true }))!;
+    expect(totalOf(r.overall!)).toBe(1500);
+    expect(l.best).toEqual({});
+  });
+  it('el récord es de la mejor sesión, y la primera no lo es', () => {
+    const l = emptyLedger();
+    expect(['a', 'b', 'c'].map((id, i) => bank(l, world(id, [800, 900, 850][i]!))!.record)).toEqual([false, true, false]);
+  });
+  it('si se jugó antes de contar puntos, lo dice y no se lo inventa', () => {
+    expect(bank(emptyLedger(), world('a', 10, { won: true, played: 900 }))!.partial).toBe(true);
+    expect(bank(emptyLedger(), world('a', 10, { won: true, played: 1 }))!.partial).toBe(false);
+  });
+  it('empezar el mundo de nuevo borra su suma, no la mejor sesión ni otros mundos', () => {
+    const l = emptyLedger();
+    bank(l, world('a', 1000));
+    bank(l, world('b', 700, { where: 'colmena' }));
+    forget(l, 'tanedora', 'caida');
+    const w = repairLedger(JSON.parse(JSON.stringify(l))).worlds.tanedora!;
+    expect([totalOf(w.caida!.sheet), w.caida!.best, totalOf(w.colmena!.sheet)]).toEqual([0, 1000, 700]);
   });
 });

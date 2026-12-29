@@ -3,7 +3,7 @@ import { CHARACTERS, CHARACTER_IDS, type CharacterId } from '../sim/characters';
 import type { Difficulty } from '../sim/combat/damage';
 import type { LevelId } from '../sim/level';
 import { isModifier, type ModifierId } from '../sim/endless/modifiers';
-import { gradeOf, repairSheet, totalOf, type Sheet } from '../sim/score';
+import { addSheets, gradeOf, newSheet, repairSheet, totalOf, type Sheet } from '../sim/score';
 
 /**
  * Lo que se gana jugando y no es historia: marcas, Ecos, maestría y compras. Va en su propia clave:
@@ -22,6 +22,9 @@ export interface Session {
   wave: number;
   /** Terminó lo que había que terminar: el mundo, o todos los jefes. */
   won: boolean;
+  /** Al terminar un mundo: lo que queda por encontrar en él, y los segundos que decía llevar la partida. */
+  missing?: string[];
+  played?: number;
 }
 export interface Entry {
   who: CharacterId;
@@ -42,6 +45,17 @@ export interface Receipt {
   ecos: number;
   /** Nivel de maestría antes y después. */
   level: readonly [from: number, to: number];
+  /** Al terminar un mundo: lo sumado en él desde que se empezó. */
+  overall?: Sheet;
+  /** Parte del mundo se jugó antes de que se apuntaran puntos: el total no la incluye. */
+  partial?: boolean;
+}
+/** Un mundo de la historia, para un personaje. */
+export interface World {
+  /** Suma de sus sesiones desde que se empezó. */
+  sheet: Sheet;
+  /** La sesión con más puntos. */
+  best: number;
 }
 export interface Ledger {
   /** Lo que se gasta en la tienda. */
@@ -57,6 +71,7 @@ export interface Ledger {
   best: Partial<Record<CharacterId, Entry[]>>;
   /** Mejor tiempo contra todos los jefes, en ticks. */
   trial: Partial<Record<CharacterId, number>>;
+  worlds: Partial<Record<CharacterId, Partial<Record<LevelId, World>>>>;
   /** Identificadores ya cobrados: los últimos. */
   paid: string[];
   /** Sesión abierta, o cobrada y sin enseñar: si el juego se cierra de golpe, se recoge al volver. */
@@ -70,7 +85,7 @@ export const TABLE = { own: 5, all: 10 } as const;
 const PAID = 40;
 const KEY = 'tanido.sincampana.v1';
 
-export const emptyLedger = (): Ledger => ({ ecos: 0, owned: [], worn: {}, xp: {}, mods: [], best: {}, trial: {}, paid: [], open: null });
+export const emptyLedger = (): Ledger => ({ ecos: 0, owned: [], worn: {}, xp: {}, mods: [], best: {}, trial: {}, worlds: {}, paid: [], open: null });
 
 const isWho = (x: unknown): x is CharacterId => typeof x === 'string' && x in CHARACTERS;
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
@@ -97,6 +112,8 @@ export function repairLedger(raw: unknown): Ledger {
         .sort((a, b) => b.score - a.score)
         .slice(0, TABLE.own);
     }
+    const worlds = Object.entries(from.worlds?.[who] ?? {}).filter(([, w]) => w && typeof w === 'object');
+    if (worlds.length) out.worlds[who] = Object.fromEntries(worlds.map(([id, w]) => [id, { sheet: repairSheet(w.sheet), best: num(w.best) }]));
     if (num(from.trial?.[who])) out.trial[who] = from.trial![who]!;
   }
   if (Array.isArray(from.mods)) out.mods = [...new Set(from.mods.filter(isModifier))];
@@ -105,7 +122,7 @@ export function repairLedger(raw: unknown): Ledger {
   if (session && typeof session.id === 'string' && isWho(session.who)) {
     const s = { ...session, sheet: repairSheet(session.sheet) };
     const told = from.open!.receipt;
-    out.open = { session: s, ...(told && Array.isArray(told.level) ? { receipt: { ...told, session: s } } : {}) };
+    out.open = { session: s, ...(told && Array.isArray(told.level) ? { receipt: { ...told, session: s, ...(told.overall && { overall: repairSheet(told.overall) }) } } : {}) };
   }
   return out;
 }
@@ -148,14 +165,30 @@ export function bank(l: Ledger, session: Session): Receipt | null {
     record = session.sheet.stats.time < (l.trial[who] ?? Infinity);
     if (record) l.trial[who] = session.sheet.stats.time;
   }
+  let overall: Sheet | undefined;
+  if (session.mode === 'mundo') {
+    const worlds = (l.worlds[who] ??= {});
+    const { sheet, best } = worlds[session.where] ?? { sheet: newSheet(), best: 0 };
+    // La primera vez no hay nada que superar.
+    record = best > 0 && total > best;
+    const now = (worlds[session.where] = { sheet: addSheets(sheet, session.sheet), best: Math.max(best, total) });
+    if (session.won) overall = structuredClone(now.sheet);
+  }
   const ecos = ecosFor(total);
   l.ecos += ecos;
   const before = levelAt(l.xp[who] ?? 0);
   l.xp[who] = (l.xp[who] ?? 0) + xpFor(session.sheet);
   grant(l, who);
-  const receipt: Receipt = { session: structuredClone(session), total, grade: gradeOf(session.sheet, session.mode === 'mundo' ? 'mundo' : 'campana'), record, ecos, level: [before, levelAt(l.xp[who]!)] };
+  const receipt: Receipt = { session: structuredClone(session), total, grade: gradeOf(session.sheet, session.mode === 'mundo' ? 'mundo' : 'campana'), record, ecos, level: [before, levelAt(l.xp[who]!)], ...(overall && { overall, partial: (session.played ?? 0) - overall.stats.time / 60 > EARLIER }) };
   l.open = { session: receipt.session, receipt };
   return receipt;
+}
+/** Segundos de diferencia a partir de los cuales se dice que falta lo de antes. */
+const EARLIER = 45;
+/** Un mundo empieza de nuevo: su suma también. La mejor sesión se queda. */
+export function forget(l: Ledger, who: CharacterId, where: LevelId): void {
+  const w = l.worlds[who]?.[where];
+  if (w) w.sheet = newSheet();
 }
 export const xpFor = (s: Sheet): number => Math.round((s.stats.time / 3600) * XP.minute + totalOf(s) / XP.points);
 /** Da lo que corresponde al nivel que tenga. */

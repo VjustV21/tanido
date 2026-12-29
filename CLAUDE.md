@@ -258,3 +258,5 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Se cobra antes de enseñar (`bank`), con el `id` de la sesión, y el recibo queda en `ledger.open` hasta que se cierra el resumen: recargar a mitad lo vuelve a enseñar sin cobrar otra vez.
 - Las trabas no valen en el contrarreloj: los tiempos tienen que poder compararse.
 - Los colores comprados van en `uWear` (`world/material.ts`): ropa, metal y vetas. Con `w` a 0 no cubren nada; `new Vector4()` trae `w = 1`.
+- Una sesión de historia va desde `go` hasta `depart` (salir, viajar o `regionDone`). `Game.tally` la apunta y la cierra `settle`; volver a montar la misma región (repetir el duelo) no abre otra. `ledger.worlds` suma las sesiones de cada mundo; borrar la región pone su suma a cero.
+- Tras `regionDone` se vuelve siempre a la portada: el resumen necesita al personaje en `Foyer`. La página `final` del menú sale de ahí, sin región montada, así que «Seguir por…» vuelve a entrar.

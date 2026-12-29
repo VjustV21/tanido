@@ -43,6 +43,7 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
 
 - **Oleadas sin fin** en cuatro arenas, con jefe cada cinco y cambio de arena cada diez; 36 mejoras de partida (30 de siempre y 6 de la tienda). **Contrarreloj** contra todos los jefes que haya: al añadir uno a `ENEMIES` entra solo.
 - **Puntuación**, marcas por personaje y general, **Ecos** y tienda, **maestría** de diez niveles con gala y variante de la definitiva, y diez **trabas** combinables.
+- **Resumen** al terminar un mundo, al salir y al volver tras un cierre de golpe, con lo hecho en la sesión y, al terminar, en todo el mundo. Los puntos de la historia solo dan Ecos y maestría: no la cambian.
 - Medido con bots, no con personas: caen entre la oleada 9 y la 26, con 4-11 min de pelea sin contar cartas ni cambios de arena. El tiempo de una persona es una estimación, de 10 a 20 min.
 
 ## Lo que cierra la fase 3

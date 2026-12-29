@@ -33,6 +33,7 @@ import { opensUltimate, type SimEvent } from './sim/events';
 import { floorAt } from './sim/level/floor';
 import type { Progress, RegionDef } from './sim/level/types';
 import { newProgress, type RegionRun } from './sim/region';
+import { SCORE, Tally, newSheet } from './sim/score';
 import { Simulation } from './sim/sim';
 import { DebugPanel } from './ui/debugPanel';
 import { SoundRoom } from './ui/soundRoom';
@@ -41,7 +42,7 @@ import { Menu, status, type Journey } from './ui/menu';
 import { BoonCards } from './ui/cards';
 import { Selector } from './ui/selector';
 import { KIND_NAME, LEVELS_AT, MASTERY, boonsOf, levelAt, wornOf, type Item } from './extras/catalog';
-import { bank, buy, dismiss, wear, loadLedger, worthTelling, writeLedger, type Receipt, type Session } from './extras/ledger';
+import { bank, buy, dismiss, forget, wear, loadLedger, worthTelling, writeLedger, type Receipt, type Session } from './extras/ledger';
 import { RESULT_POSE } from './extras/poses';
 import { Summary } from './ui/summary';
 
@@ -63,6 +64,17 @@ function gainsOf({ ecos, level: [from, to], session }: Receipt): string[] {
     out.push(...MASTERY[session.who].filter((i) => i.level! > from && i.level! <= to).slice(-2).map((i) => `${KIND_NAME[i.kind]}: ${i.name}`));
   }
   return out;
+}
+/** Lo que queda por encontrar en una región ya terminada. Cuánto, nunca dónde. */
+function missingIn(def: RegionDef, p: Progress): string[] {
+  const left = (all: readonly { id: string }[], had: readonly string[]): number => all.filter((x) => !had.includes(x.id)).length;
+  const n = [left(def.echoes, p.echoes), left(def.encounters, p.cleared), left(def.chimes, p.rung)] as const;
+  const out = [
+    n[0] && `${n[0]} ${n[0] === 1 ? 'secreto' : 'secretos'}`,
+    n[1] && `${n[1]} ${n[1] === 1 ? 'encuentro' : 'encuentros'}`,
+    n[2] && `${n[2]} ${n[2] === 1 ? 'campana' : 'campanas'}`,
+  ].filter(Boolean);
+  return [out.length ? `Te queda por encontrar: ${out.join(', ')}.` : 'No queda nada por encontrar.'];
 }
 /** Un nombre que no se repite. */
 const newId = (): string => `${Date.now().toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`;
@@ -93,6 +105,8 @@ export class Game {
   readonly summary: Summary;
   /** Identifica la sesión en curso. */
   private session = '';
+  /** Apunta lo que se hace en una región. En «Sin Campana» lo lleva su partida. */
+  private tally: Tally | null = null;
   private sinceNoted = 0;
   /** Se está montando la arena siguiente: nada avanza. */
   private moving = false;
@@ -168,18 +182,20 @@ export class Game {
     this.menu.onEnter = (where) => (this.ready = this.go(where));
     this.menu.onRetreat = () => this.sim.region?.retreat();
     this.menu.onRematch = () => {
-      const p = this.sim.region?.progress;
-      if (!p) return;
       const { here } = this;
+      const p = this.sim.region?.progress ?? this.progress;
+      if (!p) return;
       this.store({ ...p, boss: 0, done: false, checkpoint: regionOf(here).checkpoints.at(-1)!.id }, here);
-      this.ready = this.go(here);
     };
     this.menu.onErase = () => {
       const { save } = this;
       if (!save?.regions) return;
       const { [this.here]: _, ...regions } = save.regions;
       this.write({ ...save, regions });
+      forget(this.ledger, this.saves.chosen, this.here);
+      writeLedger(this.ledger);
     };
+    this.menu.onDepart = (to) => this.depart(to);
     addEventListener('pagehide', () => this.note());
     addEventListener('pagehide', () => this.sim.region && this.foyer === null && this.store(this.sim.region.progress));
     this.menu.onPlay = () => {
@@ -195,17 +211,12 @@ export class Game {
       this.audio.reset();
       void this.restart();
     };
-    this.menu.onLeave = () => {
-      this.audio.reset();
-      this.audio.setScene('sala');
-      this.audio.setCombat(0, false, false);
-      this.audio.setSlow(false);
-      if (this.sim.region) this.store(this.sim.region.progress);
-      this.chart();
-      this.ready = this.restart('sala').then(() => this.openFoyer());
-    };
+    this.menu.onLeave = () => this.home();
     this.audio.floor = () => this.tread();
-    this.menu.onChange = () => this.applySettings();
+    this.menu.onChange = () => {
+      this.applySettings();
+      if (this.tally) this.tally.factor = SCORE.difficulty[this.settings.difficulty];
+    };
     this.menu.onSound = () => this.audio.play('ui');
     this.input.onDevice = (d) => {
       this.hud.drawHints(d);
@@ -277,6 +288,16 @@ export class Game {
     this.menu.show('pausa');
   }
 
+  /** Vuelve a la portada. `quiet`: corta lo que esté sonando. */
+  private home(quiet = true): void {
+    if (quiet) this.audio.reset();
+    this.audio.setScene('sala');
+    this.audio.setCombat(0, false, false);
+    this.audio.setSlow(false);
+    this.chart();
+    this.ready = this.restart('sala').then(() => this.openFoyer());
+  }
+
   /** Lo que se pisa: cera si hay un charco; si no, lo que diga el nivel. */
   private tread(): Floor {
     const { sim } = this;
@@ -315,6 +336,12 @@ export class Game {
     this.dress();
     // El sonido y el puntero solo se conceden dentro del gesto: van antes de montar nada.
     this.menu.onPlay();
+    // Repetir el duelo vuelve a montar la región, pero es la misma sesión.
+    if (!isRegion(where)) this.tally = null;
+    else if (!this.tally || !this.session || where !== this.level) {
+      this.session = newId();
+      this.tally = new Tally(newSheet(), () => this.sim.style.rank, SCORE.difficulty[this.settings.difficulty]);
+    }
     if (isRegion(where)) {
       this.keep(this.save!.weapon, where);
       if (!this.progress) this.store(newProgress(regionOf(where)), where);
@@ -479,7 +506,9 @@ export class Game {
   /** La sesión en curso, tal como va. */
   private current(): Session | null {
     const run = this.sim.endless;
-    if (!run || !this.session) return null;
+    if (!this.session) return null;
+    if (this.tally && this.sim.region) return { id: this.session, mode: 'mundo', who: this.saves.chosen, where: this.level, difficulty: this.settings.difficulty, mods: [], sheet: structuredClone(this.tally.sheet), wave: 0, won: false };
+    if (!run) return null;
     const { mode, difficulty, mods, sheet } = run.state;
     return { id: this.session, mode, who: this.saves.chosen, where: this.level, difficulty, mods: [...mods], sheet: structuredClone(sheet), wave: run.cleared, won: run.won };
   }
@@ -493,11 +522,37 @@ export class Game {
   /** Cobra una sesión, una sola vez, y lo guarda. */
   private settle(session: Session): Receipt | null {
     this.session = '';
+    this.tally = null;
     const told = worthTelling(session);
     const receipt = told ? bank(this.ledger, session) : null;
     if (!receipt) dismiss(this.ledger);
     writeLedger(this.ledger);
     return receipt;
+  }
+  /** Se deja la región: al inicio o a otra. Lo hecho se cobra antes de enseñarlo; si no hay nada que contar, no se enseña. */
+  private depart(to: RegionId | null, won = false): void {
+    const session = this.current();
+    const { region } = this.sim;
+    if (region) this.store(region.progress);
+    if (session && won && region) Object.assign(session, { won, missing: missingIn(region.def, region.progress), played: region.progress.time });
+    const receipt = session && this.settle(session);
+    if (!receipt && to) return this.menu.enter(to);
+    this.rumble.stop();
+    this.input.enabled = false;
+    this.input.release();
+    this.input.unlock();
+    this.menu.settle();
+    if (receipt) this.curtain.classList.add('puesta');
+    // La última campana de una región se deja sonar.
+    this.home(!won);
+    this.menu.show('inicio');
+    if (receipt) {
+      this.menu.aside();
+      this.ready = this.ready.then(() => {
+        this.curtain.classList.remove('puesta');
+        this.tell(receipt, to);
+      });
+    }
   }
   /** Al abrir el juego: lo que quedó a medias, o cobrado y sin enseñar. */
   private recover(): void {
@@ -506,7 +561,7 @@ export class Game {
     const receipt = open.receipt ?? this.settle(open.session);
     if (receipt) this.tell(receipt);
   }
-  private tell(receipt: Receipt): void {
+  private tell(receipt: Receipt, to: RegionId | null = null): void {
     const { session } = receipt;
     const { foyer, menu } = this;
     menu.aside();
@@ -520,6 +575,19 @@ export class Game {
       then();
       this.resize();
     };
+    if (session.mode === 'mundo') {
+      this.summary.show({
+        gains: gainsOf(receipt),
+        title: session.won ? 'Mundo completado' : 'Resumen de la partida',
+        receipt,
+        overall: receipt.overall,
+        missing: [...(session.missing ?? []), ...(receipt.partial ? ['El total no cuenta lo que jugaste antes de que hubiera puntos.'] : [])],
+        choices: session.won
+          ? [{ label: 'Continuar', ok: done(() => menu.show('final')) }, { label: 'Repetir mundo', ok: done(() => menu.show('borrar')) }]
+          : [...(to ? [{ label: `Ir a ${regionOf(to).title}`, ok: done(() => menu.enter(to)) }] : []), { label: 'Volver al menú', ok: done(() => menu.show('inicio')) }],
+      }, CAST[session.who]);
+      return this.resize();
+    }
     this.summary.show({
       gains: gainsOf(receipt),
       words: wornOf(this.ledger.worn[session.who]).phrase ?? undefined,
@@ -713,7 +781,11 @@ export class Game {
           break;
         }
         this.sim.step(this.input.frame(this.camera.yaw));
-        for (const e of this.sim.events) this.dispatch(e);
+        this.tally?.tick();
+        for (const e of this.sim.events) {
+          this.tally?.hear(e);
+          this.dispatch(e);
+        }
         this.audio.flush(this.sim.bear.on);
         // Una carta, otra arena o el final: lo que quede de este cuadro ya no toca.
         if (this.cards.open || this.moving || this.menu.open) {
@@ -762,11 +834,8 @@ export class Game {
     else if (e.type === 'encounter' && !e.on) hud.say('Los Mudos callan', 2);
     else if (e.type === 'bossEnter') hud.region.present(run.boss.def.name, run.boss.def.title, 3.4);
     else if (e.type === 'regionDone') {
-      // Antes de contar el camino: terminar esta puede abrir la siguiente.
-      this.store(run.progress);
-      this.pause(false);
-      this.chart();
-      this.menu.show('final');
+      // Guardar lo hecho pone al día el camino: terminar esta puede abrir la siguiente.
+      this.depart(null, true);
     }
   }
 

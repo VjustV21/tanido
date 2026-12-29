@@ -18,7 +18,7 @@ export interface Telling {
   /** Total del mundo, para la segunda columna. */
   overall?: Sheet;
   /** Lo que queda por encontrar. */
-  missing?: string;
+  missing?: readonly string[];
   /** Líneas de más, al pie: lo ganado. */
   gains?: readonly string[];
   /** Lo que dice quien ha jugado. */
@@ -75,6 +75,7 @@ export class Summary {
     this.rows = [];
     this.risers = [];
     this.root.hidden = false;
+    this.root.classList.toggle('lleno', t.overall !== undefined);
     this.root.style.setProperty('--acento', who.accent.base);
     this.root.style.setProperty('--claro', who.accent.light);
 
@@ -139,7 +140,7 @@ export class Summary {
     const notes = el('div', 'avisos');
     if (record) notes.append(el('p', 'record', 'Nuevo récord'));
     for (const g of t.gains ?? []) notes.append(el('p', '', g));
-    if (t.missing) notes.append(el('p', 'falta', t.missing));
+    for (const m of t.missing ?? []) notes.append(el('p', 'falta', m));
     if (t.words) notes.append(el('p', 'dicho', `«${t.words}»`));
     if (notes.childElementCount) {
       page.append(notes);

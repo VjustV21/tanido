@@ -92,6 +92,8 @@ export class Menu {
   onSound: () => void = () => {};
   onCharacters: () => void = () => {};
   onLeave: () => void = () => {};
+  /** Deja la región en la que se juega: a otra, o al inicio con `null`. */
+  onDepart: (to: RegionId | null) => void = () => {};
   /** Lo que el menú necesita de «Sin Campana». Lo pone el juego. */
   desk!: Desk;
   private who: Character;
@@ -144,7 +146,8 @@ export class Menu {
   }
 
   private back(): void {
-    if (this.page === 'final' || this.page === 'pausa') this.play();
+    if (this.page === 'pausa') this.play();
+    else if (this.page === 'final') this.show('inicio');
     else if (this.page === 'creditos') this.accept();
     else if (this.page.startsWith('marcas:')) this.show('marcas');
     else if (this.page.startsWith('maestria:')) this.show('maestria', CHARACTERS[this.page.slice(9) as CharacterId].name);
@@ -204,7 +207,7 @@ export class Menu {
     const name = region.title;
     const leave = (note: string): Row => ({ label: 'Salir al inicio', note, ok: () => { this.started = false; this.onLeave(); this.show('inicio'); } });
     const resume = (label: string, note: string, f: () => void): Row => ({ label, note, ok: () => { f(); this.play(); } });
-    const rematch = resume('Repetir el duelo', region.ending.rematch, () => this.onRematch());
+    const rematch = resume('Repetir el duelo', region.ending.rematch, () => { this.onRematch(); this.onEnter(here.id); });
     const tally = (j: Journey): string => [`Encuentros ${j.fights[0]} de ${j.fights[1]}`, `ecos ${j.echoes[0]} de ${j.echoes[1]}`, clock(j.seconds), `muertes: ${j.deaths}`].map((x) => x.replaceAll(' ', '\u00a0')).join(' · ');
     switch (this.page) {
       default:
@@ -253,7 +256,7 @@ export class Menu {
                   resume('Volver al punto de reunión', `${trip?.place ?? ''}. No pierdes nada.`, () => this.onRetreat()),
                   ...(trip?.done ? [rematch] : []),
                   ...(trips.length > 1 ? [go('Viajar', 'viaje')] : []),
-                  leave('Todo queda guardado.'),
+                  { label: 'Salir al inicio', note: 'Todo queda guardado.', ok: () => this.onDepart(null) },
                 ]),
           ],
           foot: nav,
@@ -265,7 +268,10 @@ export class Menu {
           text: `${region.ending.text} ${trip ? `${tally(trip)}.` : ''} ${next ? `El camino sigue: ${next.def.title}, ${next.def.intro}.` : 'Hasta aquí llega, por ahora, el camino: la última región aún no existe.'}`,
           rows: [
             ...(next && !next.journey?.done ? [{ label: `Ir a ${next.def.title}`, ok: () => this.enter(next.id) }] : []),
-            { label: region.ending.rest, note: trip && trip.echoes[0] < trip.echoes[1] ? 'Quedan ecos por oír.' : '', ok: () => this.play() }, rematch, go('Créditos', 'creditos'), leave('Todo queda guardado.'),
+            { label: region.ending.rest, note: trip && trip.echoes[0] < trip.echoes[1] ? 'Quedan ecos por oír.' : '', ok: () => this.enter(here.id) },
+            { label: 'Repetir el duelo', note: region.ending.rematch, ok: () => { this.onRematch(); this.enter(here.id); } },
+            go('Créditos', 'creditos'),
+            { label: 'Salir al inicio', note: 'Todo queda guardado.', ok: () => this.show('inicio') },
           ],
           foot: nav,
         };
@@ -275,7 +281,7 @@ export class Menu {
           title: 'Viajar',
           text: 'Cada región guarda por su cuenta lo que llevas hecho.',
           rows: [
-            ...trips.map((t): Row => ({ label: t.def.title, note: t.journey ? status(t.journey) : t.def.intro, ok: () => (t.id === level ? this.play() : this.enter(t.id)) })),
+            ...trips.map((t): Row => ({ label: t.def.title, note: t.journey ? status(t.journey) : t.def.intro, ok: () => (!this.started ? this.enter(t.id) : t.id === level ? this.play() : this.onDepart(t.id)) })),
             { label: 'Volver', ok: () => this.back() },
           ],
           foot: nav,
