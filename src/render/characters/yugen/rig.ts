@@ -14,7 +14,7 @@ import type { Flash } from '../../batch';
 import type { Effects } from '../../fx/effects';
 import { BodyRig, Carried, type ArmFrame, type Panel } from '../../bodyRig';
 import { GREETING, HORN_CLIPS, SOLO, SWORD_CLIPS } from './clips';
-import { buildSkin } from './flesh';
+import { FACE, TEMPER, buildSkin } from './flesh';
 import { LOOSE, RING, SKELETON, SOLE, VOLUME, WAIST, sunk } from './body';
 import { STRAP, clearLegs, strapSag } from './fit';
 import { BLADE, HORN, MOUTH, PENDULUM, buildParts } from './parts';
@@ -107,7 +107,7 @@ export class YugenRig extends BodyRig {
       scene,
       {
         skeleton: SKELETON, parts: () => cached('yugen', buildParts), skin: () => (skin ??= buildSkin()), clips: { ...SWORD_CLIPS, ...HORN_CLIPS },
-        panels: PANELS, sole: SOLE, foot: [-0.09, 0.214], loose: LOOSE,
+        panels: PANELS, sole: SOLE, foot: [-0.09, 0.214], loose: LOOSE, temper: TEMPER, face: FACE,
         // Peso: pisa de verdad, cae doblando las rodillas y la tela tarda en moverse y en pararse.
         gait: { cycle: [1.12, 0.66], full: 7.5, reach: 0.98, bob: 0.045 },
         landing: { drop: 0.36, time: 0.46, bow: 17 },
@@ -623,7 +623,7 @@ export class YugenRig extends BodyRig {
       const wrist = pole.set(0, -SKELETON.fore, 0).applyMatrix4(arm);
       boneMatrix(from, wrist, front, this.m);
       this.emit(side ? 'palmL' : 'palmR', this.m);
-      if (!this.fingering(side)) this.emit(side ? 'fistL' : 'fistR', this.m);
+      if (!this.fingering(side)) this.emit(side ? 'fistL' : 'fistR', this.clench(this.m, SKELETON.fore, side ? 1 : -1));
     }
   }
 

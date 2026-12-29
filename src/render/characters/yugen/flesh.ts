@@ -1,8 +1,10 @@
 import type { Color } from 'three';
+import { faceBones, flexFace, type FaceDef } from '../../anim/face';
+import type { Temper } from '../../anim/life';
 import { Clay, ball, channels, cord, rows, slab, trunk, type Lump, type Mass, type Skin, type Slice } from '../../clay';
 import { sculptPose } from '../../bodyRig';
 import { Geo } from '../../geo';
-import { JACKET, SEWN, SHIN_CUTS, SKELETON, SOLE, THIGH_CUTS, baggy, boot, chest, drape, head, lapel, pelvis, quilt, skull, tube } from './body';
+import { EYES, JACKET, SEWN, SHIN_CUTS, SKELETON, SOLE, THIGH_CUTS, baggy, boot, chest, drape, head, irises, lapel, lids, pelvis, quilt, skull, tube } from './body';
 import { TONE } from './tones';
 
 const { upper: UPPER, fore: FORE, thigh: THIGH } = SKELETON;
@@ -217,11 +219,22 @@ const bootMass = (): Mass[] => ['', ':1'].flatMap((t) => {
   }];
 });
 
+/** Pesado: tarda en arrancar, se pasa al frenar y todo lo que lleva encima llega después. */
+export const TEMPER: Temper = { lean: 1.3, follow: 8.5, firm: 0.6, drag: 1.35, breath: 1.3, shift: 1.15, tire: 1.1 };
+export const FACE: FaceDef = {
+  eye: EYES, lid: 0.6, look: 0.0024,
+  brow: { at: [0.043, 0.114, 0.107], r: 0.037 },
+  jaw: { at: [0, -0.045, 0.088], r: 0.078, hinge: [0.03, 0.01], mouth: 0.016, open: 0.13 },
+};
+
 /** El cuerpo de Yugen: carne y ropa en una sola malla, con lo duro prendido encima. */
 export function buildSkin(): Skin {
   const g = (): Geo => new Geo(SEWN);
-  const clay = new Clay(sculptPose(SKELETON));
+  const bind = sculptPose(SKELETON);
+  faceBones(bind);
+  const clay = new Clay(bind);
   for (const m of [shirtMass(), jacketMass(), trouserMass(), armMass(), headMass(), hairMass(), ...handMasses(), ...bootMass()]) clay.add(m);
+  flexFace(clay, FACE);
   // Puño de punto a la izquierda; a la derecha, dos vueltas que enseñan el forro.
   const knit = drape(g(), quilt(tube([[-0.262, 0.06], [-0.29, 0.053], [-0.318, 0.05]]), 0.004), TONE.jadeDeep, { seg: 10, thick: 0.01 });
   const cuffs = drape(g(), quilt(tube([[-0.215, 0.106], [-0.268, 0.11]]), 0.014), TONE.jadeDeep, { seg: 10, thick: 0.03, vary: 0.04 });
@@ -229,7 +242,7 @@ export function buildSkin(): Skin {
   const ankle = g();
   drape(ankle, quilt(tube([[-0.375, 0.084], [-0.408, 0.08]]), 0.004), TONE.brassDark, { seg: 10, thick: 0.012, vary: 0.06 });
   drape(ankle, quilt(tube([[-0.4, 0.08], [-0.425, 0.09], [-0.44, 0.082]]), 0.003), TONE.coal, { seg: 10, thick: 0.014, vary: 0.05 });
-  clay.pin('chest', chest().build(true)).pin('head', head().build(true)).pin('pelvis', pelvis().build(true)).pin('farmL', knit.build(true)).pin('uarmR', cuffs.build(true));
+  clay.pin('chest', chest().build(true)).pin('head', head().build(true)).pin('mirada', irises().build(true)).pin('parpado', lids().build(true)).pin('pelvis', pelvis().build(true)).pin('farmL', knit.build(true)).pin('uarmR', cuffs.build(true));
   for (const t of ['', ':1']) clay.pin(`shin${t}`, ankle.build(true)).pin(`boot${t}`, boot().build(true));
   return clay.build();
 }

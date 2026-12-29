@@ -229,19 +229,39 @@ export function skull(y: number, lift = 0, arc?: readonly [number, number]): Cut
   return { y, rx: at(1) + lift, rz: (f - r) / 2 + lift, z: (f + r) / 2, ...(arc ? { arc } : {}) };
 }
 
+/** Centro de cada ojo. */
+export const EYES: P3 = [0.04, 0.0862, 0.0905];
+const eyeAt = (s: number): P3 => [s * EYES[0], EYES[1], EYES[2]];
+const orb = (r: number, from: number, to: number): BufferGeometry => new SphereGeometry(r, 18, 10, 0, Math.PI * 2, from, to - from);
+/** Iris de jade y pupila. */
+export function irises(): Geo {
+  const g = new Geo(SEWN);
+  for (const s of [-1, 1]) {
+    const place = { at: eyeAt(s), rot: [Math.PI / 2, s * 0.12, 0] as P3, vary: 0 };
+    g.add(orb(0.0172, 0, 0.44), TONE.jadeDeep, { ...place, glow: 0.25 });
+    g.add(orb(0.0175, 0, 0.33), TONE.jade, { ...place, glow: 0.55 });
+    g.add(orb(0.0178, 0, 0.17), TONE.under, place);
+  }
+  return g;
+}
+/** Párpados de arriba, con su línea. */
+export function lids(): Geo {
+  const g = new Geo(SEWN);
+  for (const s of [-1, 1]) {
+    const c = eyeAt(s);
+    g.add(orb(0.0188, 0, 1.36), TONE.skin, { at: c, rot: [0.02, 0, s * -0.1], vary: 0 });
+    g.torus(0.0184, 0.0013, 18, TONE.under, { at: [c[0], c[1] + 0.0038, c[2]], rot: [Math.PI / 2 + 0.02, s * -0.1, 0] });
+  }
+  return g;
+}
+
 export function head(): Geo {
   const g = new Geo(SEWN);
   for (const s of [-1, 1]) {
-    // Ojos tranquilos, a medio cerrar: globo, iris jade y dos párpados.
-    const c: P3 = [s * 0.04, 0.0862, 0.0905];
-    const orb = (r: number, from: number, to: number): BufferGeometry => new SphereGeometry(r, 18, 10, 0, Math.PI * 2, from, to - from);
+    // Ojos tranquilos, a medio cerrar. El iris y el párpado de arriba van en sus huesos.
+    const c = eyeAt(s);
     g.add(orb(0.0168, 0, Math.PI), TONE.ivoryShade, { at: c, vary: 0 });
-    g.add(orb(0.0172, 0, 0.44), TONE.jadeDeep, { at: c, rot: [Math.PI / 2, s * 0.12, 0], vary: 0, glow: 0.25 });
-    g.add(orb(0.0175, 0, 0.33), TONE.jade, { at: c, rot: [Math.PI / 2, s * 0.12, 0], vary: 0, glow: 0.55 });
-    g.add(orb(0.0178, 0, 0.17), TONE.under, { at: c, rot: [Math.PI / 2, s * 0.12, 0], vary: 0 });
-    g.add(orb(0.0188, 0, 1.36), TONE.skin, { at: c, rot: [0.02, 0, s * -0.1], vary: 0 });
     g.add(orb(0.0186, 2.02, Math.PI), TONE.skin, { at: c, vary: 0 });
-    g.torus(0.0184, 0.0013, 18, TONE.under, { at: [c[0], c[1] + 0.0038, c[2]], rot: [Math.PI / 2 + 0.02, s * -0.1, 0] });
   }
   // El cuero que ata el nudo.
   g.cyl(0.03, 0.036, 0.024, 7, TONE.leather, { at: [0, 0.213, -0.094], rot: [-0.9, 0, 0] });
