@@ -1,5 +1,7 @@
 import type { Vec3 } from '../core/math';
 import type { Reaction } from './combat/damage';
+import type { BoonId } from './endless/boons';
+import type { ArenaId } from './endless/data';
 import type { EnemyId } from './enemies/defs';
 import type { Power, WeaponId } from './combat/types';
 import type { PlayerState } from './player/player';
@@ -147,4 +149,19 @@ export type SimEvent =
   | { type: 'finale'; pos: Vec3 }
   | { type: 'regionDone' }
   /** Hay algo nuevo que guardar. */
-  | { type: 'progress' };
+  | { type: 'progress' }
+  // --- «Sin Campana» ---
+  /** Empieza una oleada. `names`: las formaciones que trae, o el jefe. */
+  | { type: 'endlessWave'; wave: number; names: readonly string[]; boss: boolean }
+  /** `clean`: sin recibir ni un golpe. */
+  | { type: 'endlessClear'; wave: number; clean: boolean; boss: boolean }
+  /** Toca elegir mejora. */
+  | { type: 'boonOffer'; wave: number }
+  | { type: 'boon'; id: BoonId; level: number }
+  /** La próxima oleada es en otra arena: hay que montarla. */
+  | { type: 'arenaChange'; to: ArenaId }
+  | { type: 'endlessOver'; won: boolean; wave: number }
+  /** La piel de bronce para un golpe; la última vuelta la deja en pie; suena la hora. */
+  | { type: 'shield'; pos: Vec3 }
+  | { type: 'revive'; pos: Vec3 }
+  | { type: 'hour'; pos: Vec3 };

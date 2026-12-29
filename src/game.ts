@@ -14,16 +14,21 @@ import { EnemyRigs } from './render/enemyRig';
 import { focus } from './render/materials';
 import { Performer } from './render/performer';
 import { GroundRings } from './render/fx/groundRings';
+import { EndlessFx } from './render/fx/endlessFx';
 import { WaxPools } from './render/fx/waxPools';
 import { RegionScenery } from './render/regionScenery';
 import { Scenery, type Stage } from './render/scenery';
 import { Foyer } from './render/showroom/foyer';
 import { facesOf } from './render/showroom/portraits';
 import { View } from './render/view';
+import { ARENA_LOOKS } from './render/world/looks';
 import { CHARACTER_IDS, measured, type CharacterId } from './sim/characters';
 import { RANKS } from './sim/combat/resonance';
 import type { WeaponId } from './sim/combat/types';
-import { LEVELS, REGION_IDS, isOpen, isRegion, regionOf, type LevelId, type RegionId } from './sim/level';
+import type { BoonId } from './sim/endless/boons';
+import { arenaOf } from './sim/endless/data';
+import { newRun, type EndlessMode, type EndlessState } from './sim/endless/run';
+import { LEVELS, REGION_IDS, isArena, isOpen, isRegion, regionOf, type LevelId, type RegionId } from './sim/level';
 import { opensUltimate, type SimEvent } from './sim/events';
 import { floorAt } from './sim/level/floor';
 import type { Progress, RegionDef } from './sim/level/types';
@@ -33,6 +38,7 @@ import { DebugPanel } from './ui/debugPanel';
 import { SoundRoom } from './ui/soundRoom';
 import { Hud } from './ui/hud';
 import { Menu, status, type Journey } from './ui/menu';
+import { BoonCards } from './ui/cards';
 import { Selector } from './ui/selector';
 
 function journeyOf(r: RegionDef, p: Progress | undefined): Journey | null {
@@ -63,6 +69,12 @@ export class Game {
   private scenery: Stage;
   private readonly rings: GroundRings;
   private readonly wax: WaxPools;
+  private readonly perks: EndlessFx;
+  readonly cards: BoonCards;
+  /** La partida de «Sin Campana» en curso: la próxima arena se monta con ella. */
+  private run: EndlessState | null = null;
+  /** Se está montando la arena siguiente: nada avanza. */
+  private moving = false;
   private readonly curtain = document.createElement('div');
   /** Dónde se juega. */
   level: LevelId = 'sala';
@@ -116,12 +128,15 @@ export class Game {
     this.scenery = new Scenery(scene, sim.level);
     this.rings = new GroundRings(scene);
     this.wax = new WaxPools(scene);
+    this.perks = new EndlessFx(scene);
     this.performer = this.stageCharacter();
     this.enemies = new EnemyRigs(scene);
     this.debugDraw = new DebugDraw(scene);
     this.menu = new Menu(host, this.settings, this.input, this.who);
     this.selector = new Selector(host, CHARACTER_IDS.map((id) => CAST[id]), this.settings, this.input);
+    this.cards = new BoonCards(host, this.input);
     this.wireSelector();
+    this.wireEndless();
     if (this.save) sim.player.weapon = this.save.weapon;
     this.debug = new DebugPanel(host, () => this.sim, new SoundRoom(host, this.audio));
 
@@ -193,6 +208,11 @@ export class Game {
       if (this.debug.state.on) this.input.unlock();
       return;
     }
+    if (this.cards.open) {
+      if (/^(Arrow|Space|Enter)/.test(code)) e.preventDefault();
+      if (!e.repeat) this.cards.key(code);
+      return;
+    }
     if (this.menu.open) {
       if (/^(Arrow|Space|Enter)/.test(code)) e.preventDefault();
       this.audio.start();
@@ -215,7 +235,7 @@ export class Game {
 
   /** `quiet`: corta lo que esté sonando. Al terminar una región, la última campana se deja. */
   pause(quiet = true): void {
-    if (this.menu.open || this.manual) return;
+    if (this.menu.open || this.cards.open || this.moving || this.manual) return;
     this.rumble.stop();
     if (quiet) this.audio.hush();
     this.input.enabled = false;
@@ -256,8 +276,9 @@ export class Game {
     if (!this.foyer) this.audio.reset();
     this.foyer?.dispose();
     this.foyer = null;
-    if (!this.save) this.keep(this.who.def.weapons[0]);
-    this.sim.player.weapon = this.save!.weapon;
+    // «Sin Campana» no empieza partida de historia a nadie.
+    if (!this.save && !isArena(where)) this.keep(this.who.def.weapons[0]);
+    this.sim.player.weapon = this.save?.weapon ?? this.who.def.weapons[0];
     this.menu.level = where;
     // El sonido y el puntero solo se conceden dentro del gesto: van antes de montar nada.
     this.menu.onPlay();
@@ -270,9 +291,11 @@ export class Game {
       await this.restart(where);
     }
     this.hud.region.clear();
-    this.audio.setScene(where === 'sala' ? 'sala' : 'paseo', where);
-    if (where === 'sala') this.hud.say('Golpea las campanas para llamar a los Mudos', 6);
-    else if (this.progress!.time < 1) this.hud.region.present(LEVELS[where].name, regionOf(where).intro, 5);
+    this.hud.endless.clear();
+    this.audio.setScene(isRegion(where) ? 'paseo' : 'sala', where);
+    if (isArena(where)) this.hud.endless.announce(LEVELS[where].name, this.run?.mode === 'jefes' ? 'Todos los jefes, uno detrás de otro.' : 'Hasta que caigas.', 2.4);
+    else if (where === 'sala') this.hud.say('Golpea las campanas para llamar a los Mudos', 6);
+    else if (isRegion(where) && this.progress!.time < 1) this.hud.region.present(LEVELS[where].name, regionOf(where).intro, 5);
     this.curtain.classList.remove('puesta');
   }
 
@@ -280,7 +303,7 @@ export class Game {
   private async restart(where: LevelId = this.level): Promise<void> {
     const invincible = this.sim.debug.invincible;
     const build = ++this.builds;
-    const sim = await Simulation.create(LEVELS[where], (Date.now() & 0xffff) + 1, this.saves.chosen, isRegion(where) ? this.save?.regions?.[where] : undefined);
+    const sim = await Simulation.create(LEVELS[where], (Date.now() & 0xffff) + 1, this.saves.chosen, isRegion(where) ? this.save?.regions?.[where] : undefined, isArena(where) ? this.run! : undefined);
     // Se ha pedido otra mientras se montaba: esta ya no hace falta.
     if (build !== this.builds) return sim.physics.dispose();
     this.sim.physics.dispose();
@@ -288,7 +311,7 @@ export class Game {
     // La sala no cambia nunca; la región se vuelve a montar tal como esté guardada.
     if (where !== this.level || sim.region) {
       this.scenery.dispose();
-      this.scenery = sim.region ? new RegionScenery(this.view.scene, sim.level, sim.region.def, sim) : new Scenery(this.view.scene, sim.level);
+      this.scenery = sim.region ? new RegionScenery(this.view.scene, sim.level, sim.region.def, sim) : new Scenery(this.view.scene, sim.level, isArena(where) ? ARENA_LOOKS[where] : undefined);
     }
     this.level = where;
     if (this.performer.look !== this.who.look) {
@@ -302,6 +325,69 @@ export class Game {
     this.applySettings();
     const { pos, yaw } = this.sim.player;
     this.camera.snap(new Vector3(pos.x, where === 'sala' ? 0 : pos.y, pos.z), where === 'sala' ? this.sim.level.spawn.yaw : yaw);
+  }
+
+  // --- «Sin Campana» ----------------------------------------------------------
+
+  private wireEndless(): void {
+    const { menu, cards } = this;
+    cards.onSound = () => this.audio.play('ui');
+    cards.onPick = (i) => {
+      this.sim.endless?.choose(i);
+      this.input.release();
+      this.input.enabled = true;
+      this.input.lock();
+    };
+    menu.desk = {
+      note: () => 'Oleadas sin fin, a ver hasta dónde.',
+      start: (mode) => this.enlist(mode),
+      state: () => {
+        const run = this.sim.endless!;
+        return run.state.mode === 'jefes' ? 'Contrarreloj. El reloj está parado.' : `Oleada ${Math.max(1, run.state.wave)} en ${LEVELS[this.level].name}.`;
+      },
+      boons: () => Object.entries(this.sim.endless!.state.boons) as [BoonId, number][],
+      quit: () => this.sim.endless && this.finish(),
+    };
+  }
+  /** Empieza una partida del modo. */
+  private enlist(mode: EndlessMode): void {
+    this.run = newRun(mode, (Date.now() & 0xffffff) + 1, this.settings.difficulty);
+    this.menu.enter(arenaOf(1));
+  }
+  private endlessEvent(e: SimEvent): void {
+    const { hud } = this;
+    if (e.type === 'endlessWave') hud.endless.announce(e.boss ? e.names[0]! : `Oleada ${e.wave}`, e.boss ? `Oleada ${e.wave}` : e.names.join(', '), e.boss ? 3 : 2.2);
+    else if (e.type === 'endlessClear') hud.say(e.clean ? 'Sin un rasguño' : 'Los Mudos callan', 1.4);
+    else if (e.type === 'boonOffer') {
+      this.input.enabled = false;
+      this.input.release();
+      this.input.unlock();
+      this.cards.show(this.sim.endless!, this.who);
+    } else if (e.type === 'arenaChange') this.ready = this.moveOn();
+    else if (e.type === 'endlessOver') this.finish();
+  }
+  /** Diez oleadas después, otra arena: la misma partida, montada en otro sitio. */
+  private async moveOn(): Promise<void> {
+    this.run = this.sim.endless!.carry();
+    const to = arenaOf(this.run.wave + 1);
+    this.moving = true;
+    this.curtain.classList.add('puesta');
+    await this.restart(to);
+    this.menu.level = to;
+    this.hud.endless.announce(LEVELS[to].name, 'La torre gira.', 2.4);
+    this.moving = false;
+    this.curtain.classList.remove('puesta');
+  }
+  /** Se acabó: por caer, por terminar o por dejarlo. */
+  private finish(): void {
+    this.run = null;
+    this.rumble.stop();
+    this.input.enabled = false;
+    this.input.release();
+    this.input.unlock();
+    this.menu.settle();
+    this.menu.onLeave();
+    this.menu.show('campana');
   }
 
   // --- Partidas guardadas ---------------------------------------------------
@@ -447,13 +533,17 @@ export class Game {
     const nav = this.input.poll(dt);
     if (this.selector.open) this.selector.pad(nav, dt);
     else if (this.menu.open) this.menu.pad(nav);
-    else if (nav.start) this.pause();
+    else if (nav.start && !this.cards.open && !this.moving) this.pause();
     if (this.foyer) {
       this.hud.setVisible(false);
       this.foyer.update(dt);
       return;
     }
-    const playing = !this.menu.open;
+    if (this.cards.open) {
+      this.cards.update(dt);
+      this.cards.pad(nav);
+    }
+    const playing = !this.menu.open && !this.cards.open && !this.moving;
     const d = this.debug.state;
 
     let speed = 0;
@@ -478,6 +568,11 @@ export class Game {
         this.sim.step(this.input.frame(this.camera.yaw));
         for (const e of this.sim.events) this.dispatch(e);
         this.audio.flush(this.sim.bear.on);
+        // Una carta, otra arena o el final: lo que quede de este cuadro ya no toca.
+        if (this.cards.open || this.moving || this.menu.open) {
+          this.acc = 0;
+          break;
+        }
       }
       if (n > 0) this.perf.simMs += ((performance.now() - t0) / n - this.perf.simMs) * 0.05;
     }
@@ -495,6 +590,7 @@ export class Game {
     if (e.type === 'respawn') this.camera.snap(new Vector3(e.pos.x, e.pos.y, e.pos.z), e.yaw);
     this.scenery.onEvent(e);
     if (this.sim.region) this.regionEvent(e, this.sim.region);
+    if (this.sim.endless) this.endlessEvent(e);
     if (opensUltimate(e)) this.hud.shoutUltimate();
     if (e.type === 'guardBreak') this.hud.say('Guardia rota', 1.1);
     if (e.type === 'wave') this.hud.say(e.index === 0 ? 'Primera oleada' : e.index === e.total - 1 ? 'Última oleada' : `Oleada ${e.index + 1}`, 2);
@@ -538,6 +634,9 @@ export class Game {
     if (sdt > 0) for (const d of sim.projectiles.items) this.fx.dropTrail(this.tmp.set(d.pos.x, d.pos.y, d.pos.z), d.friendly);
     this.rings.update(sim.rings.items, alpha, clock);
     this.wax.update(sim.wax, alpha);
+    this.perks.update(sim.endless, rig.root, dt);
+    // Cada jefe trae su música; entre jefe y jefe, la de combate.
+    if (sim.endless) this.audio.setScene(sim.endless.boss ? 'jefe' : 'sala', sim.endless.boss?.def.id === 'madre' ? 'colmena' : 'caida');
     // Al entrar y al caer el jefe, la cámara lo encuadra sin que haya que fijarlo.
     const star = p.lock ?? (boss?.stage === 'entrada' || boss?.stage === 'remate' ? boss.enemy : null);
     let lock = star ? (this.enemies.drawn.get(star.id) ?? null) : null;
@@ -548,7 +647,7 @@ export class Game {
     let crowd = 0;
     for (const e of sim.enemies) if (e.foe && distXZ(e.pos, p.pos) < 10) crowd++;
     // En pausa la cámara se queda donde está: al volver, el encuadre es el mismo.
-    this.camera.update(this.menu.open ? 0 : dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics, air, crowd);
+    this.camera.update(this.menu.open || this.cards.open ? 0 : dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics, air, crowd);
     this.performer.updateFx(sdt, this.camera.cam);
     this.scenery.update(rig.root, clock, sim, alpha, sdt);
     this.audio.setListener(rig.root.x, rig.root.z, this.camera.yaw, rig.root.y);

@@ -52,6 +52,11 @@ export function buzzFor(e: SimEvent): Buzz | null {
       return [1, 1, 480];
     case 'grab':
       return [0.5, 0.3, 100];
+    case 'shield':
+      return [0.6, 0.9, 170];
+    case 'revive':
+    case 'hour':
+      return [0.9, 0.5, 300];
     case 'enemyShock':
       return [0.5, 0.1, 150];
     case 'reflect':

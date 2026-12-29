@@ -1053,6 +1053,28 @@ export class AudioEngine {
         this.play('burst', { rate: 0.5, gain: 1.2 });
         this.play('collapse', { delay: 1.4, rate: 0.8 });
         break;
+      case 'endlessWave':
+        this.play(e.boss ? 'bigToll' : 'toll', { rate: e.boss ? 0.8 : 0.7, gain: 0.8 });
+        if (e.boss) this.play('horn', { rate: 0.6, delay: 0.25 });
+        break;
+      case 'endlessClear':
+        this.play('toll', { rate: 0.6, gain: 0.9 });
+        if (e.clean) this.play('perfect', { gain: 0.5, rate: 0.75, delay: 0.15 });
+        break;
+      case 'boon':
+        this.play('toll', { rate: 1.7, gain: 0.45 });
+        this.play('hookBite', { gain: 0.5 });
+        break;
+      case 'shield':
+        this.play('clang', { at: e.pos, rate: 0.7 });
+        this.play('shatter', { at: e.pos, gain: 0.7 });
+        break;
+      case 'revive':
+        this.play('bigToll', { rate: 1.2 });
+        break;
+      case 'hour':
+        this.play('bigToll', { rate: 1, gain: 0.8 });
+        break;
       case 'regionDone':
         this.play('bigToll', { rate: 1 });
         break;

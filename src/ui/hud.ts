@@ -14,6 +14,7 @@ import { MAX_RANK, RANKS } from '../sim/combat/resonance';
 import { ENEMIES, type HostileId } from '../sim/enemies/defs';
 import { hookCandidate } from '../sim/player/targeting';
 import type { Simulation } from '../sim/sim';
+import { EndlessHud } from './endlessHud';
 import { RegionHud } from './regionHud';
 
 /** Sin nombre, la definitiva: lo pone cada personaje. */
@@ -71,6 +72,7 @@ export class Hud {
   private readonly v = new Vector3();
   debugLabels = false;
   readonly region: RegionHud;
+  readonly endless = new EndlessHud();
   /** La región enseña con consejos: allí la lista de controles solo sale si se pide. */
   regionHelp = false;
   private crowded = false;
@@ -96,7 +98,7 @@ export class Hud {
     this.full = this.life.querySelector('.llena')!;
     this.hints.id = 'ayuda';
     this.dead.textContent = 'Todo vuelve a callar';
-    parent.append(this.canvas, this.hurt, this.cold, this.gold, this.life, this.style, this.wave, this.region.root, this.hints, this.notice, this.cry, this.dead);
+    parent.append(this.canvas, this.hurt, this.cold, this.gold, this.life, this.style, this.wave, this.region.root, this.endless.root, this.hints, this.notice, this.cry, this.dead);
   }
 
   /** Nombres y color de quien juega. */
@@ -114,9 +116,9 @@ export class Hud {
     this.h = this.canvas.height = h;
   }
   setVisible(on: boolean): void {
-    this.life.style.display = this.notice.style.display = this.style.style.display = this.wave.style.display = this.cry.style.display = this.region.root.style.display = this.canvas.style.display = on ? '' : 'none';
+    this.life.style.display = this.notice.style.display = this.style.style.display = this.wave.style.display = this.cry.style.display = this.region.root.style.display = this.endless.root.style.display = this.canvas.style.display = on ? '' : 'none';
     // Con un grupo encima, la esquina de la ayuda hace falta para ver enemigos.
-    const wanted = this.region.root.hidden ? this.s.hints : this.regionHelp;
+    const wanted = this.region.root.hidden && this.endless.root.hidden ? this.s.hints : this.regionHelp;
     this.hints.hidden = !on || !wanted || this.crowded;
   }
 
@@ -263,6 +265,8 @@ export class Hud {
     const u = this.h / 1080;
     this.hookMark(sim, cam, drawn, u);
     this.region.root.hidden = !sim.region;
+    this.endless.root.hidden = !sim.endless;
+    if (sim.endless) this.endless.update(sim.endless, dt);
     if (sim.region) {
       this.region.update(sim.region, this.device, dt);
       this.region.mark(g, sim.region, cam, this.w, this.h);
@@ -287,7 +291,7 @@ export class Hud {
       const x = (this.v.x * 0.5 + 0.5) * this.w;
       const y = (0.5 - this.v.y * 0.5) * this.h;
       if (e.def.brain === 'campana' && !e.chime && distXZ(e.pos, p.pos) < 6.5 && sim.hostiles < 3) this.bellLabel(e, x, y, u);
-      if (e.def.brain !== 'campana' && e !== sim.region?.boss.enemy && (e.sinceHit < 240 || p.lock === e)) this.bar(e, x, y, u);
+      if (e.def.brain !== 'campana' && e !== sim.region?.boss.enemy && !(sim.endless && e.def.rank === 'jefe') && (e.sinceHit < 240 || p.lock === e)) this.bar(e, x, y, u);
       if (e.poison) this.poison(x, y, e.poison.left, e.poison.total, u);
       if (p.lock === e) this.reticle(at, e, cam, u);
       if (p.counter > 0 && e.state === 'aturdido') this.counter(at, e, cam, p.counter / ticks(COUNTER_MS), u);

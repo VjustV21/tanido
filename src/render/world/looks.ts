@@ -1,4 +1,5 @@
 import { Color } from 'three';
+import type { ArenaId } from '../../sim/endless/data';
 
 /** Capas de la textura común. El orden es el del `sampler2DArray`. */
 export const LAYER = { stone: 0, earth: 1, bronze: 2, wood: 3 } as const;
@@ -100,7 +101,7 @@ const HIVE: readonly [WorldZone, ...WorldZone[]] = [
   { id: 'obrador', area: [-ALL, -ALL, ALL, ALL], look: hive(4, 188, { tint: { stone: c('#ecc08c'), bronze: c('#ffc27e') }, density: { rocks: 0.6, bronze: 0.24 } }) },
 ];
 
-interface Air {
+export interface Air {
   far: Color;
   low: Color;
   glow: Color;
@@ -131,6 +132,26 @@ export const REGION_LOOKS: Record<string, RegionLook> = {
 export const zoneAt = (x: number, z: number, zones: RegionLook['zones'] = ZONES): WorldZone => zones.find(({ area: [x0, z0, x1, z1] }) => x >= x0 && x <= x1 && z >= z0 && z <= z1) ?? zones[0];
 
 export const ROOM = vary(0, 7, { density: { ruins: 0.15 } });
+/** Una arena entera: su obra, su aire y su luz. */
+export interface StageLook {
+  world: WorldLook;
+  air?: Air;
+  sun?: Color;
+}
+export const ARENA_LOOKS: Record<ArenaId, StageLook> = {
+  brocal: { world: vary(0, 211, { density: { rocks: 0.6, bronze: 0.2 } }) },
+  // Piedra verdosa y aire de agua vieja.
+  aljibe: {
+    world: vary(0, 223, { tint: { stone: c('#cfe9e2'), earth: c('#bfe0cf') }, patina: c('#4fa694'), earth: { amount: 0.8, height: 2.4 }, mist: { density: 0.03 } }),
+    air: { far: c('#3f7f8c'), low: c('#14313f'), glow: c('#8fe0c4').multiplyScalar(0.5) }, sun: c('#d8f2e6'),
+  },
+  cereria: { world: hive(0, 237, { density: { rocks: 0.3, bronze: 0.2 } }), air: { far: c('#7a4a3a'), low: c('#23162a'), glow: c('#ffa256').multiplyScalar(0.6) }, sun: c('#ffd9a4') },
+  // Lo más alto: piedra clara, noche violeta.
+  corona: {
+    world: vary(0, 251, { tint: { stone: c('#f2e6ff'), bronze: c('#ffd7a0') }, earth: { amount: 0.25 }, shape: { damage: 0.5 }, density: { ruins: 0.3, bronze: 0.4 }, mist: { density: 0.008 } }),
+    air: { far: c('#7a5aa8'), low: c('#241a52'), glow: c('#ffb0d0').multiplyScalar(0.7) }, sun: c('#ffe6ee'),
+  },
+};
 /** Piezas que se mueven: sin tierra ni niebla propia. La textura va pegada a ellas. */
 export const LOOSE = vary(-1e4, 5, { scale: 2, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
 /** La Campana y las agujas: la misma textura a escala de montaña. */

@@ -126,7 +126,7 @@ export class Enemy implements Hurtbox {
     zone: Zone = sim.home,
     chime: string | null = null,
   ) {
-    this.def = ENEMIES[kind];
+    this.def = sim.endless?.toughen(ENEMIES[kind]) ?? ENEMIES[kind];
     this.calls = Object.values(squad ?? {}).reduce((a, n) => a + n, 0);
     this.radius = this.def.radius;
     this.height = this.def.height;

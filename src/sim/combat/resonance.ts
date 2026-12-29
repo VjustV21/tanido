@@ -112,8 +112,10 @@ export class Repique {
   charge = 0;
   active = false;
 
+  /** Por cuánto se multiplica lo que se gana: solo lo tocan las mejoras de «Sin Campana». */
+  gift = 1;
   gain(n: number): void {
-    if (!this.active) this.charge = Math.min(1, this.charge + n);
+    if (!this.active) this.charge = Math.min(1, this.charge + n * this.gift);
   }
   get ready(): boolean {
     return !this.active && this.charge >= REPIQUE_MIN;

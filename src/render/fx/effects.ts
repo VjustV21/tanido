@@ -294,6 +294,23 @@ export class Effects {
         feel.shake(0.8);
         feel.kick(6);
         break;
+      case 'shield':
+        p.set(e.pos.x, e.pos.y, e.pos.z);
+        star(3, gold, 0.24, 0.2);
+        fx.sparks(p, 0, 34, 15, 6.28, gold, 0.07, 0.6);
+        feel.shake(0.3);
+        break;
+      case 'revive':
+        p.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
+        for (const [size, max, alpha] of [[13, 0.8, 0.5], [6, 0.5, 0.4]] as const) fx.add('ring', p, { color: gold, size, max, alpha });
+        feel.shake(0.7);
+        feel.screenFlash('repique', 1.3);
+        break;
+      case 'hour':
+        p.set(e.pos.x, e.pos.y + 0.1, e.pos.z);
+        fx.add('ring', p, { color: gold, size: 20, max: 0.9, alpha: 0.35 });
+        feel.kick(-3);
+        break;
       case 'meteorHit':
         if (!e.big) break;
         feel.shake(0.8);

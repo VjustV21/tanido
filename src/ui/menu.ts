@@ -4,9 +4,10 @@ import type { InputManager, MenuInput } from '../input/input';
 import { DIFFICULTY, type Difficulty } from '../sim/combat/damage';
 import { el } from './dom';
 import type { Character } from '../characters';
-import { REGION_IDS, regionOf, type LevelId, type RegionId } from '../sim/level';
+import { REGION_IDS, isArena, regionOf, type LevelId, type RegionId } from '../sim/level';
 import type { RegionDef } from '../sim/level/types';
 import { moveList } from './moves';
+import { endlessPage, type Desk, type EndlessPage } from './endlessMenu';
 
 /** La de `package.json`. */
 declare const __VERSION__: string;
@@ -17,7 +18,7 @@ declare global {
   }
 }
 
-interface Row {
+export interface Row {
   label: string;
   note?: string;
   value?: () => string;
@@ -27,7 +28,7 @@ interface Row {
   shift?: (dir: 1 | -1) => void;
   waiting?: () => boolean;
 }
-type Page = 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes' | 'creditos' | 'borrar' | 'final' | 'viaje';
+export type Page = EndlessPage | 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes' | 'creditos' | 'borrar' | 'final' | 'viaje';
 /** Una región abierta, y cómo va; sin `journey`, por empezar. */
 export interface Trip {
   id: RegionId;
@@ -60,6 +61,8 @@ const CREDITS: readonly (readonly [string, string])[] = [
   ['Alegreya Sans', 'Tipografía de texto, de Juan Pablo del Peral y Huerta Tipográfica (SIL OFL 1.1).'],
 ];
 
+/** Cómo se llama en «Sin Campana» la fila de cada página suya. */
+const PARENT = { modificadores: 'Modificadores', marcas: 'Marcas', tienda: 'Tienda', maestria: 'Maestría' } as const;
 const cycle = <T>(list: readonly T[], v: T, d: number): T => list[(list.indexOf(v) + d + list.length) % list.length] as T;
 const pct = (v: number): string => `${Math.round(v * 100)} %`;
 
@@ -85,6 +88,8 @@ export class Menu {
   onSound: () => void = () => {};
   onCharacters: () => void = () => {};
   onLeave: () => void = () => {};
+  /** Lo que el menú necesita de «Sin Campana». Lo pone el juego. */
+  desk!: Desk;
   private who: Character;
   /** Quién juega: cambian el texto de la portada y la lista de golpes. */
   set character(c: Character) {
@@ -137,6 +142,8 @@ export class Menu {
   private back(): void {
     if (this.page === 'final' || this.page === 'pausa') this.play();
     else if (this.page === 'creditos') this.accept();
+    else if (this.page === 'modificadores' || this.page === 'marcas' || this.page === 'tienda' || this.page === 'maestria') this.show('campana', PARENT[this.page]);
+    else if (this.page === 'campana') this.show('inicio', 'Sin Campana');
     else if (this.page !== 'inicio') this.show(this.home);
   }
   private started = false;
@@ -144,6 +151,10 @@ export class Menu {
     this.started = true;
     this.hide();
     this.onPlay();
+  }
+  /** Se acabó la partida en curso: la página de inicio vuelve a ser la de casa. */
+  settle(): void {
+    this.started = false;
   }
   /** Primera entrada desde el inicio. */
   enter(where: LevelId): void {
@@ -179,6 +190,8 @@ export class Menu {
     const rematch = resume('Repetir el duelo', region.ending.rematch, () => this.onRematch());
     const tally = (j: Journey): string => [`Encuentros ${j.fights[0]} de ${j.fights[1]}`, `ecos ${j.echoes[0]} de ${j.echoes[1]}`, clock(j.seconds), `muertes: ${j.deaths}`].map((x) => x.replaceAll(' ', '\u00a0')).join(' · ');
     switch (this.page) {
+      default:
+        return endlessPage(this.page, this.desk, { go, back: () => this.back(), play: () => this.play(), again: () => this.commit(), foot: nav });
       case 'inicio':
         return {
           title: 'TAÑIDO',
@@ -189,6 +202,7 @@ export class Menu {
               : { label: 'Empezar', note: `${name}, ${region.intro.split(',')[0]}`, ok: () => this.enter(here.id) },
             ...(trips.length > 1 ? [go('Viajar', 'viaje')] : []),
             away('Personajes', 'Su equipo, sus movimientos y su partida.', () => this.onCharacters(), () => this.who.def.name),
+            { ...go('Sin Campana', 'campana'), note: this.desk?.note() ?? '' },
             { label: 'Sala de pruebas', note: 'Muñecos, oleadas y todos los Mudos, sin historia.', ok: () => this.enter('sala') },
             go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones'),
             ...(trip ? [go('Empezar de nuevo', 'borrar')] : []),
@@ -198,6 +212,18 @@ export class Menu {
           foot: nav,
         };
       case 'pausa':
+        if (isArena(level)) {
+          return {
+            title: 'En suspenso',
+            text: this.desk.state(),
+            rows: [
+              { label: 'Seguir', ok: () => this.play() },
+              go('Mis mejoras', 'mejoras'), go('Lista de golpes', 'golpes'), go('Controles', 'controles'), go('Opciones', 'opciones'),
+              { label: 'Terminar la partida', note: 'Cuenta lo que llevas hecho.', ok: () => this.desk.quit() },
+            ],
+            foot: nav,
+          };
+        }
         return {
           title: 'En suspenso',
           text: level !== 'sala' && trip ? tally(trip) : undefined,

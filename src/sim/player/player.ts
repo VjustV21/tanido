@@ -246,16 +246,17 @@ export class Player implements Hurtbox {
     if (this.memory && this.state !== 'ataque' && --this.memory.ttl <= 0) this.memory = null;
     this.dodgeAge++;
     this.fsm.update(1);
-    if (this.sim.oni.on && this.state === 'ataque') this.hurry();
+    const haste = (this.sim.oni.on ? FRENETISMO.haste - 1 : 0) + (this.sim.endless?.kit.haste ?? 0);
+    if (haste > 0 && this.state === 'ataque') this.hurry(haste);
     this.tend();
     this.integrate();
     this.buffer.tick();
     if (this.pos.y < this.sim.level.voidY && this.alive) this.sim.respawnPlayer(false);
   }
 
-  /** Con el Oni ataca más deprisa: de vez en cuando, un tick de más. */
-  private hurry(): void {
-    this.rush += FRENETISMO.haste - 1;
+  /** Ataca más deprisa, con el Oni o con ciertas mejoras: de vez en cuando, un tick de más. */
+  private hurry(more: number): void {
+    this.rush += more;
     if (this.rush < 1 - 1e-9) return;
     this.rush -= 1;
     if (this.freeze === 0) this.fsm.update(1);
@@ -321,7 +322,7 @@ export class Player implements Hurtbox {
 
   /** Recupera saltos y recursos aéreos: al tocar suelo, pared o cabeza enemiga. */
   refreshAir(): void {
-    this.airJumps = 1;
+    this.airJumps = 1 + (this.sim.endless?.kit.jumps ?? 0);
     this.airDodged = false;
     this.airLauncher = false;
   }
@@ -866,7 +867,11 @@ export class Player implements Hurtbox {
   }
 
   heal(n: number): void {
-    this.hp = Math.min(this.maxHp, this.hp + n * (this.sim.repique.active ? 2 : 1));
+    this.hp = Math.min(this.maxHp, this.hp + n * (this.sim.repique.active ? 2 : 1) * (this.sim.endless?.healing ?? 1));
+  }
+  /** Cura que no viene de un golpe. */
+  mend(n: number): void {
+    if (this.alive) this.hp = Math.min(this.maxHp, this.hp + n);
   }
 
   endAttack(): void {
@@ -1077,8 +1082,14 @@ export class Player implements Hurtbox {
     }
     if (outcome === 'evitado' || this.sim.debug.invincible) return 'evitado';
 
+    const eased = this.sim.endless?.kit.incoming(from) ?? 1;
+    if (eased === 0) {
+      this.invuln = ticks(500);
+      this.sim.emit({ type: 'shield', pos: mid });
+      return 'evitado';
+    }
     const bear = this.sim.bear.on;
-    const taken = damage * this.sim.difficulty.enemyDamage * (bear ? OSO.hurt : 1) * (this.sim.character.frail ?? 1);
+    const taken = eased * damage * this.sim.difficulty.enemyDamage * (bear ? OSO.hurt : 1) * (this.sim.character.frail ?? 1);
     this.hp -= taken;
     this.invuln = ticks(500);
     this.sim.style.hurt();
@@ -1087,9 +1098,9 @@ export class Player implements Hurtbox {
     // Los golpes pesados aguantan: el daño entra, pero el arma no se detiene.
     const poise = (this.charging ? this.attack?.charge?.poise : undefined) ?? this.attack?.poise;
     const firm = poise === undefined ? this.attack?.armor === true : damage <= poise;
-    const armored = bear || (this.state === 'ataque' && (firm || this.sim.repique.active));
+    const armored = bear || this.sim.endless?.kit.edgy || (this.state === 'ataque' && (firm || this.sim.repique.active));
     this.sim.emit({ type: 'playerHit', pos: mid, yaw, damage: taken, staggered: !armored });
-    if (this.hp <= 0) {
+    if (this.hp <= 0 && !this.sim.endless?.rescue()) {
       this.hp = 0;
       this.fsm.go('muerta');
       return outcome;

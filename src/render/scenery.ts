@@ -23,7 +23,7 @@ import { Geo, type Finish } from './geo';
 import { ATMOSPHERE_GLSL, fogUniforms } from './materials';
 import { rock } from './world/generators';
 import { WorldKit } from './world/kit';
-import { FINISH, HORIZON, LOOSE, ROOM } from './world/looks';
+import { FINISH, HORIZON, LOOSE, ROOM, type StageLook } from './world/looks';
 import { worldMaterial } from './world/material';
 import { PAL } from './palette';
 
@@ -113,7 +113,7 @@ export const rockGeos = (f: Finish) => ({
   c: new Geo(f).lathe([[1.3, 0], [1.5, -0.8], [1.9, -1.4]], 5, PAL.bronze, { vary: 0.25 }).build(true),
 });
 
-/** La Sala de pruebas: geometría estática fundida en pocas mallas, cielo, luces y el hito del horizonte. */
+/** La Sala de pruebas y las arenas de «Sin Campana»: geometría fundida en pocas mallas, cielo, luces y el hito del horizonte. */
 export class Scenery implements Stage {
   readonly sun: DirectionalLight;
   private readonly floaters: { m: Matrix4; k: 'a' | 'b' | 'c' }[] = [];
@@ -123,12 +123,16 @@ export class Scenery implements Stage {
   private readonly kit: WorldKit;
   private readonly scene = new Group();
 
-  constructor(parent: Object3D, level: LevelDef) {
+  /** La niebla que había antes de entrar: se devuelve al salir. */
+  private readonly prior = { far: fogUniforms.uFogFar.value.clone(), low: fogUniforms.uFogLow.value.clone(), glow: fogUniforms.uFogGlow.value.clone() };
+
+  constructor(parent: Object3D, level: LevelDef, look: StageLook = { world: ROOM }) {
     const { scene } = this;
+    if (look.air) (fogUniforms.uFogFar.value.copy(look.air.far), fogUniforms.uFogLow.value.copy(look.air.low), fogUniforms.uFogGlow.value.copy(look.air.glow));
     parent.add(scene);
     const rng = new Rng(42);
-    const mat = worldMaterial(ROOM);
-    const kit = (this.kit = new WorldKit(ROOM));
+    const mat = worldMaterial(look.world);
+    const kit = (this.kit = new WorldKit(look.world));
     const g = new Geo(FINISH);
 
     for (const s of level.solids) {
@@ -160,6 +164,7 @@ export class Scenery implements Stage {
     }
 
     const { sun, glow } = lighting(scene);
+    if (look.sun) sun.color.copy(look.sun);
     this.sun = sun;
     this.glowLight = glow;
     // Alta: a la altura del cuerpo quemaba la silueta de quien peleara en el centro.
@@ -167,6 +172,9 @@ export class Scenery implements Stage {
   }
 
   dispose(): void {
+    fogUniforms.uFogFar.value.copy(this.prior.far);
+    fogUniforms.uFogLow.value.copy(this.prior.low);
+    fogUniforms.uFogGlow.value.copy(this.prior.glow);
     this.kit.dispose();
     disposeScene(this.scene);
     this.scene.removeFromParent();

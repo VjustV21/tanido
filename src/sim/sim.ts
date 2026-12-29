@@ -20,6 +20,7 @@ import { DebrisField } from './debris';
 import { ENEMIES, type EnemyId, type HostileId, type Squad } from './enemies/defs';
 import { AttackDirector } from './enemies/director';
 import { Enemy, MAX_SEALS } from './enemies/enemy';
+import { EndlessRun, type EndlessState } from './endless/run';
 import type { SimEvent } from './events';
 import type { LevelDef, Progress, Zone } from './level/types';
 import { Physics } from './physics';
@@ -94,6 +95,8 @@ export class Simulation {
   /** Encuentros, puertas, campanas y jefe, si el nivel es una región. */
   readonly wax: WaxField;
   readonly region: RegionRun | null;
+  /** La partida de «Sin Campana», si se está jugando. */
+  readonly endless: EndlessRun | null = null;
   private lastRank = 0;
   private readonly echoes: { at: number; target: Enemy; damage: number; yaw: number }[] = [];
   readonly debug = { invincible: false, freezeAi: false };
@@ -106,8 +109,8 @@ export class Simulation {
   viewYaw = 0;
   private nextId = 1;
 
-  static async create(level: LevelDef, seed = 7, character: CharacterId = MAIN, progress?: Progress): Promise<Simulation> {
-    return new Simulation(level, await Physics.create(level), seed, CHARACTERS[character], progress);
+  static async create(level: LevelDef, seed = 7, character: CharacterId = MAIN, progress?: Progress, endless?: EndlessState): Promise<Simulation> {
+    return new Simulation(level, await Physics.create(level), seed, CHARACTERS[character], progress, endless);
   }
 
   private constructor(
@@ -116,6 +119,7 @@ export class Simulation {
     seed: number,
     readonly character: CharacterDef,
     progress?: Progress,
+    endless?: EndlessState,
   ) {
     this.home = { x: 0, y: 0, z: 0, r: level.roamRadius };
     this.rng = new Rng(seed);
@@ -135,15 +139,19 @@ export class Simulation {
     this.player = new Player(this, physics.addCharacter(radius, height), radius, height);
     for (const r of level.residents) this.spawn(r.id, v3(r.x, r.y, r.z), r.yaw, r.calls, r.waves);
     this.region = level.region ? new RegionRun(this, level.region, progress) : null;
+    if (endless) this.endless = new EndlessRun(this, endless);
   }
 
   setDifficulty(d: Difficulty): void {
+    // Allí manda la oleada, sobre la dificultad con que se empezó.
+    if (this.endless) return;
     this.difficulty = DIFFICULTY[d];
     this.director.rules = this.difficulty;
   }
 
   emit(e: SimEvent): void {
     this.events.push(e);
+    this.endless?.hear(e);
   }
 
   step(input: InputFrame): void {
@@ -170,6 +178,7 @@ export class Simulation {
     this.separate();
     this.waves.tick();
     this.region?.tick();
+    this.endless?.tick();
     this.tickStyle();
     this.director.tick(scale);
     this.debris.tick();
@@ -240,7 +249,7 @@ export class Simulation {
     if (mine && this.bear.on) hit = clawed(hit);
     if (mine && this.oni.on) hit = fierce(hit);
     if (hit.bowl) yaw = this.aimBowl(e, yaw);
-    const boost = this.style.damage * (this.repique.active ? 1.2 : 1);
+    const boost = this.style.damage * (this.repique.active ? 1.2 : 1) * (this.endless?.kit.outgoing(e, mod) ?? 1);
     const res = e.takeHit(hit, yaw, mod.source === 'eco' ? mod : { ...mod, mul: (mod.mul ?? 1) * boost });
     const p = this.player;
     const by = mine ? (mod.by ?? { id: p.attack!.id, serial: p.attackSerial }) : null;
@@ -410,6 +419,7 @@ export class Simulation {
   }
 
   respawnPlayer(died: boolean): void {
+    if (died && this.endless) return this.endless.fall();
     const s = this.region?.respawnSpot(died) ?? this.level.spawn;
     this.player.respawnAt(s.x, s.y, s.z, s.yaw);
     this.player.invuln = ticks(1200);

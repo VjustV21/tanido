@@ -269,3 +269,29 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 .pantalla kbd text { fill: var(--indigo); stroke: none; font: 700 10px var(--texto); text-anchor: middle; }
 
 .panel.portada { background: linear-gradient(90deg, rgba(10, 11, 31, .92) 0 30%, rgba(10, 11, 31, .5) 52%, rgba(10, 11, 31, 0) 66%); }
+
+/* «Sin Campana»: la cuenta, a la izquierda, donde las regiones ponen el destino. */
+.sin .cuenta { left: 34px; top: 26px; }
+.sin .cuenta b { display: block; font: 400 1.9em/1 var(--titulo); color: var(--tinta); font-variant-numeric: tabular-nums; }
+.sin .cuenta span { display: block; margin-top: .25em; color: var(--oro); font-weight: 700; }
+.sin .tarjeta { top: 15vh; }
+
+/* Tres cartas: chapas de bronce cortadas como las losas del selector. */
+.cartas { display: grid; align-content: center; justify-items: center; gap: 3.2vh; background: radial-gradient(ellipse at 50% 45%, rgba(10, 11, 31, .62), rgba(10, 11, 31, .93)); text-align: center; }
+.cartas h2 { font-size: calc(var(--u) * 2.2); color: #fff8ee; text-shadow: .04em .05em 0 var(--acento); }
+.cartas .pie { margin: 0; color: var(--bruma); }
+.mano { display: flex; justify-content: center; gap: 1.6vw; }
+.pantalla .naipe { position: relative; display: flex; flex-direction: column; align-items: center; gap: .55em; width: min(27vw, 17.5em); min-height: 22em; padding: 1.7em 1.5em 1.8em; text-align: center; background: linear-gradient(196deg, #f0c98c, #a8733a 22%, #d9a45f 46%, #6d4526 71%, #c2904f); clip-path: polygon(1.6em 0, 100% 0, 100% calc(100% - 1.6em), calc(100% - 1.6em) 100%, 0 100%, 0 1.6em); filter: saturate(.55) brightness(.72); transition: transform .16s cubic-bezier(.2, .8, .25, 1), filter .12s; animation: reparte .34s cubic-bezier(.2, .8, .25, 1) both; }
+.naipe:nth-child(2) { animation-delay: .05s; }
+.naipe:nth-child(3) { animation-delay: .1s; }
+.naipe::before { content: ''; position: absolute; inset: 3px; z-index: -1; background: linear-gradient(165deg, #232250, #11123a 60%, #1c1638); clip-path: polygon(1.5em 0, 100% 0, 100% calc(100% - 1.5em), calc(100% - 1.5em) 100%, 0 100%, 0 1.5em); }
+.naipe { isolation: isolate; }
+.naipe.activa { filter: none; transform: translateY(-1.1vh) scale(1.035); }
+.naipe.suyo.activa::before { background: linear-gradient(165deg, color-mix(in srgb, var(--acento) 42%, #14153a), #11123a 62%); }
+.naipe .clase { font-weight: 700; font-size: .92em; color: var(--claro); }
+.naipe svg { width: 4.2em; height: 4.2em; fill: none; stroke: #e0ae6c; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.naipe.activa svg { stroke: #ffe3b4; }
+.naipe b { font: 400 1.62em/1.1 var(--titulo); color: #fff8ee; }
+.naipe p { font-size: 1.04em; line-height: 1.38; color: #d9d8ee; }
+@keyframes reparte { from { opacity: 0; transform: translateY(7vh) rotate(1.5deg); } }
+@media (max-width: 900px) { .mano { gap: 1vw; } .pantalla .naipe { width: 31vw; min-height: 0; padding: 1.2em .9em; } }

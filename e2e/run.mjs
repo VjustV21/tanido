@@ -713,6 +713,73 @@ const cases = {
     assert.deepEqual(errors, []);
   },
 
+  async sinCampana({ page, shot, errors }) {
+    // El modo entero con mando: entrar, pelear, elegir carta, cambiar de arena, pausar y terminar. Sin tocar la historia.
+    await page.evaluate(() => localStorage.removeItem('tanido.partidas.v2'));
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await manual(page);
+    const press = await hands(page, true);
+    await advance(page, 20);
+    const line = () => page.locator('.fila.activa').textContent();
+    const choose = async (name) => {
+      for (let i = 0; !name.test(await line()); i++) {
+        assert.ok(i < 16, `no está en el menú: ${name}`);
+        await press('down');
+      }
+      await press('ok');
+      await page.evaluate(() => window.tanido.ready);
+    };
+    /** Vence lo que quede de la oleada y espera a la carta. */
+    const beat = () => page.evaluate(() => {
+      const g = window.tanido;
+      for (let i = 0; i < 1500 && !g.cards.open; i++) {
+        for (const e of g.sim.enemies) if (e.alive && !g.sim.endless.boss) e.die(0);
+        const { boss } = g.sim.endless;
+        if (boss) ((boss.hp = 0), boss.die(0));
+        g.frame(1 / 60 + 1e-9);
+      }
+      g.draw();
+      return g.cards.open;
+    });
+    await choose(/Sin Campana/);
+    await choose(/Entrar/);
+    await advance(page, 10);
+    assert.deepEqual(await st(page, '[g.level, g.menu.open, g.sim.endless.phase]'), ['brocal', false, 'calma']);
+    assert.ok(await beat(), 'llega la carta');
+    assert.equal(await page.locator('.naipe').count(), 3);
+    assert.equal(await st(page, 'g.input.enabled'), false);
+    const tick = await st(page, 'g.sim.tick');
+    await advance(page, 40);
+    assert.equal(await st(page, 'g.sim.tick'), tick, 'con las cartas a la vista no pasa el tiempo');
+    await press('right');
+    await shot('sin-campana-cartas');
+    const offer = await st(page, 'g.sim.endless.offer[2]');
+    await press('ok');
+    await advance(page, 5);
+    assert.deepEqual(await st(page, '[Object.keys(g.sim.endless.state.boons), g.cards.open, g.input.enabled]'), [[offer], false, true]);
+    // De la décima a la undécima se cambia de arena con todo puesto.
+    await page.evaluate(() => { const r = window.tanido.sim.endless; r.state.wave = 9; });
+    assert.ok(await beat());
+    await advance(page, 40);
+    await press('ok');
+    await advance(page, 3);
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 5);
+    assert.deepEqual(await st(page, '[g.level, g.sim.endless.state.wave, Object.values(g.sim.endless.state.boons).reduce((a, b) => a + b)]'), ['aljibe', 10, 2]);
+    await advance(page, 150);
+    await pause(page);
+    await advance(page, 3);
+    await choose(/Mis mejoras/);
+    assert.ok(await page.locator('.fila').count() >= 2);
+    await press('back');
+    await choose(/Terminar la partida/);
+    await advance(page, 10);
+    assert.ok(await st(page, 'g.menu.open'));
+    assert.equal(await st(page, "localStorage.getItem('tanido.partidas.v2')"), null, 'la historia no se entera');
+    assert.deepEqual(errors, []);
+  },
+
   async regionMenus({ page, shot, errors }) {
     // Con mando: empezar, pausar, volver a reunirse, salir, continuar, sala y borrar.
     await page.evaluate(() => localStorage.clear());
