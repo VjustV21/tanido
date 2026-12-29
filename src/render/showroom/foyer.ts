@@ -3,6 +3,7 @@ import type { AudioEngine } from '../../audio/audio';
 import type { Character } from '../../characters';
 import { clamp, damp, dampAngle, wrapAngle } from '../../core/math';
 import type { Settings } from '../../core/settings';
+import type { Worn } from '../../extras/catalog';
 import { DT } from '../../core/time';
 import { Act, NO_INPUT } from '../../input/actions';
 import type { CharacterId } from '../../sim/characters';
@@ -49,6 +50,7 @@ interface Actor {
   sim: Simulation;
   performer: Performer;
   demo: Demo | null;
+  worn?: Worn;
   /** Segundos que le quedan por moverse después de haberse ido. */
   rest: number;
 }
@@ -153,9 +155,15 @@ export class Foyer {
     p.yaw = p.prevYaw = this.yaw - 0.4 * (from || 1);
     this.backdrop.paint(next.who.accent.wall);
   }
-  /** Cómo está plantado el señalado, además de su reposo. */
+  /** Viste a alguien. */
+  dress(id: CharacterId, w: Worn): void {
+    const a = this.actors.find((x) => x.who.def.id === id)!;
+    a.worn = w;
+    a.performer.wear(w);
+  }
+  /** Cómo está plantado el señalado, además de su reposo; `null`, como elija su ropa. */
   strike(pose: Partial<Pose> | null): void {
-    for (const a of this.actors) a.performer.rig.flourish = a === this.lead ? pose : null;
+    for (const a of this.actors) a.performer.rig.flourish = a === this.lead && pose ? pose : (a.worn?.gesture ?? null);
   }
   setMode(mode: FoyerMode): void {
     if (mode === this.mode) return;

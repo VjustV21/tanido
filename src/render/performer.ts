@@ -1,4 +1,4 @@
-import { Group, Vector3, type Camera, type Object3D } from 'three';
+import { Group, Vector3, type Camera, type Mesh, type Object3D, type Vector4 } from 'three';
 import { damp, type Vec3 } from '../core/math';
 import { ticks } from '../core/time';
 import { attackById } from '../sim/combat/arsenal';
@@ -15,6 +15,7 @@ import { Scarf } from './fx/scarf';
 import { Trail } from './fx/trail';
 import type { Flair, Look, Lounge } from './look';
 import { stylized } from './materials';
+import type { Worn } from '../extras/catalog';
 
 const NOBODY: ReadonlyMap<number, Vector3> = new Map();
 
@@ -76,6 +77,20 @@ export class Performer {
   present(drawTime: number): void {
     this.rig.present(this.look.rest, drawTime);
     this.lounge = this.look.lounge?.(this.group, this.rig, (sound) => this.onCue(sound)) ?? null;
+  }
+
+  private worn: Worn | null = null;
+  /** Colores, estela y gesto que lleva puestos. */
+  wear(w: Worn): void {
+    this.worn = w;
+    this.rig.flourish = w.gesture;
+    this.group.traverse((o) => {
+      const m = (o as Partial<Mesh>).material;
+      for (const one of Array.isArray(m) ? m : m ? [m] : []) {
+        const tints = one.userData['wear'] as Vector4[] | undefined;
+        tints?.forEach((t, i) => t.copy(w.tints[i]!));
+      }
+    });
   }
 
   private who: Player | null = null;
@@ -147,7 +162,7 @@ export class Performer {
     this.heat = damp(this.heat, !live ? 0 : def.hits[0]!.power === 'ligero' ? 0.6 : 0.95, 26, sdt);
     if (sdt > 0) {
       // La estela se calienta con la Resonancia.
-      this.trail.color.copy(ringing ? look.trail.ringing : look.trail.rank[rank]!);
+      this.trail.color.copy(ringing && !this.worn?.trail ? look.trail.ringing : (this.worn?.trail ?? look.trail.rank)[rank]!);
       rig.tint(this.trail.color, 0.7 + rank * 0.12 + (ringing ? 0.3 : 0));
       this.trail.update(rig.tip, rig.neck, rig.shoulders, this.heat * this.glare * rig.streak, p.freeze > 0);
       this.scratch(p, rig.edged && live === true);

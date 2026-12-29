@@ -40,7 +40,8 @@ import { Hud } from './ui/hud';
 import { Menu, status, type Journey } from './ui/menu';
 import { BoonCards } from './ui/cards';
 import { Selector } from './ui/selector';
-import { bank, dismiss, loadLedger, worthTelling, writeLedger, type Receipt, type Session } from './extras/ledger';
+import { boonsOf, wornOf, type Item } from './extras/catalog';
+import { bank, buy, dismiss, wear, loadLedger, worthTelling, writeLedger, type Receipt, type Session } from './extras/ledger';
 import { RESULT_POSE } from './extras/poses';
 import { Summary } from './ui/summary';
 
@@ -287,6 +288,7 @@ export class Game {
     p.onStep = (sprint, load = 0) => this.audio.step(sprint, load);
     this.audio.prepare(this.who.def.weapons);
     this.hud.setCharacter(this.who);
+    p.wear(wornOf(this.ledger.worn[this.saves.chosen]));
     this.camera.eye = measured(this.who.def.build).eye;
     return p;
   }
@@ -301,6 +303,7 @@ export class Game {
     if (!this.save && !isArena(where)) this.keep(this.who.def.weapons[0]);
     this.sim.player.weapon = this.save?.weapon ?? this.who.def.weapons[0];
     this.menu.level = where;
+    this.dress();
     // El sonido y el puntero solo se conceden dentro del gesto: van antes de montar nada.
     this.menu.onPlay();
     if (isRegion(where)) {
@@ -314,7 +317,7 @@ export class Game {
     this.hud.region.clear();
     this.hud.endless.clear();
     this.audio.setScene(isRegion(where) ? 'paseo' : 'sala', where);
-    if (isArena(where)) this.hud.endless.announce(LEVELS[where].name, this.run?.mode === 'jefes' ? 'Todos los jefes, uno detrás de otro.' : 'Hasta que caigas.', 2.4);
+    if (isArena(where)) this.hud.endless.announce(LEVELS[where].name, this.run?.mode === 'jefes' ? 'Todos los jefes, uno detrás de otro.' : (wornOf(this.ledger.worn[this.saves.chosen]).phrase ?? 'Hasta que caigas.'), 2.4);
     else if (where === 'sala') this.hud.say('Golpea las campanas para llamar a los Mudos', 6);
     else if (isRegion(where) && this.progress!.time < 1) this.hud.region.present(LEVELS[where].name, regionOf(where).intro, 5);
     this.curtain.classList.remove('puesta');
@@ -374,11 +377,40 @@ export class Game {
       boons: () => Object.entries(this.sim.endless!.state.boons) as [BoonId, number][],
       quit: () => this.sim.endless && this.finish(),
       ledger: () => this.ledger,
+      who: () => this.saves.chosen,
+      buy: (item) => {
+        const done = buy(this.ledger, item);
+        if (done) {
+          // Comprado es puesto: nadie compra un color para guardarlo.
+          wear(this.ledger, this.saves.chosen, item);
+          this.audio.play('toll', { gain: 0.45, rate: 1.5 });
+          this.audio.play('hookBite', { gain: 0.4 });
+          writeLedger(this.ledger);
+        }
+        return done;
+      },
+      wear: (item) => {
+        wear(this.ledger, this.saves.chosen, item);
+        writeLedger(this.ledger);
+      },
+      try: (item) => this.tryOn(item),
+      bare: () => this.dress(),
     };
+  }
+  /** Viste a quien esté elegido con lo suyo, en la portada y en la partida. */
+  private dress(): void {
+    const w = wornOf(this.ledger.worn[this.saves.chosen]);
+    this.foyer?.dress(this.saves.chosen, w);
+    this.performer.wear(w);
+  }
+  /** Se prueba una cosa por encima de lo que lleva. */
+  private tryOn(item: Item): void {
+    if (item.kind === 'mejora') return;
+    this.foyer?.dress(this.saves.chosen, wornOf({ ...this.ledger.worn[this.saves.chosen], [item.kind]: item.id }));
   }
   /** Empieza una partida del modo. */
   private enlist(mode: EndlessMode): void {
-    this.run = newRun(mode, (Date.now() & 0xffffff) + 1, this.settings.difficulty);
+    this.run = newRun(mode, (Date.now() & 0xffffff) + 1, this.settings.difficulty, boonsOf(this.ledger.owned));
     this.session = newId();
     this.menu.enter(arenaOf(1));
   }
@@ -464,8 +496,11 @@ export class Game {
       foyer?.strike(null);
       foyer?.pick(this.saves.chosen);
       then();
+      this.resize();
     };
     this.summary.show({
+      gains: receipt.ecos ? [`+${receipt.ecos} ${receipt.ecos === 1 ? 'Eco' : 'Ecos'}`] : [],
+      words: wornOf(this.ledger.worn[session.who]).phrase ?? undefined,
       title: session.won ? 'Todos en silencio' : 'Fin de la partida',
       receipt,
       choices: [
@@ -473,6 +508,7 @@ export class Game {
         { label: 'Volver al menú', ok: done(() => menu.show('campana')) },
       ],
     }, CAST[session.who]);
+    this.resize();
   }
 
   // --- Partidas guardadas ---------------------------------------------------
@@ -511,6 +547,7 @@ export class Game {
     if (this.foyer || !this.menu.open || this.menu.home !== 'inicio') return f.dispose();
     this.selector.setFaces(facesOf(CHARACTER_IDS, (id) => f.shoot(id, this.view)));
     this.foyer = f;
+    for (const id of CHARACTER_IDS) f.dress(id, wornOf(this.ledger.worn[id]));
     this.resize();
   }
 
@@ -592,7 +629,7 @@ export class Game {
     this.view.resize(w, h);
     this.hud.resize(w, h);
     this.foyer?.resize(w, h);
-    this.foyer?.frameTo(this.selector.open ? this.selector.stage() : { x: w * 0.7, y: h * 0.5 });
+    this.foyer?.frameTo(this.selector.open ? this.selector.stage() : { x: w * (this.summary.open ? 0.79 : 0.7), y: h * 0.5 });
   }
 
   start(): void {

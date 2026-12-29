@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { CATALOG, KINDS, SHOP, boonsOf, itemOf, wornOf } from '../src/extras/catalog';
+import { ECOS, buy, ecosFor, owns, wear } from '../src/extras/ledger';
+import { BOONS, BOON_IDS, boonOf } from '../src/sim/endless/boons';
 import { bank, dismiss, emptyLedger, general, loadLedger, repairLedger, worthTelling, writeLedger, type Session } from '../src/extras/ledger';
 import { SCORE, Tally, addSheets, gradeOf, newSheet, repairSheet, totalOf } from '../src/sim/score';
 import type { SimEvent } from '../src/sim/events';
@@ -149,5 +152,66 @@ describe('marcas', () => {
     s.sheet.stats.time = 60;
     s.sheet.points.estilo = 5;
     expect(worthTelling(s)).toBe(true);
+  });
+});
+
+describe('Ecos y tienda', () => {
+  it('se ganan según los puntos, también al perder, y una vez por sesión', () => {
+    const l = emptyLedger();
+    const r = bank(l, session('x', 60000, { won: false }))!;
+    expect(r.ecos).toBe(60000 / ECOS.every);
+    expect(l.ecos).toBe(r.ecos);
+    bank(l, session('x', 60000));
+    expect(l.ecos).toBe(r.ecos);
+    expect(ecosFor(3)).toBe(ECOS.least);
+    expect(ecosFor(0)).toBe(0);
+  });
+  it('hay algo de cada clase, con nombre y precio propios, y las seis mejoras de tienda', () => {
+    for (const k of KINDS) expect(SHOP.filter((i) => i.kind === k.id).length, k.id).toBeGreaterThanOrEqual(5);
+    expect(new Set(CATALOG.map((i) => i.id)).size).toBe(CATALOG.length);
+    expect(new Set(CATALOG.map((i) => i.kind + i.name)).size).toBe(CATALOG.length);
+    for (const i of SHOP) expect(i.price, i.id).toBeGreaterThan(0);
+    expect(SHOP.map((i) => i.boon).filter(Boolean).sort()).toEqual(BOON_IDS.filter((id) => boonOf(id).shop).sort());
+    expect(Object.keys(BOONS).length).toBe(36);
+  });
+  it('comprar cuesta lo que dice, no fía y no cobra dos veces', () => {
+    const l = emptyLedger();
+    const item = SHOP[0]!;
+    l.ecos = item.price! - 1;
+    expect(buy(l, item)).toBe(false);
+    expect([l.ecos, l.owned]).toEqual([item.price! - 1, []]);
+    l.ecos = item.price! * 2;
+    expect(buy(l, item)).toBe(true);
+    expect(buy(l, item)).toBe(false);
+    expect(l.ecos).toBe(item.price);
+    expect(owns(l, item)).toBe(true);
+  });
+  it('se pone y se quita, por personaje, y solo lo comprado', () => {
+    const l = emptyLedger();
+    const [a, b] = SHOP.filter((i) => i.kind === 'ropa');
+    wear(l, 'pano', a!);
+    expect(l.worn.pano).toBeUndefined();
+    l.owned = [a!.id, b!.id];
+    wear(l, 'pano', a!);
+    wear(l, 'pano', b!);
+    expect(l.worn).toEqual({ pano: { ropa: b!.id } });
+    wear(l, 'pano', b!);
+    expect(l.worn.pano).toEqual({});
+  });
+  it('sin nada puesto, nada cubre los colores de siempre', () => {
+    for (const t of wornOf().tints) expect(t.w).toBe(0);
+    expect(wornOf()).toMatchObject({ trail: null, gesture: null, phrase: null });
+    const w = wornOf({ ropa: 'ropa-vino', estela: 'estela-brea' });
+    expect(w.tints[0].w).toBeGreaterThan(0.5);
+    expect(w.trail).toHaveLength(6);
+  });
+  it('lo guardado se arregla: ni ropa sin comprar ni saldo imposible', () => {
+    const l = repairLedger({ ecos: -5, owned: ['ropa-vino', 7], worn: { mario: { ropa: 'ropa-vino', arma: 'arma-oro', pose: 'ropa-vino' } } });
+    expect(l).toMatchObject({ ecos: 0, owned: ['ropa-vino'], worn: { mario: { ropa: 'ropa-vino' } } });
+    expect(Object.keys(l.worn.mario!)).toEqual(['ropa']);
+  });
+  it('las mejoras compradas entran en la baraja', () => {
+    expect(boonsOf(['mejora-vuelta', 'ropa-vino'])).toEqual(['vuelta']);
+    expect(itemOf('mejora-vuelta')?.boon).toBe('vuelta');
   });
 });

@@ -796,6 +796,40 @@ const cases = {
     assert.deepEqual(errors, []);
   },
 
+  async tienda({ page, errors }) {
+    // Comprar con mando: hace falta confirmar, se cobra una vez, se pone y sigue puesto al volver.
+    await page.evaluate(() => (localStorage.clear(), localStorage.setItem('tanido.sincampana.v1', JSON.stringify({ ecos: 500 }))));
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await manual(page);
+    const press = await hands(page, true);
+    await advance(page, 5);
+    const choose = async (name) => {
+      for (let i = 0; !name.test(await page.locator('.fila.activa').textContent()); i++) {
+        assert.ok(i < 16, `no está en el menú: ${name}`);
+        await press('down');
+      }
+      await press('ok');
+    };
+    const tints = "g.foyer.lead.performer.rig.skin.mesh.material.userData.wear.map((v) => v.w > 0)";
+    assert.deepEqual(await st(page, tints), [false, false, false], 'sin comprar nada, los colores de siempre');
+    await choose(/Sin Campana/);
+    await choose(/Tienda/);
+    await choose(/Tintes de ropa/);
+    assert.deepEqual(await st(page, tints), [true, false, false], 'al pasar por encima se lo prueba');
+    await choose(/Vino/);
+    assert.equal(await st(page, 'g.ledger.ecos'), 500, 'la primera pulsación solo pregunta');
+    await press('ok');
+    assert.deepEqual(await st(page, "[g.ledger.ecos, g.ledger.worn.tanedora]"), [320, { ropa: 'ropa-vino' }]);
+    await press('back');
+    await press('back');
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    assert.deepEqual(await st(page, `[g.ledger.ecos, ...${tints}]`), [320, true, false, false]);
+    assert.equal(await st(page, "localStorage.getItem('tanido.partidas.v2')"), null);
+    assert.deepEqual(errors, []);
+  },
+
   async regionMenus({ page, shot, errors }) {
     // Con mando: empezar, pausar, volver a reunirse, salir, continuar, sala y borrar.
     await page.evaluate(() => localStorage.clear());

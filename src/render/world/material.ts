@@ -1,4 +1,4 @@
-import type { MeshStandardMaterial } from 'three';
+import { Vector4, type MeshStandardMaterial } from 'three';
 import { stylized } from '../materials';
 import { WORN, type WorldLook } from './looks';
 import { environment, surfaceMaps } from './textures';
@@ -35,10 +35,13 @@ export function worldMaterial(look: WorldLook, opts: Partial<Parameters<typeof s
     uEarth: { value: [earth.base, earth.height, earth.amount, earth.slope] },
     uMist: { value: [mist.base, mist.falloff, mist.density] },
   };
+  // Lo que se lleva se puede teñir: ropa, metal y vetas encendidas. Sin tinte, `w` es 0 y no cambia nada.
+  const wear = { uWear: { value: [0, 1, 2].map(() => new Vector4(0, 0, 0, 0)) } };
+  if (worn) m.userData['wear'] = wear.uWear.value;
   const base = m.onBeforeCompile.bind(m);
   m.onBeforeCompile = (s, r) => {
     base(s, r);
-    Object.assign(s.uniforms, uniforms);
+    Object.assign(s.uniforms, uniforms, worn ? wear : {});
     s.vertexShader = s.vertexShader
       .replace('attribute float glow;', 'attribute float glow; attribute float kind; varying float vKind; varying vec3 vTri; varying mat3 vTurn;')
       .replace('vGlow = glow;', 'vGlow = glow; vKind = kind;')
@@ -49,7 +52,7 @@ export function worldMaterial(look: WorldLook, opts: Partial<Parameters<typeof s
         'varying float vGlow;',
         `precision highp sampler2DArray;
 uniform sampler2DArray uMaps; uniform vec3 uTint[4]; uniform vec3 uPatina; uniform vec2 uTexel; uniform vec4 uEarth; uniform vec3 uMist;
-varying float vKind; varying vec3 vTri; varying mat3 vTurn; varying float vGlow;
+varying float vKind; varying vec3 vTri; varying mat3 vTurn; varying float vGlow;${worn ? ' uniform vec4 uWear[3];' : ''}
 // Tres proyecciones en una: xyz es cuánto se inclina la normal; rough y alto van aparte.
 vec3 triplanar(float layer, vec3 p, vec3 w, vec3 dx, vec3 dy, out vec2 ra){
   vec4 a = textureGrad(uMaps, vec3(p.zy, layer), dx.zy, dy.zy);
@@ -104,7 +107,11 @@ if (vKind > -0.5) {
       bend = mix(bend, soil, k); worldRough = mix(worldRough, rb.x, k);
     }
   }
-  ${worn ? `// El polvo del camino: sube desde las botas y se posa en lo que mira arriba.
+  ${worn ? `{ float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+    if (layer == 4.0 || layer == 10.0) tone = mix(tone, uWear[0].rgb * mix(0.34, 1.2, smoothstep(0.0, 0.42, lum)) * mix(0.72, 1.24, ra.y), uWear[0].a);
+    else if (layer == 2.0 || layer == 6.0) tone = mix(tone, uWear[1].rgb * mix(0.4, 1.25, smoothstep(0.0, 0.5, lum)) * mix(0.75, 1.2, ra.y), uWear[1].a);
+  }
+  // El polvo del camino: sube desde las botas y se posa en lo que mira arriba.
   if (layer != 7.0) {
     float dust = ${opts.skin ? 'smoothstep(-0.52, -0.95, vTri.y) * 0.5 + ' : ''}smoothstep(0.7, 1.0, faceN.y) * 0.1;
     dust *= smoothstep(0.2, 0.75, 1.0 - ra.y + 0.25 * sin(vTri.x * 31.0 + vTri.z * 27.0));

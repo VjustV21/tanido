@@ -6,6 +6,7 @@ import { el } from './dom';
 import type { Character } from '../characters';
 import { REGION_IDS, isArena, regionOf, type LevelId, type RegionId } from '../sim/level';
 import type { RegionDef } from '../sim/level/types';
+import { KINDS } from '../extras/catalog';
 import { moveList } from './moves';
 import { endlessPage, type Desk, type EndlessPage } from './endlessMenu';
 
@@ -27,6 +28,8 @@ export interface Row {
   ok?: () => void;
   shift?: (dir: 1 | -1) => void;
   waiting?: () => boolean;
+  /** Al llegar a ella: probarse lo que ofrece. */
+  see?: () => void;
 }
 export type Page = EndlessPage | 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes' | 'creditos' | 'borrar' | 'final' | 'viaje';
 /** Una región abierta, y cómo va; sin `journey`, por empezar. */
@@ -143,6 +146,10 @@ export class Menu {
     if (this.page === 'final' || this.page === 'pausa') this.play();
     else if (this.page === 'creditos') this.accept();
     else if (this.page.startsWith('marcas:')) this.show('marcas');
+    else if (this.page.startsWith('tienda:')) {
+      this.desk.bare();
+      this.show('tienda', KINDS.find((k) => `tienda:${k.id}` === this.page)?.name);
+    }
     else if (this.page === 'modificadores' || this.page === 'marcas' || this.page === 'tienda' || this.page === 'maestria') this.show('campana', PARENT[this.page]);
     else if (this.page === 'campana') this.show('inicio', 'Sin Campana');
     else if (this.page !== 'inicio') this.show(this.home);
@@ -413,6 +420,7 @@ export class Menu {
     this.index = i;
     this.nodes.forEach((n, k) => n.classList.toggle('activa', k === i));
     if (scroll) this.nodes[i]?.scrollIntoView({ block: 'nearest' });
+    this.rows[i]?.see?.();
   }
   private accept(): void {
     const r = this.rows[this.index];

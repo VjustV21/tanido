@@ -299,7 +299,7 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 
 /* Resumen de una sesión: la hoja a la izquierda; a la derecha, quien ha jugado. */
 .resumen { display: flex; align-items: center; padding: 0 0 0 6vw; background: linear-gradient(90deg, rgba(10, 11, 31, .95) 34%, rgba(10, 11, 31, .55) 58%, transparent 76%); }
-.resumen .hoja { width: min(46em, 54vw); display: grid; gap: 1.6vh; }
+.resumen .hoja { width: min(42em, 48vw); display: grid; gap: 1.6vh; }
 .resumen h2 { font-size: calc(var(--u) * 2.5); line-height: 1; color: #fff8ee; text-shadow: .04em .05em 0 var(--acento); }
 .resumen .lugar { color: var(--bruma); margin-top: -.6vh; }
 .resumen .espera { opacity: 0; transform: translateX(-1.6em); }
