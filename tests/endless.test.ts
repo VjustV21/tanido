@@ -3,6 +3,8 @@ import { CHARACTER_IDS } from '../src/sim/characters';
 import { BOONS, BOON_IDS, boonOf, boonText, poolFor, topOf } from '../src/sim/endless/boons';
 import { ARENA_IDS, BOSS, FORMATIONS, RUN, arenaOf } from '../src/sim/endless/data';
 import { ALL_BOSSES, newRun, planWave } from '../src/sim/endless/run';
+import { MODIFIERS, MODIFIER_IDS, TRABA, worthOf, type ModifierId } from '../src/sim/endless/modifiers';
+import { resolveIncoming } from '../src/sim/combat/defense';
 import { ENEMIES } from '../src/sim/enemies/defs';
 import { ARENAS } from '../src/sim/level/arenas';
 import { LEVELS, isArena, isRegion } from '../src/sim/level';
@@ -174,5 +176,95 @@ describe('la definitiva de maestro', () => {
   it('el final de Ina llega dos veces', async () => {
     const [plain, twice] = [await ultimate('ina', false), await ultimate('ina', true)];
     expect(twice.shocks).toBe(plain.shocks + 1);
+  });
+});
+
+describe('trabas', () => {
+  /** Mata al primer Mudo al lado de quien juega y deja pasar un segundo largo. */
+  const bury = async (mods: ModifierId[], o = {}) => {
+    const { d, run } = await start({ mods, ...o });
+    d.run(200);
+    run.phase = 'fin';
+    const [e] = d.sim.enemies;
+    for (const x of d.sim.enemies) if (x !== e) x.alive && x.die(0);
+    run.fuses.length = 0;
+    e!.pos.x = d.sim.player.pos.x + 1;
+    e!.pos.y = d.sim.player.pos.y;
+    e!.pos.z = d.sim.player.pos.z;
+    d.log.length = 0;
+    e!.die(0);
+    d.run(75);
+    return { d, run };
+  };
+  it('son diez, se suman y cada una sube los puntos', async () => {
+    expect(MODIFIER_IDS).toHaveLength(10);
+    for (const id of MODIFIER_IDS) expect(MODIFIERS[id].worth, id).toBeGreaterThan(0);
+    const { run } = await start({ mods: MODIFIER_IDS });
+    expect(run.tally.factor).toBeCloseTo(worthOf(MODIFIER_IDS));
+    expect(worthOf([])).toBe(1);
+  });
+  it('Traca avisa 360 ms antes, y duele a quien se queda; a quien se aparta, no', async () => {
+    const { d } = await bury(['traca']);
+    const [glint, shock] = [d.log.findIndex((e) => e.type === 'glint' && e.enemyId === -1), d.log.findIndex((e) => e.type === 'shock')];
+    expect(glint).toBeGreaterThanOrEqual(0);
+    expect(shock).toBeGreaterThan(glint);
+    expect(d.sim.player.hp).toBeLessThan(100);
+    expect((await bury([])).d.sim.player.hp).toBe(100);
+  });
+  it('En ayunas no cura nada, ni salen las mejoras que solo curan', async () => {
+    const { d, run } = await start({ mods: ['ayuno'], hp: 40 });
+    beat(d);
+    d.sim.player.heal(20);
+    expect(d.sim.player.hp).toBe(40);
+    expect(run.offer).not.toContain('sed');
+  });
+  it('Suelo tibio deja charco; Sin remate no carga; De vidrio duele más; Cera vieja aguanta más', async () => {
+    expect((await bury(['tibio'])).d.sim.wax.pools.length).toBeGreaterThan(0);
+    const { d } = await start({ mods: ['remate'] });
+    d.sim.repique.gain(0.5);
+    expect(d.sim.repique.charge).toBe(0);
+    const [plain, glass, old] = [await start(), await start({ mods: ['vidrio'] }), await start({ mods: ['cera'] })];
+    expect(glass.d.sim.difficulty.enemyDamage).toBeCloseTo(plain.d.sim.difficulty.enemyDamage * TRABA.vidrio.hurts);
+    expect(glass.run.kit.force).toBe(TRABA.vidrio.deals);
+    expect(old.run.toughen(ENEMIES.celador).hp).toBeGreaterThan(plain.run.toughen(ENEMIES.celador).hp * 1.3);
+  });
+  it('Aforo completo trae más y escolta a los jefes; Baraja corta da carta una oleada sí y otra no', async () => {
+    const total = (w: number, crowd: boolean): number => planWave(4, w, crowd).squads.flatMap((s) => Object.values(s)).reduce((a, b) => a + b, 0);
+    for (const w of [1, 7, 13, 5]) expect(total(w, true), `oleada ${w}`).toBeGreaterThan(total(w, false));
+    const { d, run } = await start({ mods: ['baraja'] });
+    beat(d);
+    d.run(120);
+    expect(run.phase).not.toBe('elige');
+    for (let i = 0; i < 900 && run.state.wave < 2; i++) d.tick();
+    beat(d);
+    d.run(120);
+    expect([run.state.wave, run.phase]).toEqual([2, 'elige']);
+  });
+  it('Oído corto estrecha la parada, sin quitarla', () => {
+    const at = (t: number, keen?: number) => resolveIncoming({ dodgeT: null, parryT: t, invuln: 0 }, true, keen);
+    expect([at(4, TRABA.oido.window), at(7, TRABA.oido.window), at(7)]).toEqual(['parada', 'golpe', 'parada']);
+  });
+  it('todas a la vez: se juega, y con la misma semilla sale lo mismo', async () => {
+    const one = async () => {
+      const { d } = await start({ mods: MODIFIER_IDS });
+      d.run(1500);
+      return [d.sim.player.hp, d.sim.enemies.length, d.sim.endless!.state.wave];
+    };
+    expect(await one()).toEqual(await one());
+  }, 20000);
+});
+
+describe('contrarreloj', () => {
+  it('todos los jefes, sin cartas; acaba al vencer al último y cuenta solo la pelea', async () => {
+    const d = new Driver(await Simulation.create(ARENAS.brocal, 5, 'tanedora', undefined, newRun('jefes', 5, 'normal')));
+    const run = d.sim.endless!;
+    const met = new Set<string>();
+    for (let i = 0; i < 4000 && run.phase !== 'fin'; i++) {
+      for (const e of d.sim.enemies) if (e.alive) met.add(e.def.id), e.die(0);
+      d.tick();
+    }
+    expect([...met].sort()).toEqual([...ALL_BOSSES].sort());
+    expect([run.won, run.cleared, d.count('boonOffer')]).toEqual([true, ALL_BOSSES.length, 0]);
+    expect(run.state.time).toBeLessThan(d.sim.tick);
   });
 });

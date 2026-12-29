@@ -3,6 +3,7 @@ import type { BoonId } from '../sim/endless/boons';
 import { boonOf, boonText } from '../sim/endless/boons';
 import { KINDS, KIND_NAME, LEVELS_AT, MASTERY, SHOP, levelAt, type Item, type Kind } from '../extras/catalog';
 import { ENCORE } from '../sim/endless/data';
+import { MODIFIERS, MODIFIER_IDS, worthOf, type ModifierId } from '../sim/endless/modifiers';
 import { general, owns, type Entry, type Ledger } from '../extras/ledger';
 import { CHARACTERS, CHARACTER_IDS, type CharacterId } from '../sim/characters';
 import { DIFFICULTY } from '../sim/combat/damage';
@@ -25,6 +26,8 @@ export interface Desk {
   who(): CharacterId;
   /** Compra. `false` si no llega. */
   buy(item: Item): boolean;
+  /** Pone o quita una traba; `null`, las quita todas. */
+  hinder(id: ModifierId | null): void;
   wear(item: Item, who?: CharacterId): void;
   /** Se lo prueba sin comprarlo; `bare`, vuelve a lo suyo. `null`: tal como va. */
   try(item: Item | null, who?: CharacterId): void;
@@ -44,6 +47,7 @@ const entry = (e: Entry, i: number, named: boolean): Row => ({
   note: `Oleada ${e.wave}, ${stopwatch(e.time).split('.')[0]}, ${DIFFICULTY[e.difficulty].name}${e.mods.length ? `, ${e.mods.length} ${e.mods.length === 1 ? 'traba' : 'trabas'}` : ''}`,
   ok: () => {},
 });
+const times = (n: number): string => `×${n.toFixed(2).replace(/0$/, '').replace('.', ',')}`;
 const ROMAN = ['', 'I', 'II', 'III'];
 
 export function endlessPage(page: EndlessPage, desk: Desk, k: Kit): { title: string; text?: string; rows: Row[]; foot: string } {
@@ -55,6 +59,25 @@ export function endlessPage(page: EndlessPage, desk: Desk, k: Kit): { title: str
         title: 'Mis mejoras',
         text: mine.length ? undefined : 'Todavía ninguna. La primera llega al vencer una oleada.',
         rows: [...mine.map(([id, level]): Row => ({ label: `${boonOf(id).name} ${ROMAN[level]}`, note: boonText(id, level), ok: () => {} })), back],
+        foot: k.foot,
+      };
+    }
+    case 'modificadores': {
+      const { mods } = desk.ledger();
+      return {
+        title: 'Trabas',
+        text: `Las que quieras a la vez, para las oleadas. Ahora cada punto vale ${times(worthOf(mods))}.`,
+        rows: [
+          ...MODIFIER_IDS.map((id): Row => ({
+            label: MODIFIERS[id].name,
+            note: MODIFIERS[id].text,
+            value: () => (mods.includes(id) ? 'Puesta' : `+${Math.round(MODIFIERS[id].worth * 100)} %`),
+            waiting: () => mods.includes(id),
+            ok: () => desk.hinder(id),
+          })),
+          { label: 'Quitarlas todas', ok: () => desk.hinder(null) },
+          back,
+        ],
         foot: k.foot,
       };
     }
@@ -151,12 +174,14 @@ export function endlessPage(page: EndlessPage, desk: Desk, k: Kit): { title: str
           foot: k.foot,
         };
       }
+      const best = desk.ledger().trial[desk.who()];
       return {
         title: 'Sin Campana',
         text: 'Aquí nada marca la hora de parar. Llegan oleadas hasta que caes; entre una y otra, eliges con qué seguir.',
         rows: [
           { label: 'Entrar', note: 'Un jefe cada cinco oleadas y otra arena cada diez.', ok: () => desk.start('oleadas') },
-          { label: 'Contrarreloj', note: 'Todos los jefes seguidos, sin mejoras.', ok: () => desk.start('jefes') },
+          { ...k.go('Trabas', 'modificadores'), value: () => (desk.ledger().mods.length ? times(worthOf(desk.ledger().mods)) : 'Ninguna') },
+          { label: 'Contrarreloj', note: best ? `Todos los jefes seguidos. Tu mejor tiempo: ${stopwatch(best)}.` : 'Todos los jefes seguidos, sin mejoras ni trabas.', ok: () => desk.start('jefes') },
           { ...k.go('Tienda', 'tienda'), value: () => ecos(desk.ledger().ecos) },
           { ...k.go('Maestría', 'maestria'), value: () => `Nivel ${levelAt(desk.ledger().xp[desk.who()] ?? 0)}` },
           k.go('Marcas', 'marcas'),

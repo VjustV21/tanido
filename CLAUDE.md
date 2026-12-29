@@ -36,6 +36,8 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
   - `level/` — un nivel es una lista de sólidos; de ella salen la física y el dibujo. `index.ts` los reúne: `caida`, `colmena` y `sala` (la de pruebas), y dice cuándo se abre cada región (`isOpen`). `build.ts`, las piezas con que se escriben. Una región añade en `region` sus puntos de reunión, encuentros, campanas, piezas móviles, ecos, consejos y destinos, todo por identificador.
   - `region.ts` — `RegionRun`: lo hecho (`Progress`, lo que se guarda), encuentros, puertas, reapariciones y destino. `boss.ts` — el duelo por etapas; `enemies/duel.ts`, cómo decide el jefe; `rings.ts`, ondas por el suelo.
+  - `endless/` — «Sin Campana»: `data.ts` (oleadas, formaciones, presión, jefes, variantes de maestro), `boons.ts` (mejoras, como datos), `modifiers.ts` (trabas), `kit.ts` (lo que hacen las mejoras: oye los eventos y responde un tick después) y `run.ts` (`EndlessRun`, la marcha; `EndlessState`, lo que pasa de una arena a otra). `level/arenas.ts`, las cuatro arenas.
+  - `score.ts` — puntuación: `Tally` oye los eventos y llena una `Sheet`. Sirve a cualquier modo; todas las cifras, en `SCORE` y `GRADE`.
   - `events.ts` — la simulación solo anuncia lo que pasa; render, audio e interfaz escuchan.
 - `src/render/` — lee la simulación e interpola. Nunca la modifica.
   - `anim/pose.ts` — poses por claves; brazos y piernas por cinemática inversa. `anim/footing.ts` — pies plantados en el suelo del mundo (solo si el cuerpo define `gait`). `anim/flow.ts` — mezcla entre posturas (`Blender`) y anticipación y seguimiento (`accent`). `anim/recoil.ts` — cómo encaja un enemigo el golpe, por dirección, fuerza y zona. `anim/life.ts` — lo que se suma a cualquier postura: respiración, cansancio, peso e inercia (`Temper`, uno por personaje). `anim/face.ts` — párpados, mirada, cejas y mandíbula (`FaceDef`). `anim/ragdoll.ts` — cómo caen los enemigos.
@@ -52,6 +54,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla, contorno y disolución.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
+- `src/extras/` — lo que se gana y no es historia: `ledger.ts` (marcas, Ecos, maestría, compras; clave propia, `tanido.sincampana.v1`), `catalog.ts` (tienda y premios de maestría, como datos) y `poses.ts`. `ui/endlessMenu.ts`, sus páginas; `ui/cards.ts`, las cartas; `ui/summary.ts`, el resumen.
 - `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. Golpes por capas: `layers.ts`, las capas sintetizadas, tres versiones de cada una; `blows.ts`, qué capas lleva cada arma según fuerza y material, y también pasos, muertes, disparos y definitivas; `voices.ts`, lo que un arma suena fuera de los golpes (sacarla, gancho); `pool.ts`, voces y prioridades. `score.ts` — partituras como datos (combate, y paseo y duelo de cada región en `REGION_SCORES`); `music.ts` toca una y sube o baja capas. `src/ui/` — menús, HUD (`regionHud.ts`: destino, consejos, ecos y jefe) y panel debug (`soundRoom.ts`: la sala de sonido). `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones del selector. `selector.ts` — caras, equipo y entrada a la partida; `roster.ts`, el movimiento de la lista de caras; `sheet.ts`, la ficha del arma; `shard.ts`, el marco de las caras.
 - `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
 
@@ -246,3 +249,12 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - `TRIM` (`blows.ts`) rebaja los golpes grandes en su origen porque daban contra el techo de la salida. Si uno nuevo satura, se baja ahí, no en el compresor común: cambiaría a todos. Lo miden `npm run e2e -- sonido` (Pala), `sonidoManos`, `sonidoBadajo`… uno por arma, con audio de verdad y veinte enemigos.
 - Prioridad de voces: avisos, golpes propios y el resto, 36 a la vez. Los avisos no pasan por `room`, que baja los demás efectos mientras suenan.
 - `hush()` calla lo que suena; `reset()` además olvida al oso y el ataque: se usa al cambiar de zona, de personaje o salir. La pausa solo calla, menos al terminar una región: su última campana se deja.
+
+### Sin Campana y lo que se gana
+
+- `sim.endless` es `undefined` en la historia: todo lo del modo se consulta con `?.` y su valor por defecto deja la historia igual. Una mejora o una traba nueva es una entrada en sus datos y, si hace algo nuevo, su línea en `kit.ts` o `run.ts`.
+- Las mejoras no pegan dentro de un golpe: se apuntan con `later` y pegan al tick siguiente, con `source: 'eco'`. Un eco no provoca ecos, y así no hay cadenas sin fin.
+- La dificultad sale de la mezcla (`FORMATIONS`, `LAYERS`, `budget`); la vida enemiga sube poco y con techo. Pasada la oleada 14 el daño crece al cuadrado (`PRESSURE.late`): es lo que impide que una combinación aguante para siempre. Lo comprueba `tests/endlessBalance.test.ts` con el bot.
+- Se cobra antes de enseñar (`bank`), con el `id` de la sesión, y el recibo queda en `ledger.open` hasta que se cierra el resumen: recargar a mitad lo vuelve a enseñar sin cobrar otra vez.
+- Las trabas no valen en el contrarreloj: los tiempos tienen que poder compararse.
+- Los colores comprados van en `uWear` (`world/material.ts`): ropa, metal y vetas. Con `w` a 0 no cubren nada; `new Vector4()` trae `w = 1`.

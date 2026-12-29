@@ -21,13 +21,13 @@ export interface DefenseState {
 export type Incoming = 'golpe' | 'parada' | 'perfecta' | 'evitado';
 
 export const dodgeInvulnerable = (t: number): boolean => t < ticks(DODGE_INVULN_MS);
-export const parryActive = (t: number): boolean => t < ticks(PARRY_MS);
+export const parryActive = (t: number, keen = 1): boolean => t < ticks(PARRY_MS * keen);
 
-/** Qué ocurre cuando un ataque enemigo alcanza a la Tañedora en este tick. */
-export function resolveIncoming(d: DefenseState, parryable: boolean): Incoming {
-  if (d.parryT !== null && parryActive(d.parryT) && parryable) return 'parada';
+/** Qué ocurre cuando un ataque enemigo alcanza a la Tañedora en este tick. `keen`: parte que queda de las ventanas. */
+export function resolveIncoming(d: DefenseState, parryable: boolean, keen = 1): Incoming {
+  if (d.parryT !== null && parryActive(d.parryT, keen) && parryable) return 'parada';
   if (d.dodgeT !== null && dodgeInvulnerable(d.dodgeT)) {
-    return d.dodgeT < ticks(PERFECT_MS) ? 'perfecta' : 'evitado';
+    return d.dodgeT < ticks(PERFECT_MS * keen) ? 'perfecta' : 'evitado';
   }
   return d.invuln > 0 ? 'evitado' : 'golpe';
 }

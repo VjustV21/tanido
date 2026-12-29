@@ -830,6 +830,62 @@ const cases = {
     assert.deepEqual(errors, []);
   },
 
+  async trabas({ page, errors }) {
+    // Trabas y contrarreloj con mando: se combinan, se recuerdan, suben los puntos; el reloj deja marca.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.waitForFunction(() => window.tanido);
+    await manual(page);
+    const press = await hands(page, true);
+    await advance(page, 5);
+    const choose = async (name) => {
+      for (let i = 0; !name.test(await page.locator('.fila.activa').textContent()); i++) {
+        assert.ok(i < 16, `no está en el menú: ${name}`);
+        await press('down');
+      }
+      await press('ok');
+      await page.evaluate(() => window.tanido.ready);
+    };
+    await choose(/Sin Campana/);
+    await choose(/Trabas/);
+    await choose(/Traca/);
+    await choose(/Baraja corta/);
+    assert.deepEqual(await st(page, 'g.ledger.mods'), ['traca', 'baraja']);
+    assert.match(await page.locator('.panel').first().textContent(), /×1,6/);
+    await press('back');
+    await choose(/Entrar/);
+    await advance(page, 260);
+    assert.deepEqual(await st(page, '[g.sim.endless.state.mods, g.sim.endless.tally.factor]'), [['traca', 'baraja'], 1.6]);
+    await page.evaluate(() => { for (const e of window.tanido.sim.enemies) if (e.alive) e.die(0); });
+    await advance(page, 12);
+    assert.ok(await st(page, 'g.sim.endless.fuses.length') > 0, 'los caídos van a reventar');
+    await advance(page, 60);
+    await pause(page);
+    await advance(page, 3);
+    await choose(/Terminar la partida/);
+    await advance(page, 10);
+    await press('ok');
+    await press('right');
+    await press('ok');
+    // Contrarreloj: sin trabas, un jefe tras otro.
+    await advance(page, 5);
+    await choose(/Contrarreloj/);
+    assert.deepEqual(await st(page, '[g.sim.endless.state.mode, g.sim.endless.state.mods]'), ['jefes', []]);
+    await page.evaluate(() => {
+      const g = window.tanido;
+      for (let i = 0; i < 2500 && g.sim.endless && !g.summary.open; i++) {
+        const { boss } = g.sim.endless;
+        if (boss && g.sim.endless.state.time % 200 > 150) ((boss.hp = 0), boss.die(0));
+        g.frame(1 / 60 + 1e-9);
+      }
+    });
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 5);
+    assert.deepEqual(await st(page, '[g.summary.open, g.ledger.trial.tanedora > 0, g.ledger.open.receipt.record, g.ledger.open.session.won]'), [true, true, true, true]);
+    assert.equal(await st(page, "localStorage.getItem('tanido.partidas.v2')"), null);
+    assert.deepEqual(errors, []);
+  },
+
   async regionMenus({ page, shot, errors }) {
     // Con mando: empezar, pausar, volver a reunirse, salir, continuar, sala y borrar.
     await page.evaluate(() => localStorage.clear());

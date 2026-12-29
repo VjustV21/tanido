@@ -871,7 +871,7 @@ export class Player implements Hurtbox {
   }
   /** Cura que no viene de un golpe. */
   mend(n: number): void {
-    if (this.alive) this.hp = Math.min(this.maxHp, this.hp + n);
+    if (this.alive && !this.sim.endless?.fasting) this.hp = Math.min(this.maxHp, this.hp + n);
   }
 
   endAttack(): void {
@@ -1055,6 +1055,7 @@ export class Player implements Hurtbox {
         invuln: this.invuln,
       },
       parryable,
+      this.sim.endless?.ear,
     );
     const mid = v3(this.pos.x, this.pos.y + 1.1, this.pos.z);
 

@@ -66,7 +66,7 @@ const CREDITS: readonly (readonly [string, string])[] = [
 ];
 
 /** Cómo se llama en «Sin Campana» la fila de cada página suya. */
-const PARENT = { modificadores: 'Modificadores', marcas: 'Marcas', tienda: 'Tienda', maestria: 'Maestría' } as const;
+const PARENT = { modificadores: 'Trabas', marcas: 'Marcas', tienda: 'Tienda', maestria: 'Maestría' } as const;
 const cycle = <T>(list: readonly T[], v: T, d: number): T => list[(list.indexOf(v) + d + list.length) % list.length] as T;
 const pct = (v: number): string => `${Math.round(v * 100)} %`;
 

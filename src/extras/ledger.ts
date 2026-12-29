@@ -2,6 +2,7 @@ import { MASTERY, XP, itemOf, levelAt, type Item, type Kind, type Outfit } from 
 import { CHARACTERS, CHARACTER_IDS, type CharacterId } from '../sim/characters';
 import type { Difficulty } from '../sim/combat/damage';
 import type { LevelId } from '../sim/level';
+import { isModifier, type ModifierId } from '../sim/endless/modifiers';
 import { gradeOf, repairSheet, totalOf, type Sheet } from '../sim/score';
 
 /**
@@ -50,6 +51,8 @@ export interface Ledger {
   worn: Partial<Record<CharacterId, Outfit>>;
   /** Experiencia de cada personaje. */
   xp: Partial<Record<CharacterId, number>>;
+  /** Trabas elegidas para la próxima partida. */
+  mods: ModifierId[];
   /** Mejores partidas de cada personaje, de más a menos. */
   best: Partial<Record<CharacterId, Entry[]>>;
   /** Mejor tiempo contra todos los jefes, en ticks. */
@@ -67,7 +70,7 @@ export const TABLE = { own: 5, all: 10 } as const;
 const PAID = 40;
 const KEY = 'tanido.sincampana.v1';
 
-export const emptyLedger = (): Ledger => ({ ecos: 0, owned: [], worn: {}, xp: {}, best: {}, trial: {}, paid: [], open: null });
+export const emptyLedger = (): Ledger => ({ ecos: 0, owned: [], worn: {}, xp: {}, mods: [], best: {}, trial: {}, paid: [], open: null });
 
 const isWho = (x: unknown): x is CharacterId => typeof x === 'string' && x in CHARACTERS;
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0);
@@ -96,6 +99,7 @@ export function repairLedger(raw: unknown): Ledger {
     }
     if (num(from.trial?.[who])) out.trial[who] = from.trial![who]!;
   }
+  if (Array.isArray(from.mods)) out.mods = [...new Set(from.mods.filter(isModifier))];
   if (Array.isArray(from.paid)) out.paid = from.paid.filter((x) => typeof x === 'string').slice(-PAID);
   const session = from.open?.session;
   if (session && typeof session.id === 'string' && isWho(session.who)) {

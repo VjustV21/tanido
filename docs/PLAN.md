@@ -39,6 +39,12 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
   - **Fase 4, habilidades**: un árbol por personaje. `Move.locked` está listo; ningún movimiento lo usa.
   - **Fase 4, reliquias**: las generales sirven a todos; la que dependa de un arma lo dirá. `ownerOf(arma)` da su dueño.
 
+## Añadido: «Sin Campana»
+
+- **Oleadas sin fin** en cuatro arenas, con jefe cada cinco y cambio de arena cada diez; 36 mejoras de partida (30 de siempre y 6 de la tienda). **Contrarreloj** contra todos los jefes que haya: al añadir uno a `ENEMIES` entra solo.
+- **Puntuación**, marcas por personaje y general, **Ecos** y tienda, **maestría** de diez niveles con gala y variante de la definitiva, y diez **trabas** combinables.
+- Medido con bots, no con personas: caen entre la oleada 9 y la 26, con 4-11 min de pelea sin contar cartas ni cambios de arena. El tiempo de una persona es una estimación, de 10 a 20 min.
+
 ## Lo que cierra la fase 3
 
 - **La Caída**: el barrio de los campaneros, detenido a medio derrumbe. Calle, patio, plaza, ala oeste, ala este, corro, atrio, subida por fuera del campanario y cima. Seis encuentros (uno opcional, el Corro), cuatro campanas mudas, siete ecos y cinco puntos de reunión.

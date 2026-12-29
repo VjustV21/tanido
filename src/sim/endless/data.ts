@@ -32,7 +32,7 @@ export const COST: Record<Exclude<HostileId, 'campanero' | 'madre'>, { cost: num
   sacristan: { cost: 6, from: 8 },
 };
 /** Presupuesto de la oleada `w`: lo que crece es la mezcla, no la vida. */
-export const budget = (w: number): number => 7 + 2.1 * w + 0.035 * w * w;
+export const budget = (w: number): number => 9 + 2.3 * w + 0.035 * w * w;
 
 /** Formaciones: quién viene con quién. `mix`, en proporción. Cada oleada lleva una; con más número, varias a la vez (`LAYERS`). */
 export interface Formation {
@@ -60,6 +60,8 @@ export const LAYERS = [1, 6, 13] as const;
 export const PRESSURE = {
   /** Daño recibido: se multiplica por `1 + (w - 1) * hurt`. */
   hurt: 0.068,
+  /** Pasada la oleada `from`, se le suma `(w - from)² * grow`: ninguna combinación de mejoras aguanta para siempre. */
+  late: { from: 14, grow: 0.014 },
   /** Vida enemiga: poca, y con techo. */
   hp: 0.022,
   hpMax: 1.6,
@@ -81,6 +83,8 @@ export const BOSS = {
   hp: 0.5,
   grow: 0.1,
   max: 1,
+  /** Parte del daño de su oleada que hacen el primero, el segundo... y a partir del último, todo. */
+  hurt: [0.5, 0.55, 0.6, 0.7, 0.8, 0.9, 1],
   /** A partir del tercer jefe, escolta. */
   escort: [{}, {}, { pabilo: 3 }, { polilla: 3 }, { goteron: 3, pabilo: 2 }, { celador: 2, polilla: 3 }] as readonly Squad[],
 } as const;

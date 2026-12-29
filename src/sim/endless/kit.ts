@@ -70,10 +70,12 @@ export class BoonKit {
 
   // --- Cifras que consulta la simulación ------------------------------------
 
+  /** Lo que pega de más por una traba. */
+  force = 1;
   /** Por cuánto se multiplica un golpe del jugador. */
   outgoing(e: Enemy, mod: HitModifiers): number {
     const p = this.sim.player;
-    let k = 1;
+    let k = this.force;
     if (mod.source === 'ataque') {
       if (this.counterUse === p.attackSerial && this.lvl('contratiempo')) k *= this.v('contratiempo', 'golpe');
       if (this.lvl('peldano') && !p.grounded) k *= 1 + this.v('peldano', 'daño');

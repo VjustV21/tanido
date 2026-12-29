@@ -386,6 +386,11 @@ export class Game {
       boons: () => Object.entries(this.sim.endless!.state.boons) as [BoonId, number][],
       quit: () => this.sim.endless && this.finish(),
       ledger: () => this.ledger,
+      hinder: (id) => {
+        const { mods } = this.ledger;
+        this.ledger.mods = id === null ? [] : mods.includes(id) ? mods.filter((x) => x !== id) : [...mods, id];
+        writeLedger(this.ledger);
+      },
       who: () => this.saves.chosen,
       buy: (item) => {
         const done = buy(this.ledger, item);
@@ -426,7 +431,7 @@ export class Game {
   }
   /** Empieza una partida del modo. */
   private enlist(mode: EndlessMode): void {
-    this.run = newRun(mode, (Date.now() & 0xffffff) + 1, this.settings.difficulty, boonsOf(this.ledger.owned));
+    this.run = newRun(mode, (Date.now() & 0xffffff) + 1, this.settings.difficulty, boonsOf(this.ledger.owned), mode === 'oleadas' ? this.ledger.mods : []);
     this.run.encore = levelAt(this.ledger.xp[this.saves.chosen] ?? 0) >= LEVELS_AT.length;
     this.session = newId();
     this.menu.enter(arenaOf(1));
@@ -475,8 +480,8 @@ export class Game {
   private current(): Session | null {
     const run = this.sim.endless;
     if (!run || !this.session) return null;
-    const { mode, difficulty, sheet } = run.state;
-    return { id: this.session, mode, who: this.saves.chosen, where: this.level, difficulty, mods: [], sheet: structuredClone(sheet), wave: run.cleared, won: run.won };
+    const { mode, difficulty, mods, sheet } = run.state;
+    return { id: this.session, mode, who: this.saves.chosen, where: this.level, difficulty, mods: [...mods], sheet: structuredClone(sheet), wave: run.cleared, won: run.won };
   }
   /** La deja apuntada: si el juego se cierra de golpe, se cobra al volver. */
   private note(): void {

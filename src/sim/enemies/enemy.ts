@@ -701,7 +701,7 @@ export class Enemy implements Hurtbox {
   }
 
   steer(yaw: number, speed: number, scale: number): void {
-    speed *= this.pace;
+    speed *= this.pace * (this.sim.endless?.hurry ?? 1);
     const acc = 38 * DT * scale;
     this.vel.x = moveToward(this.vel.x, Math.sin(yaw) * speed, acc);
     this.vel.z = moveToward(this.vel.z, Math.cos(yaw) * speed, acc);
