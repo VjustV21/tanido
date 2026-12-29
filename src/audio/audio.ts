@@ -137,13 +137,13 @@ export class AudioEngine {
     this.musicBus.connect(this.ducker).connect(this.filter);
     this.ambientBus = ctx.createGain();
     this.ambientBus.connect(this.filter);
-    // Techo: por debajo de 0,8 no toca nada; por encima dobla cada vez más y no pasa de 0,98. El compresor solo no frena los picos cortos.
+    // Techo: por debajo de 0,9 no toca nada; por encima dobla sin llegar a 1. El compresor solo no frena los picos cortos.
     const [into, ceiling] = [ctx.createGain(), ctx.createWaveShaper()];
     into.gain.value = 0.5;
     ceiling.curve = Float32Array.from({ length: 4001 }, (_, i) => {
       const x = (i / 2000 - 1) * 2;
       const a = Math.abs(x);
-      return a < 0.8 ? x : Math.sign(x) * (0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18));
+      return a < 0.9 ? x : Math.sign(x) * (0.9 + 0.09 * Math.tanh((a - 0.9) / 0.09));
     });
     this.out = ceiling;
     this.filter.connect(this.master).connect(comp).connect(into).connect(ceiling).connect(ctx.destination);

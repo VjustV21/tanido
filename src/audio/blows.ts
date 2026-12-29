@@ -57,7 +57,7 @@ export const BLOWS: Record<WeaponId, BlowVoice> = {
   // Badajo: todo él es media campana.
   badajo: {
     air: { ligero: part('aireAncho', 0.6, 1.4), pesado: part('aireAncho', 1, 1), remate: part('aireAncho', 1.3, 0.8) },
-    body: { ligero: part('campanaSeca'), pesado: part('campanaHonda', 0.95), remate: part('campanaRemate', 0.88) },
+    body: { ligero: part('campanaSeca', 0.94), pesado: part('campanaHonda', 0.82), remate: part('campanaRemate', 0.74) },
     stuff: 0.8,
     tail: { pesado: part('colaPesada', 0.8), remate: part('colaRemate', 0.8) },
   },
