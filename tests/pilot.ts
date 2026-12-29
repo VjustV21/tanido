@@ -326,6 +326,8 @@ export const LEGS: Record<string, (b: Pilot) => void> = {
 /** Terminado el duelo, se sale del pozo por el vano y se vuelve al atrio. */
 export function leave(b: Pilot): void {
   b.d.until(() => b.run.progress.done, 900);
+  // Al volver a entrar tras el resumen se aparece arriba, en la antesala: primero, al pozo.
+  if (b.d.sim.player.pos.y > 30) b.goTo('pozo', pt(-6, 20, -211), 3);
   b.goTo('vano', pt(0, 20, -198.5));
   b.goTo('atrio', pt(0, 10, -183), 3);
 }

@@ -79,7 +79,7 @@ export function repairSheet(raw: unknown): Sheet {
 /** Notas, de peor a mejor. */
 export const GRADES = ['Muda', 'Rajada', 'Clara', 'Limpia', 'Solemne', 'Magistral'] as const;
 /** Puntos por minuto que pide cada nota desde la segunda. Cada muerte baja un escalón, hasta dos. */
-export const GRADE = { mundo: [250, 700, 1300, 2200, 3400], campana: [2500, 6500, 11000, 17000, 25000], deaths: 1, deathsMax: 2 } as const;
+export const GRADE = { mundo: [800, 2000, 4000, 7000, 11000], campana: [2500, 6500, 11000, 17000, 25000], deaths: 1, deathsMax: 2 } as const;
 export function gradeOf(s: Sheet, kind: 'mundo' | 'campana'): number {
   const minutes = Math.max(0.5, s.stats.time / 3600);
   const pace = totalOf(s) / minutes;
