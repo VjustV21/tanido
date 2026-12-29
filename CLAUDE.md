@@ -51,7 +51,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `batch.ts` — piezas instanciadas en modo inmediato. `materials.ts` — material único, niebla, contorno y disolución.
 - `src/input/` — teclado, ratón y mando → `InputFrame`. `buffer.ts` — 150 ms de memoria. `rumble.ts` — vibración del mando.
 - `src/characters/` — ficha completa de cada personaje (textos, colores, `Look`). Uno nuevo: entrada en `sim/characters.ts`, sus dos armas, su ficha y su cuerpo; nada de la lógica general.
-- `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. `score.ts` — partituras como datos (combate, y paseo y duelo de cada región en `REGION_SCORES`); `music.ts` toca una y sube o baja capas. `src/ui/` — menús, HUD (`regionHud.ts`: destino, consejos, ecos y jefe) y panel debug. `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones del selector. `selector.ts` — caras, equipo y entrada a la partida; `roster.ts`, el movimiento de la lista de caras; `sheet.ts`, la ficha del arma; `shard.ts`, el marco de las caras.
+- `src/audio/` — sonido sintetizado al arrancar. `sax.ts` toca ocho muestras CC0; `phrases.ts` son las frases, en grados del acorde que suena. `voices.ts` — sonidos de cada arma. Golpes por capas (de momento, Pano): `layers.ts`, las capas sintetizadas, tres versiones de cada una; `blows.ts`, qué capas lleva cada arma según fuerza y material; `pool.ts`, voces y prioridades. `score.ts` — partituras como datos (combate, y paseo y duelo de cada región en `REGION_SCORES`); `music.ts` toca una y sube o baja capas. `src/ui/` — menús, HUD (`regionHud.ts`: destino, consejos, ecos y jefe) y panel debug (`soundRoom.ts`: la sala de sonido). `moves.ts` — lista de golpes: de ella salen el texto, los iconos (`glyphs.ts`) y las demostraciones del selector. `selector.ts` — caras, equipo y entrada a la partida; `roster.ts`, el movimiento de la lista de caras; `sheet.ts`, la ficha del arma; `shard.ts`, el marco de las caras.
 - `src/game.ts` — bucle: entrada → ticks → animación interpolada → dibujo.
 
 ## Convenciones
@@ -69,7 +69,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 
 ## Depurar
 
-F1 abre el panel (generador por tipo, subir rango, llenar Repique, volúmenes, invencible, congelar IA, cámara lenta, avanzar un tick).
+F1 abre el panel (generador por tipo, subir rango, llenar Repique, volúmenes, invencible, congelar IA, cámara lenta, avanzar un tick, y con U la sala de sonido: cada sonido por separado).
 Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido.advance(n)` avanzan ticks exactos.
 
 ## Decisiones
@@ -201,3 +201,8 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Frenetismo tampoco enciende `repique.active`: el medidor es su reloj, como en el oso. Pulsar otra vez adelanta el final y pierde lo que quede.
 - El Oni se aclara solo en ventanas, delante de Ina y de los avisos que tape (`WINDOW`, en `ina/oni.ts`). Aclararlo entero lo borraba: la cámara va a la espalda y él también. Se modela al entrar en la partida, como el oso.
 - Equilibrio de Ina: con precisión (seis balas, cambio y corte cargado al brillar la vaina) hace al menos un 15 % más de daño que nadie; a botonazos, menos que la Tañedora, y encaja más (`frail`). Se ajustan solo sus números. `tests/inaPelea.test.ts`.
+- Un golpe por capas son cuatro como mucho: aire, impacto, material y cola. El aire se lanza al empezar el ataque para llegar a lo más alto en el contacto; las otras tres salen en el tick del `hit`, nunca antes. Lo que pega en el mismo tick suena como un solo golpe (`AudioEngine.flush`, después de los eventos de cada tick). `tests/sonido.test.ts`.
+- Un arma pasa a sonar por capas al tener entrada en `BLOWS`; entonces en `VOICES` solo quedan `draw` y `cast`. Las demás suenan como siempre hasta la fase 2 del sonido.
+- `TRIM` (`blows.ts`) rebaja los golpes grandes en su origen porque daban contra el techo de la salida. Si uno nuevo satura, se baja ahí, no en el compresor común: cambiaría a todos. Lo mide `npm run e2e -- sonido`, con audio de verdad y veinte enemigos.
+- Prioridad de voces: avisos, golpes propios y el resto, 36 a la vez. Los avisos no pasan por `room`, que baja los demás efectos mientras suenan.
+- `hush()` calla lo que suena; `reset()` además olvida al oso y el ataque: se usa al cambiar de zona, de personaje o salir. La pausa solo calla, menos al terminar una región: su última campana se deja.

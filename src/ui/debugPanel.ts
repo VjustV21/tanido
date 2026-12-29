@@ -1,6 +1,7 @@
 import { MAX_RANK, RANK_STEP } from '../sim/combat/resonance';
 import { WAVES } from '../sim/waves';
 import type { Simulation } from '../sim/sim';
+import type { SoundRoom } from './soundRoom';
 
 export interface DebugState {
   on: boolean;
@@ -19,7 +20,7 @@ export class DebugPanel {
   private readonly text = document.createElement('pre');
   private readonly items: { key: string; node: HTMLButtonElement; run: () => void; on?: () => boolean }[] = [];
 
-  constructor(parent: HTMLElement, private readonly sim: () => Simulation) {
+  constructor(parent: HTMLElement, private readonly sim: () => Simulation, private readonly room: SoundRoom) {
     this.root.id = 'debug';
     this.root.hidden = true;
     this.root.append(this.text);
@@ -47,6 +48,9 @@ export class DebugPanel {
       sim().repique.charge = 1;
     });
     this.add('KeyK', 'K', 'Subir un rango', () => (sim().style.value = Math.min(MAX_RANK, sim().style.rank + 1) * RANK_STEP + 40));
+    // El juego se queda quieto mientras se escucha.
+    this.add('KeyU', 'U', 'Sala de sonido', () => (s.paused = room.toggle()), () => room.open);
+    room.onClose = () => (s.paused = false);
     parent.append(this.root);
   }
 
@@ -65,6 +69,7 @@ export class DebugPanel {
   toggle(): void {
     this.state.on = !this.state.on;
     this.root.hidden = !this.state.on;
+    if (!this.state.on && this.room.open) this.room.toggle();
     if (!this.state.on) Object.assign(this.state, { hitboxes: false, timeScale: 1, paused: false });
   }
 

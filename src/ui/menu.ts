@@ -144,7 +144,7 @@ export class Menu {
     this.onEnter(where);
   }
 
-  private slider(label: string, key: 'mouse' | 'pad' | 'shake' | 'rumble' | 'flash' | 'fx' | 'music', max: number, note?: string): Row {
+  private slider(label: string, key: 'mouse' | 'pad' | 'shake' | 'rumble' | 'flash' | 'volume' | 'fx' | 'music' | 'ambient', max: number, note?: string): Row {
     const s = this.s;
     return {
       label, note,
@@ -244,8 +244,10 @@ export class Menu {
             this.slider('Sacudida de cámara', 'shake', 1, 'A 0 % la cámara no tiembla.'),
             this.slider('Vibración del mando', 'rumble', 1),
             this.slider('Intensidad de destellos', 'flash', 1, 'Baja luces de impacto y velos de pantalla.'),
-            this.slider('Volumen de efectos', 'fx', 1),
+            this.slider('Volumen general', 'volume', 1),
             this.slider('Volumen de música', 'music', 1),
+            this.slider('Volumen de efectos', 'fx', 1),
+            this.slider('Volumen de ambiente', 'ambient', 1, 'El fondo del lugar y las campanas lejanas.'),
             this.slider('Sensibilidad del ratón', 'mouse', 3),
             this.slider('Sensibilidad del stick', 'pad', 3),
             { label: 'Invertir eje vertical', value: () => (s.invertY ? 'Sí' : 'No'), shift: () => (s.invertY = !s.invertY) },

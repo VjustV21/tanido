@@ -261,6 +261,7 @@ export class Simulation {
       hitstop: hit.hitstop,
       lethal,
       bell: e.def.brain === 'campana',
+      kind: e.def.id,
       ...(by && { attack: by.id }),
     });
     if (e.def.brain === 'campana') e.toll();

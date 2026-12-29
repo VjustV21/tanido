@@ -28,6 +28,7 @@ import type { Progress, RegionDef } from './sim/level/types';
 import { newProgress, type RegionRun } from './sim/region';
 import { Simulation } from './sim/sim';
 import { DebugPanel } from './ui/debugPanel';
+import { SoundRoom } from './ui/soundRoom';
 import { Hud } from './ui/hud';
 import { Menu, status, type Journey } from './ui/menu';
 import { Selector } from './ui/selector';
@@ -120,7 +121,7 @@ export class Game {
     this.selector = new Selector(host, CHARACTER_IDS.map((id) => CAST[id]), this.settings, this.input);
     this.wireSelector();
     if (this.save) sim.player.weapon = this.save.weapon;
-    this.debug = new DebugPanel(host, () => this.sim);
+    this.debug = new DebugPanel(host, () => this.sim, new SoundRoom(host, this.audio));
 
     this.curtain.id = 'carga';
     host.append(this.curtain);
@@ -149,8 +150,12 @@ export class Game {
       this.input.enabled = true;
       this.input.lock();
     };
-    this.menu.onRestart = () => void this.restart();
+    this.menu.onRestart = () => {
+      this.audio.reset();
+      void this.restart();
+    };
     this.menu.onLeave = () => {
+      this.audio.reset();
       this.audio.setScene('sala');
       this.audio.setCombat(0, false, false);
       this.audio.setSlow(false);
@@ -205,9 +210,11 @@ export class Game {
     } else this.debug.key(code);
   }
 
-  pause(): void {
+  /** `quiet`: corta lo que esté sonando. Al terminar una región, la última campana se deja. */
+  pause(quiet = true): void {
     if (this.menu.open || this.manual) return;
     this.rumble.stop();
+    if (quiet) this.audio.hush();
     this.input.enabled = false;
     this.input.release();
     this.input.unlock();
@@ -234,6 +241,7 @@ export class Game {
   /** Entra a jugar en un nivel, desde el inicio o a media partida. */
   async go(where: LevelId): Promise<void> {
     if (this.menu.open) return this.menu.enter(where);
+    if (!this.foyer) this.audio.reset();
     this.foyer?.dispose();
     this.foyer = null;
     if (!this.save) this.keep(this.who.def.weapons[0]);
@@ -342,10 +350,10 @@ export class Game {
         audio.play('hookBite', { gain: 0.5 });
       } else audio.play('ui', { gain: kind === 'elegir' ? 1 : 0.6, delay });
     };
-    selector.onHush = () => audio.hush();
+    selector.onHush = () => audio.reset();
     selector.onFocus = (id) => {
       // Primero se calla el anterior: por deprisa que se pase, solo se oye al que se ve.
-      audio.hush();
+      audio.reset();
       CAST[id].call(audio);
     };
     selector.onChoose = (id) => this.choose(id);
@@ -371,7 +379,7 @@ export class Game {
 
   /** Confirma a quién se juega. La partida no se monta hasta entrar: aquí nada puede hacer esperar. */
   private choose(id: CharacterId): void {
-    this.audio.hush();
+    this.audio.reset();
     this.foyer?.greet(CAST[id].greet(this.audio));
     if (id === this.saves.chosen) return;
     this.saves.chosen = id;
@@ -386,7 +394,7 @@ export class Game {
     this.camera.shakeScale = s.shake;
     this.camera.baseFov = s.fov;
     this.fx.flashScale = this.enemies.flashScale = s.flash;
-    this.audio.setVolume(s.fx, s.music);
+    this.audio.setVolume({ general: s.volume, music: s.music, fx: s.fx, ambient: s.ambient });
     this.view.configure(this.camera);
     this.hud.drawHints(this.input.device);
   }
@@ -455,6 +463,7 @@ export class Game {
         }
         this.sim.step(this.input.frame(this.camera.yaw));
         for (const e of this.sim.events) this.dispatch(e);
+        this.audio.flush(this.sim.bear.on);
       }
       if (n > 0) this.perf.simMs += ((performance.now() - t0) / n - this.perf.simMs) * 0.05;
     }
@@ -490,7 +499,7 @@ export class Game {
     else if (e.type === 'regionDone') {
       // Antes de contar el camino: terminar esta puede abrir la siguiente.
       this.store(run.progress);
-      this.pause();
+      this.pause(false);
       this.chart();
       this.menu.show('final');
     }
@@ -526,7 +535,7 @@ export class Game {
     this.camera.update(this.menu.open ? 0 : dt, rig.root, p.vel, lock, p.state === 'pared' ? p.wallSide : 0, sim.physics, air, crowd);
     this.performer.updateFx(sdt, this.camera.cam);
     this.scenery.update(rig.root, clock, sim, alpha, sdt);
-    this.audio.setListener(rig.root.x, rig.root.z, this.camera.yaw);
+    this.audio.setListener(rig.root.x, rig.root.z, this.camera.yaw, rig.root.y);
     this.audio.setSlow(slowed);
     this.debugDraw.visible = this.debug.state.hitboxes;
     this.debugDraw.update(sim);

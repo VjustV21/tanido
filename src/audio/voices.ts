@@ -5,20 +5,20 @@ import type { SimEvent } from '../sim/events';
 import type { SoundName } from './synth';
 
 export interface PlayOptions {
-  at?: { x: number; z: number };
+  at?: { x: number; y?: number; z: number };
   gain?: number;
   rate?: number;
   delay?: number;
 }
-type Play = (name: SoundName, o?: PlayOptions) => void;
+type Play = (name: SoundName, o?: PlayOptions) => unknown;
 type Swing = Extract<SimEvent, { type: 'swing' }>;
 type Hit = Extract<SimEvent, { type: 'hit' }>;
 
-/** Cómo suena cada arma al sacarla, al moverse y al dar. */
+/** Cómo suena cada arma al sacarla, al moverse y al dar. Las que ya van por capas (`blows.ts`) solo dicen aquí lo primero. */
 export interface WeaponVoice {
   draw: SoundName;
-  swing(play: Play, e: Swing): void;
-  hit(play: Play, e: Hit): void;
+  swing?(play: Play, e: Swing): void;
+  hit?(play: Play, e: Hit): void;
   /** El aire en pleno tajo, si lo marca el dibujo. */
   cut?(play: Play, heavy: boolean): void;
   /** Toca de verdad: cada ataque es una frase, y suena en el contacto. */
@@ -146,51 +146,9 @@ export const VOICES: Record<WeaponId, WeaponVoice> = {
     },
     shock: (play, at, radius) => play('boom', { at, gain: 0.6, rate: 1.4 - radius * 0.07 }),
   },
-  pala: {
-    draw: 'iron',
-    cast: { name: 'whooshH', rate: 1.2, gain: 1 },
-    // La hoja es ancha: empuja aire, no lo corta.
-    swing: (play, e) => {
-      play('whooshH', { rate: e.power === 'ligero' ? 0.95 : 0.75, gain: e.power === 'ligero' ? 0.7 : 0.95 });
-      if (e.attack === 'ph1') play('dig', { delay: 0.11, gain: 0.9 });
-    },
-    // Hierro plano: suena a pala, seco y con poca cola, y el cuerpo por debajo.
-    hit(play, e) {
-      const at = e.pos;
-      const light = e.power === 'ligero';
-      play('thump', { at, gain: light ? 0.95 : 1.1, rate: 0.72 });
-      play('iron', { at, gain: light ? 0.7 : 0.9, rate: light ? 1.55 : 1.25 });
-      play('crack', { at, gain: 0.55, rate: 0.85 });
-      if (light) return;
-      play('boom', { at, gain: 0.75, rate: 0.8 });
-      play('crush', { at, gain: 0.7, rate: 0.8 });
-      if (e.power === 'devastador') play('bigToll', { at, rate: 1.2 });
-    },
-    shock(play, at, radius) {
-      play('dig', { at, gain: 1.2, rate: 1.05 - radius * 0.06 });
-      play('boom', { at, gain: 0.9, rate: 1 - radius * 0.05 });
-      play('stones', { at, gain: 0.7 + radius * 0.12, delay: 0.08 });
-    },
-  },
-  manos: {
-    draw: 'thump',
-    cast: { name: 'whooshH', rate: 1.2, gain: 1 },
-    swing: (play, e) => play('whooshL', { rate: e.power === 'ligero' ? 0.85 : 0.7, gain: 0.8 }),
-    hit(play, e) {
-      const at = e.pos;
-      const light = e.power === 'ligero';
-      play('thump', { at, gain: light ? 1 : 1.15, rate: light ? 0.95 : 0.75 });
-      play('crack', { at, gain: light ? 0.5 : 0.7, rate: light ? 0.9 : 0.7 });
-      if (light) return;
-      play('boom', { at, gain: 0.6, rate: 1.05 });
-      if (e.attack === 'ncabeza') play('clang', { at, gain: 0.8, rate: 0.7 });
-      if (e.power === 'devastador') play('bigToll', { at, rate: 1.4 });
-    },
-    shock(play, at, radius) {
-      play('palmada', { at, gain: 1.2, rate: 1.1 - radius * 0.05 });
-      play('boom', { at, gain: 0.7, rate: 1.2 - radius * 0.06 });
-    },
-  },
+  // Pano: sus golpes van por capas, en `blows.ts`.
+  pala: { draw: 'iron', cast: { name: 'whooshH', rate: 1.2, gain: 1 } },
+  manos: { draw: 'thump', cast: { name: 'whooshH', rate: 1.2, gain: 1 } },
   penultima: {
     draw: 'drawBlade',
     // En su gancho siempre dispara, lleve lo que lleve.

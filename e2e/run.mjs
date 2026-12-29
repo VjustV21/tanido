@@ -505,6 +505,137 @@ const roster = (usePad) => async ({ page, shot, errors }) => {
 };
 
 const cases = {
+  async sonido({ page }) {
+    // Con el sonido de verdad y en tiempo real, sin dibujar: Pano contra veinte, a todo volumen.
+    await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'pano', games: { pano: { weapon: 'pala' } } })));
+    await page.reload();
+    await page.waitForFunction(() => window.tanido?.foyer);
+    await enter(page, 'g.sim.debug.invincible = true; g.settings.volume = g.settings.fx = g.settings.music = g.settings.ambient = 1; g.applySettings(); g.sim.player.respawnAt(0, 0.05, 6, Math.PI);');
+    await page.evaluate(() => window.tanido.audio.ctx.resume());
+    await page.waitForFunction(() => window.tanido.audio.sheets.size >= 69, null, { timeout: 30000 });
+    const r = await page.evaluate(async () => {
+      const g = window.tanido;
+      const { audio: a, sim } = g;
+      const { player: p } = sim;
+      const wait = (ms) => new Promise((k) => setTimeout(k, ms));
+      const probe = (node) => { const n = a.ctx.createAnalyser(); n.fftSize = 2048; node.connect(n); return n; };
+      const [out, fx, music] = [probe(a.out), probe(a.room), probe(a.ducker)];
+      const buf = new Float32Array(2048);
+      const rms = (n) => (n.getFloatTimeDomainData(buf), Math.sqrt(buf.reduce((k, v) => k + v * v, 0) / buf.length));
+      sim.callEnemies(20);
+      const ids = Object.keys({ p1: 1, p2: 1, p3: 1, p4: 1, plh: 1, ph3: 1, pcontra: 1, plaunch: 1, ph1: 1 });
+      const m = { peak: 0, hot: 0, n: 0, voices: 0, hits: 0, frames: [], nodes: 0 };
+      const go = (id) => {
+        sim.events.length = 0;
+        p.fsm.go('suelo');
+        p.startAttack(id);
+        for (const e of sim.events) a.onEvent(e);
+      };
+      const play = async (n, each) => {
+        for (let i = 0; i < n; i++) {
+          if (i % each === 0) go(ids[(i / each) % ids.length]);
+          const t = performance.now();
+          g.frame(1 / 60 + 1e-9);
+          m.frames.push(performance.now() - t);
+          m.hits += sim.events.filter((e) => e.type === 'hit').length;
+          m.voices = Math.max(m.voices, a.voices);
+          out.getFloatTimeDomainData(buf);
+          for (const v of buf) { const x = Math.abs(v); m.peak = Math.max(m.peak, x); m.hot += x > 0.97; m.n++; }
+          await wait(8);
+        }
+      };
+      await play(300, 34);
+      sim.repique.charge = 1;
+      sim.bear.start();
+      for (const e of sim.events) a.onEvent(e);
+      await play(260, 30);
+      const loud = rms(fx);
+      const cost = (list) => list.slice().sort((x, y) => x - y)[Math.floor(list.length * 0.95)];
+      const busy = cost(m.frames);
+      // Lo mismo sin sonido: la diferencia es lo que cuesta.
+      await a.ctx.suspend();
+      m.frames = [];
+      for (let i = 0; i < 8; i++) { if (i % 2) sim.callEnemies(Math.max(0, 20 - sim.hostiles)); }
+      const keep = { ...m };
+      await play(200, 34);
+      const mute = cost(m.frames);
+      await a.ctx.resume();
+      // Pausa en mitad de un remate.
+      go('p4');
+      for (let i = 0; i < 40; i++) { g.frame(1 / 60 + 1e-9); await wait(12); }
+      const before = rms(fx);
+      g.manual = false; g.pause(); g.manual = true;
+      const left = a.voices;
+      await wait(260);
+      return { ...keep, frames: 0, loud, before, left, after: rms(fx), busy, mute, sheets: a.sheets.size, music: rms(music) };
+    });
+    console.log(`    pico ${r.peak.toFixed(3)}, cerca del techo ${(100 * r.hot / r.n).toFixed(3)} %, ${r.hits} golpes, voces ${r.voices}; cuadro (p95) ${r.busy.toFixed(2)} ms con sonido, ${r.mute.toFixed(2)} sin él; pausa ${r.before.toFixed(4)} → ${r.after.toFixed(6)}`);
+    assert.ok(r.hits > 40 && r.peak > 0.2, 'suena');
+    assert.ok(r.peak < 0.995 && r.hot / r.n < 0.001, 'no satura');
+    assert.ok(r.voices <= 36);
+    assert.ok(r.busy < 8 && r.busy - r.mute < 2, 'no quita cuadros');
+    assert.ok(r.left === 0 && r.after < 1e-4, 'en pausa calla');
+    assert.equal(r.sheets, 69, 'las versiones se hacen una vez');
+    // Memoria: nodos de audio y montón, antes y después de cien golpes más.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Performance.enable');
+    const weigh = async () => {
+      await page.waitForTimeout(3200);
+      for (let i = 0; i < 3; i++) await cdp.send('HeapProfiler.collectGarbage');
+      const { metrics } = await cdp.send('Performance.getMetrics');
+      const of = (k) => metrics.find((x) => x.name === k).value;
+      return { nodes: of('AudioHandlers'), mb: of('JSHeapUsedSize') / 1e6 };
+    };
+    const many = () => page.evaluate(async () => {
+      const { audio: a } = window.tanido;
+      for (let i = 0; i < 100; i++) {
+        a.rehearse(['pala', 'manos', 'oso'][i % 3], { force: ['ligero', 'pesado', 'remate'][i % 4 % 3] }, 'cera');
+        await new Promise((k) => setTimeout(k, 30));
+      }
+      a.hush();
+    });
+    await many();
+    const one = await weigh();
+    await many();
+    const two = await weigh();
+    console.log(`    nodos de audio ${one.nodes} → ${two.nodes}, montón ${one.mb.toFixed(1)} → ${two.mb.toFixed(1)} MB`);
+    assert.ok(two.nodes <= one.nodes + 12 && two.mb < one.mb + 1.5, 'la memoria no sube');
+  },
+  async salaSonido({ page }) {
+    await enter(page, 'g.sim.debug.invincible = true;');
+    await page.keyboard.press('F1');
+    await page.keyboard.press('KeyU');
+    await page.evaluate(() => window.tanido.audio.ctx.resume());
+    const tick = await st(page, 'g.sim.tick');
+    await advance(page, 5);
+    assert.equal(await st(page, 'g.sim.tick'), tick, 'el juego espera quieto');
+    const box = await page.locator('.sala-sonido').boundingBox();
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 960 && box.y + box.height <= 540);
+    const r = await page.evaluate(async () => {
+      const { audio: a } = window.tanido;
+      const all = [...document.querySelectorAll('.sala-sonido .grupo button')];
+      const mute = [];
+      for (const b of all) {
+        a.reset();
+        b.click();
+        // Los que van en fila empiezan un instante después.
+        await new Promise((k) => setTimeout(k, 4));
+        if (!a.voices) mute.push(b.textContent);
+        if (/fila|seguidas/.test(b.textContent)) [...document.querySelectorAll('.mandos-sonido button')].at(-1).click();
+      }
+      return { n: all.length, mute, wide: document.querySelector('.sala-sonido .cuerpo').scrollWidth <= document.querySelector('.sala-sonido .cuerpo').clientWidth };
+    });
+    assert.ok(r.n > 130, `${r.n} botones`);
+    assert.deepEqual(r.mute, [], 'todos suenan');
+    assert.ok(r.wide);
+    await page.locator('.sala-sonido select').first().selectOption('escudo');
+    await page.locator('.sala-sonido input').check();
+    assert.ok(await st(page, 'g.audio.layers.filter(Boolean).length') > 2, 'con música');
+    await page.keyboard.press('KeyU');
+    await advance(page, 5);
+    assert.ok(await st(page, 'g.sim.tick') > tick, 'al cerrar sigue');
+    assert.equal(await st(page, 'g.audio.rehearsal'), false);
+  },
   regionTanedora: fullRegion('tanedora'),
   regionYugen: fullRegion('yugen'),
   regionMario: fullRegion('mario'),

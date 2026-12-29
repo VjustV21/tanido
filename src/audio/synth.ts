@@ -1,9 +1,9 @@
 /** Síntesis pura: cada sonido es una función que rellena muestras. Sin archivos externos. */
 export type Voice = (t: number, noise: () => number) => number;
 
-const TAU = Math.PI * 2;
-const env = (t: number, attack: number, decay: number): number => (t < attack ? t / attack : Math.exp(-(t - attack) / decay));
-const sweep = (t: number, f0: number, f1: number, k: number): number => Math.sin(TAU * (f1 * t + ((f0 - f1) * (1 - Math.exp(-k * t))) / k));
+export const TAU = Math.PI * 2;
+export const env = (t: number, attack: number, decay: number): number => (t < attack ? t / attack : Math.exp(-(t - attack) / decay));
+export const sweep = (t: number, f0: number, f1: number, k: number): number => Math.sin(TAU * (f1 * t + ((f0 - f1) * (1 - Math.exp(-k * t))) / k));
 
 /** Ruido filtrado paso bajo de un polo con corte variable. */
 function lowNoise(): (cut: number, n: number) => number {
@@ -15,7 +15,7 @@ function lowNoise(): (cut: number, n: number) => number {
 const BELL: readonly [number, number, number][] = [
   [0.5, 0.5, 1.6], [1, 1, 1], [1.19, 0.7, 0.85], [1.5, 0.45, 0.6], [2, 0.6, 0.5], [2.66, 0.35, 0.32], [3.01, 0.3, 0.24], [4.1, 0.2, 0.15],
 ];
-const bell = (f: number, len: number) => (t: number): number => {
+export const bell = (f: number, len: number) => (t: number): number => {
   let s = 0;
   for (const [r, a, d] of BELL) s += Math.sin(TAU * f * r * t + r) * a * Math.exp(-t / (len * d));
   return s * 0.3 * Math.min(1, t * 900);

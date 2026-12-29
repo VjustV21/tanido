@@ -254,6 +254,7 @@ export class Foyer {
     if (!a.demo && p.state === 'suelo') p.yaw = wrapAngle(dampAngle(p.yaw, this.yaw, 16, DT));
     sim.step(input);
     for (const e of sim.events) this.dispatch(a, e);
+    if (a === this.lead) this.audio.flush(sim.bear.on);
   }
 
   update(dt: number): void {

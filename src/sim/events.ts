@@ -20,6 +20,8 @@ export type SimEvent =
       hitstop: number;
       lethal: boolean;
       bell: boolean;
+      /** A quién le ha dado. */
+      kind?: EnemyId;
       /** Ataque que lo ha dado, si es uno del jugador. */
       attack?: string;
     }
