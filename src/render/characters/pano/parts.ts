@@ -1,7 +1,6 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, TubeGeometry, Vector3 } from 'three';
 import { Geo, WROUGHT } from '../../geo';
-import { looseHand } from '../mario/body';
-import { HANDS, HEM, SKELETON, panel } from './body';
+import { HEM, panel } from './body';
 import { TONE } from './tones';
 
 /** Del agarre a la punta de la hoja y al asa; dónde empieza la hoja y su medio ancho. */
@@ -90,6 +89,6 @@ function worn(g: BufferGeometry): BufferGeometry {
 }
 
 export const buildParts = () => ({
-  pala: pala(), manoR: looseHand(-1, SKELETON.fore, HANDS, TONE.skin), manoL: looseHand(1, SKELETON.fore, HANDS, TONE.skin),
+  pala: pala(),
   ...Object.fromEntries(HEM.map((_, i) => [`bajo${i}`, panel(i)])),
 });

@@ -1,5 +1,6 @@
 import type { Color } from 'three';
 import { faceBones, flexFace, type FaceDef } from '../anim/face';
+import { digits, handBones } from '../anim/fingers';
 import type { Temper } from '../anim/life';
 import type { Give } from '../anim/slack';
 import { sculptPose, type Skeleton } from '../bodyRig';
@@ -151,9 +152,9 @@ export function handMasses(s: -1 | 1, tone: Color, wrist: number, k: number, y =
       ],
     },
     {
-      cell: 0.0066, blend: 0.003,
+      cell: 0.0066, blend: 0.003, grip: 0.004,
       lumps: [
-        ...[0.0098, 0.0102, 0.0098, 0.0087].map((r, i) => cord(fist, [[s * 0.034 * k, y - 0.028 * k, z(i), r * k], [s * 0.004, y - 0.0445 * k, z(i), r * k], [s * -0.03 * k, y - 0.03 * k, z(i), r * k], [s * -0.034 * k, y + 0.004, z(i), r * k * 0.88]], tone)),
+        ...[0.0098, 0.0102, 0.0098, 0.0087].map((r, i) => cord(digits(fist)[i]!, [[s * 0.034 * k, y - 0.028 * k, z(i), r * k], [s * 0.004, y - 0.0445 * k, z(i), r * k], [s * -0.03 * k, y - 0.03 * k, z(i), r * k], [s * -0.034 * k, y + 0.004, z(i), r * k * 0.88]], tone)),
         cord(fist, [[s * 0.014, y + 0.043 * k, 0.034 * k, 0.012 * k], [s * -0.016 * k, y + 0.041 * k, 0.041 * k, 0.0112 * k], [s * -0.034 * k, y + 0.014, 0.036 * k, 0.0095 * k]], tone),
       ],
     },
@@ -249,6 +250,7 @@ export const FACE: FaceDef = {
 export function buildSkin(): Skin {
   const bind = sculptPose(SKELETON);
   faceBones(bind);
+  handBones(bind, 'fistR', 'fistL');
   const clay = new Clay(bind);
   const coat = coatMass();
   for (const m of [coat, trouserMass(), bootMass(), bellArmMass(), headMass(), hairMass(), ...handMasses(1, PAL.skin, 0.03, 0.95), ...handMasses(-1, PAL.bronzeDark, 0.05, 1.14)]) clay.add(m);

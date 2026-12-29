@@ -473,12 +473,9 @@ export class InaRig extends BodyRig {
   }
   private palm(side: 0 | 1, m: Matrix4, fingers: string): void {
     this.emit(side ? 'palmL' : 'palmR', m);
-    // La mano suelta no está quieta: se abre con el aire y se cierra al correr o tras un susto.
-    if (fingers === 'manoR') {
-      const curl = 0.1 * this.life.air + 0.3 * (1 - this.stillK) + 0.25 * this.life.tired;
-      m.multiply(this.turn.makeRotationZ(-curl * 0.6).setPosition(0, -SKELETON.fore - 0.02, 0)).multiply(this.n.makeTranslation(0, SKELETON.fore + 0.02, 0));
-    }
-    this.emit(fingers, m);
+    // La mano suelta se cierra al correr y con el cansancio, y la del revólver no suelta la culata.
+    const loose = fingers === 'manoR';
+    this.grasp(fingers, m, side, loose ? 2 : fingers === 'tiroR' ? 0.3 : 0.6, loose ? 0.2 * (1 - this.stillK) : 0);
   }
   private gun(m: Matrix4): void {
     this.emit('revolver', m);

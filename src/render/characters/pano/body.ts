@@ -1,10 +1,12 @@
 import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, SphereGeometry, Vector3, type Color } from 'three';
 import { faceBones, flexFace, type FaceDef } from '../../anim/face';
+import { handBones, pinHand } from '../../anim/fingers';
 import type { Temper } from '../../anim/life';
 import type { Give } from '../../anim/slack';
 import { sculptPose, type Skeleton } from '../../bodyRig';
 import { Clay, ball, cord, rows, smooth, trunk, type Lump, type Mass, type Skin, type Slice } from '../../clay';
 import { Geo } from '../../geo';
+import { looseHand } from '../mario/body';
 import { handMasses } from '../tanedoraBody';
 import { SEWN, baggy, drape, quilt, skull, tube, type P3 } from '../yugen/body';
 import { TONE } from './tones';
@@ -329,9 +331,12 @@ export const FACE: FaceDef = {
 export function buildSkin(): Skin {
   const bind = sculptPose(SKELETON);
   faceBones(bind);
+  handBones(bind, 'fistR', 'fistL', 'manoR', 'manoL');
   const clay = new Clay(bind);
   for (const m of [overallMass(), togaMass(), trimMass(), armMass(), headMass(), beardMass(), padMass(), ...handMasses(-1, TONE.skin, 0.061, HANDS, -FORE), ...handMasses(1, TONE.skin, 0.061, HANDS, -FORE), ...bootMass()]) clay.add(m);
   flexFace(clay, FACE);
+  pinHand(clay, 'manoR', looseHand(-1, FORE, HANDS, TONE.skin));
+  pinHand(clay, 'manoL', looseHand(1, FORE, HANDS, TONE.skin));
   const cuff = (): Geo => drape(new Geo(SEWN), quilt(tube([[-0.205, 0.128], [-0.262, 0.13]]), 0.012), TONE.cobaltDark, { seg: 11, thick: 0.028, vary: 0.05 });
   clay.pin('head', head().build(true)).pin('mirada', irises().build(true)).pin('parpado', lids().build(true)).pin('chest', chestTrim().build(true)).pin('pelvis', belt().build(true)).pin('uarmR', cuff().build(true)).pin('uarmL', cuff().build(true));
   for (const t of ['', ':1']) {

@@ -137,3 +137,71 @@ describe('caer con peso', () => {
     expect(head.knee).toBe(0);
   });
 });
+
+describe.each(WHO)('%s: manos', (who) => {
+  /** Lo que gira cada dedo respecto a su mano, en radianes. */
+  const spread = (rig: BodyRig): number[][] => {
+    const body = (rig as unknown as { skin: { bones: { matrixWorld: Matrix4 }[]; skin: { bones: readonly string[] } } }).skin;
+    const at = (n: string): Matrix4 => body.bones[body.skin.bones.indexOf(n)]!.matrixWorld;
+    return ['R', 'L'].flatMap((n) => {
+      const hand = body.skin.bones.find((b) => b.endsWith(n) && body.skin.bones.includes(`${b}0`) && at(b).elements[15] === 1 && Math.abs(at(b).determinant()) > 0.1);
+      if (!hand) return [];
+      const palm = at(hand).clone().invert();
+      return [[0, 1, 2, 3].map((i) => new Matrix4().multiplyMatrices(palm, at(`${hand}${i}`))).map(({ elements: e }) => Math.atan2(e[1]!, e[0]!) * (n === 'R' ? -1 : 1))];
+    });
+  };
+
+  it('cada dedo va a su aire, nunca se sale de la mano, y al pegar cierra el puño', async () => {
+    const { d, rig, player, frame } = await stage(who);
+    const each = [new Set<number>(), new Set<number>(), new Set<number>(), new Set<number>()];
+    let apart = 0;
+    for (let i = 0; i < 500; i++) {
+      frame();
+      const hands = spread(rig);
+      expect(hands.length).toBe(2);
+      for (const four of hands) {
+        four.forEach((a, k) => each[k]!.add(Math.round(a * 100)));
+        apart = Math.max(apart, Math.max(...four) - Math.min(...four));
+        expect(Math.max(...four.map(Math.abs))).toBeLessThan(0.75);
+      }
+    }
+    for (const seen of each) expect(seen.size).toBeGreaterThan(3);
+    // Uno detrás de otro: si fueran a la vez no se separarían nunca.
+    expect(apart).toBeGreaterThan(0.04);
+
+    const def = Object.values(WEAPONS[CHARACTERS[who].weapons[0]].attacks).find((a) => !a.aerial && !a.charge && a.startup >= 100)!;
+    player.startAttack(def.id);
+    while (player.attack?.id === def.id && player.fsm.t < ticks(def.startup)) frame();
+    for (const four of spread(rig)) expect(Math.max(...four.map(Math.abs))).toBeLessThan(0.05);
+    expect(d.sim.player).toBe(player);
+  });
+});
+
+describe('Pano: puños dirigidos', () => {
+  const fist = async (y: number, x = 0): Promise<Vector3> => {
+    const d = await Driver.create(FLAT, 7, 'pano');
+    const rig = CAST.pano.look.rig(new Scene()) as BodyRig;
+    rig.connect(quiet, () => {});
+    d.sim.debug.freezeAi = d.sim.debug.invincible = true;
+    const { player } = d.sim;
+    player.weapon = 'manos';
+    const e = d.sim.spawn('pabilo', { x, y: 0.05, z: 1.6 }, Math.PI)!;
+    // Solo se dibuja en otro sitio: la simulación no se entera.
+    const drawn = new Map([[e.id, new Vector3(x, 0.05 + y, 1.6)]]);
+    player.yaw = 0;
+    player.startAttack('n1');
+    player.target = e;
+    while (player.fsm.t < ticks(player.attack!.startup)) {
+      d.tick();
+      rig.update(player, 1, DT, [e], drawn);
+    }
+    return rig.hands[0].clone();
+  };
+  it('van hacia arriba, hacia abajo y hacia el lado de la víctima, y con una delante no cambian', async () => {
+    const [level, near, high, low, left, right] = [await fist(0), await fist(0.05), await fist(0.8), await fist(-0.8), await fist(0, 0.35), await fist(0, -0.35)];
+    expect(near.distanceTo(level)).toBeLessThan(0.06);
+    expect(high.y - level.y).toBeGreaterThan(0.12);
+    expect(level.y - low.y).toBeGreaterThan(0.12);
+    expect(left.x - right.x).toBeGreaterThan(0.1);
+  });
+});

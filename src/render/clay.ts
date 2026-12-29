@@ -196,8 +196,9 @@ export class Clay {
       this.loose(s ? [s.getX(i), s.getY(i), s.getZ(i)] : [0, 0, 0], m, v);
       this.ski.push(b, 0, 0, 0);
       this.skw.push(1, 0, 0, 0);
-      this.idx.push(first + i);
     }
+    const { index } = g;
+    for (let i = 0; i < (index?.count ?? p.count); i++) this.idx.push(first + (index ? index.getX(i) : i));
     return this;
   }
   private loose([w, x, z]: readonly [number, number, number], m: Matrix4, v: Vector3): void {
@@ -424,10 +425,12 @@ export class Clay {
     g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(this.ski), 4));
     put('skinWeight', this.skw, 4);
     g.setIndex(new BufferAttribute(new Uint32Array(this.idx), 1));
+    // Cada dedo cuenta como parte de su mano: en una copia que se deshace nadie los distingue.
+    const home = this.names.map((n) => (/[RL]\d$/.test(n) ? this.names.indexOf(n.slice(0, -1)) : this.names.indexOf(n)));
     const loose = new Map<number, number[]>();
     const v = new Vector3();
     for (let t = 0; t < this.idx.length; t += 3) {
-      const b = this.ski[this.idx[t]! * 4]!;
+      const b = home[this.ski[this.idx[t]! * 4]!]!;
       let list = loose.get(b);
       if (!list) loose.set(b, (list = []));
       for (let c = 0; c < 3; c++) {
@@ -438,6 +441,7 @@ export class Clay {
     }
     const pieces: Record<string, BufferGeometry> = {};
     this.names.forEach((name, b) => {
+      if (home[b] !== b) return;
       const q = (pieces[name] = new BufferGeometry());
       q.setAttribute('position', new BufferAttribute(new Float32Array(loose.get(b) ?? []), 3));
     });

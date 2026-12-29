@@ -115,6 +115,13 @@ export class PanoRig extends BodyRig {
   protected get free(): boolean {
     return this.stowed || this.weapon === 'manos';
   }
+  protected override get bare(): boolean {
+    return !this.stowed && this.weapon === 'manos';
+  }
+  /** Los puños también buscan a la víctima. */
+  protected override get warps(): boolean {
+    return !this.stowed;
+  }
   protected override get clearance(): number {
     return this.restK > 0 || this.weapon === 'pala' ? 0.004 : 0.1;
   }
@@ -280,7 +287,7 @@ export class PanoRig extends BodyRig {
       const front = this.a.setFromMatrixColumn(arm, 2).lerp(dir, grips ? 1 : 0);
       boneMatrix(this.b.setFromMatrixPosition(arm), this.wrist.set(0, -SKELETON.fore, 0).applyMatrix4(arm), front, this.m);
       this.emit(side ? 'palmL' : 'palmR', this.m);
-      this.emit(closed ? (side ? 'fistL' : 'fistR') : side ? 'manoL' : 'manoR', this.clench(this.m, SKELETON.fore, side ? 1 : -1, closed ? 1 : 3));
+      this.grasp(closed ? (side ? 'fistL' : 'fistR') : side ? 'manoL' : 'manoR', this.m, side, closed ? 1 : 2.5);
     }
     if (!held) this.m.multiplyMatrices(this.mChest, this.back);
     else {

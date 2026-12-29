@@ -365,8 +365,8 @@ export class MarioRig extends BodyRig {
       const front = this.a.setFromMatrixColumn(arm, 2).lerp(dir, held);
       boneMatrix(this.b.setFromMatrixPosition(arm), this.wrist.set(0, -SKELETON.fore, 0).applyMatrix4(arm), front, this.m);
       this.emit(side ? 'palmL' : 'palmR', this.m);
-      if (this.grips(side)) this.emit(side ? 'fistL' : 'fistR', this.clench(this.m, SKELETON.fore, side ? 1 : -1));
-      else this.emit(side ? 'manoL' : 'manoR', this.m);
+      if (this.grips(side)) this.grasp(side ? 'fistL' : 'fistR', this.m, side);
+      else this.grasp(side ? 'manoL' : 'manoR', this.m, side, 2.2);
     }
   }
   protected override onDraw(): void {

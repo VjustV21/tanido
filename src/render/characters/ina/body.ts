@@ -1,13 +1,14 @@
 import type { BufferGeometry } from 'three';
 import type { Give } from '../../anim/slack';
 import { faceBones, flexFace, type FaceDef } from '../../anim/face';
+import { handBones, pinHand } from '../../anim/fingers';
 import type { Temper } from '../../anim/life';
 import { sculptPose, type Skeleton } from '../../bodyRig';
 import { Clay, cord, rows, trunk, type Lump, type Mass, type Skin } from '../../clay';
 import { Geo } from '../../geo';
 import { SEWN, drape, tube, type P3 } from '../yugen/body';
 import { FLOW, coatMasses, collarPiping, cuff, elbow } from './coat';
-import { palms } from './hands';
+import { buildHands, palms } from './hands';
 import { EYES, headMasses, headTrim, lids, sheet } from './head';
 import { TONE } from './tones';
 
@@ -106,8 +107,11 @@ export function buildSkin(): Skin {
   const bind = sculptPose(SKELETON);
   FLOW.forEach((_, i) => bind.set(`vuelo${i}`, bind.get('pelvis')!.clone()));
   faceBones(bind);
+  const hands = buildHands(FORE);
+  handBones(bind, ...Object.keys(hands));
   const clay = new Clay(bind);
   for (const m of [shirtMass(), ...coatMasses(), bootMass(), ...headMasses(), ...palms(1, FORE), ...palms(-1, FORE)]) clay.add(m);
+  for (const [name, hand] of Object.entries(hands)) pinHand(clay, name, hand);
   const neck = drape(new Geo(SEWN), tube([[0.592, 0.058], [0.618, 0.0555], [0.634, 0.0555]]), TONE.blackSoft, { seg: 14, thick: 0.007, vary: 0 });
   flexFace(clay, FACE);
   clay.pin('head', headTrim().build(true)).pin('parpado', lids().build(true)).pin('chest', neck.build(true)).pin('chest', collarPiping()).pin('pelvis', beltTrim().build(true)).pin('farmR', cuff()).pin('farmL', cuff()).pin('farmR', elbow()).pin('farmL', elbow());

@@ -119,7 +119,7 @@ describe('Ina: modelo', () => {
     const { rig, run, points, gap } = await stage('listo');
     run(130);
     const gun = ['revolver', 'tambor'].flatMap(points).filter((_, i) => i % 13 === 0);
-    const cloth = rig.frame.slice(0, rig.frameN).filter((f) => rig.hide!.bones.includes(f.id) && !/palm|mano|puño/.test(f.id));
+    const cloth = rig.frame.slice(0, rig.frameN).filter((f) => rig.hide!.bones.includes(f.id) && !/palm|mano|puño|tiro/.test(f.id));
     // Vueltas que da la malla alrededor de cada punto: una, dentro; ninguna, fuera. Vale con telas abiertas.
     const turns = gun.map(() => 0);
     let near = 9;

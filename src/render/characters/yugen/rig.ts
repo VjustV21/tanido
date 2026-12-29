@@ -623,7 +623,7 @@ export class YugenRig extends BodyRig {
       const wrist = pole.set(0, -SKELETON.fore, 0).applyMatrix4(arm);
       boneMatrix(from, wrist, front, this.m);
       this.emit(side ? 'palmL' : 'palmR', this.m);
-      if (!this.fingering(side)) this.emit(side ? 'fistL' : 'fistR', this.clench(this.m, SKELETON.fore, side ? 1 : -1));
+      if (!this.fingering(side)) this.grasp(side ? 'fistL' : 'fistR', this.m, side);
     }
   }
 

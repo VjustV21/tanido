@@ -213,7 +213,7 @@ export class TanedoraRig extends BodyRig {
       const front = this.a.setFromMatrixColumn(arm, 2).lerp(dir, held);
       boneMatrix(this.b.setFromMatrixPosition(arm), this.wrist.set(0, -SKELETON.fore, 0).applyMatrix4(arm), front, this.m);
       this.emit(side ? 'palmL' : 'palmR', this.m);
-      this.emit(side ? 'fistL' : 'fistR', this.clench(this.m, SKELETON.fore, side ? 1 : -1));
+      this.grasp(side ? 'fistL' : 'fistR', this.m, side);
     }
   }
 

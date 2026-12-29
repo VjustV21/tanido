@@ -1,6 +1,5 @@
 import { CatmullRomCurve3, Matrix4, TubeGeometry, Vector3, type BufferGeometry, type Color } from 'three';
 import { Geo, WROUGHT } from '../../geo';
-import { looseHand } from './body';
 import { TONE } from './tones';
 
 /** Del agarre a cada punta. */
@@ -100,4 +99,4 @@ const whisker = (a: Vector3, b: Vector3, c: Vector3): BufferGeometry => {
   return g;
 };
 
-export const buildParts = () => ({ barra: barra(), trigo: trigo(), manoR: looseHand(-1), manoL: looseHand(1) });
+export const buildParts = () => ({ barra: barra(), trigo: trigo() });

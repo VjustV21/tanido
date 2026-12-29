@@ -1,6 +1,7 @@
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, Matrix4, TubeGeometry, Vector3, type Color } from 'three';
 import { Rng } from '../../../core/rng';
 import { faceBones, flexFace, type FaceDef } from '../../anim/face';
+import { handBones, pinHand } from '../../anim/fingers';
 import type { Temper } from '../../anim/life';
 import type { Give } from '../../anim/slack';
 import { sculptPose, type Skeleton } from '../../bodyRig';
@@ -388,22 +389,17 @@ function hem(seed: number): Geo {
   }
   return g;
 }
-/** Dedos sueltos, a medio cerrar: los de quien no lleva nada y tiene sueño. En el espacio del antebrazo. */
-export function looseHand(s: -1 | 1, fore = FORE, k = 1, tone: Color = TONE.skin): BufferGeometry {
-  const clay = new Clay(new Map([['mano', new Matrix4()]]));
+/** Mano suelta, a medio cerrar: la de quien no lleva nada y tiene sueño. El pulgar y los cuatro dedos, en el espacio del antebrazo. */
+export function looseHand(s: -1 | 1, fore = FORE, k = 1, tone: Color = TONE.skin): BufferGeometry[] {
   const at = (x: number, y: number, z: number, r: number): readonly [number, number, number, number] => [s * x * k, y * k - fore, z * k, r * k];
-  clay.add({
-    cell: 0.0066 * k, blend: 0.004,
-    lumps: [
-      ...[0.0094, 0.0098, 0.0094, 0.0083].map((r, i) => {
-        const z = 0.028 - i * 0.0186;
-        const l = [0.94, 1, 0.95, 0.78][i]!;
-        return cord('mano', [at(0.029, -0.022, z, r * 1.05), at(0.026, -0.022 - 0.031 * l, z * 1.04, r), at(0.012, -0.022 - 0.053 * l, z * 1.04, r * 0.95), at(-0.007, -0.022 - 0.066 * l, z, r * 0.85)], tone);
-      }),
-      cord('mano', [at(0.018, 0.04, 0.03, 0.0118), at(0.004, 0.016, 0.047, 0.0108), at(-0.005, -0.012, 0.05, 0.0092)], tone),
-    ],
-  });
-  return clay.build().geometry;
+  return [
+    cord('mano', [at(0.018, 0.04, 0.03, 0.0118), at(0.004, 0.016, 0.047, 0.0108), at(-0.005, -0.012, 0.05, 0.0092)], tone),
+    ...[0.0094, 0.0098, 0.0094, 0.0083].map((r, i) => {
+      const z = 0.028 - i * 0.0186;
+      const l = [0.94, 1, 0.95, 0.78][i]!;
+      return cord('mano', [at(0.029, -0.022, z, r * 1.05), at(0.026, -0.022 - 0.031 * l, z * 1.04, r), at(0.012, -0.022 - 0.053 * l, z * 1.04, r * 0.95), at(-0.007, -0.022 - 0.066 * l, z, r * 0.85)], tone);
+    }),
+  ].map((l) => new Clay(new Map([['mano', new Matrix4()]])).add({ cell: 0.0066 * k, blend: 0.004, lumps: [l] }).build().geometry);
 }
 /** Cordel del que cuelga la Barra: del hombro derecho a la cadera izquierda. */
 const slingMass = (): Mass => {
@@ -422,6 +418,7 @@ export const FACE: FaceDef = {
 export function buildSkin(): Skin {
   const bind = sculptPose(SKELETON);
   faceBones(bind);
+  handBones(bind, 'fistR', 'fistL', 'manoR', 'manoL');
   const clay = new Clay(bind);
   const cuff = sleeve('uarmL').d;
   const masses = [
@@ -432,6 +429,8 @@ export function buildSkin(): Skin {
   ];
   for (const m of masses) clay.add(m);
   flexFace(clay, FACE);
+  pinHand(clay, 'manoR', looseHand(-1));
+  pinHand(clay, 'manoL', looseHand(1));
   clay.pin('chest', shirtTrim().build(true)).pin('pelvis', shortsTrim().build(true)).pin('head', shades().build(true));
   clay.pin('boot', sole(-1).build(true)).pin('boot:1', sole(1).build(true));
   clay.pin('thigh', hem(3).build(true)).pin('thigh:1', hem(11).build(true));

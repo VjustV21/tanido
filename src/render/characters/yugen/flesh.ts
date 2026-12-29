@@ -1,5 +1,6 @@
 import type { Color } from 'three';
 import { faceBones, flexFace, type FaceDef } from '../../anim/face';
+import { digits, handBones } from '../../anim/fingers';
 import type { Temper } from '../../anim/life';
 import { Clay, ball, channels, cord, rows, slab, trunk, type Lump, type Mass, type Skin, type Slice } from '../../clay';
 import { sculptPose } from '../../bodyRig';
@@ -182,12 +183,12 @@ function handMasses(): Mass[] {
       ],
     };
     const grip: Mass = {
-      cell: 0.0068, blend: 0.003,
+      cell: 0.0068, blend: 0.003, grip: 0.004,
       lumps: [
         ...[0, 1, 2, 3].map((i) => {
           const z = 0.033 - i * 0.0215;
           const r = [0.0108, 0.0112, 0.0108, 0.0096][i]!;
-          return cord(fist, [[s * 0.035, y - 0.032, z, r], [s * 0.006, y - 0.0475, z, r * 1.02], [s * -0.03, y - 0.032, z, r], [s * -0.034, y + 0.004, z, r * 0.88]], TONE.skin);
+          return cord(digits(fist)[i]!, [[s * 0.035, y - 0.032, z, r], [s * 0.006, y - 0.0475, z, r * 1.02], [s * -0.03, y - 0.032, z, r], [s * -0.034, y + 0.004, z, r * 0.88]], TONE.skin);
         }),
         cord(fist, [[s * 0.014, y + 0.046, 0.04, 0.0135], [s * -0.016, y + 0.044, 0.046, 0.0125], [s * -0.034, y + 0.016, 0.04, 0.0105]], TONE.skin),
       ],
@@ -232,6 +233,7 @@ export function buildSkin(): Skin {
   const g = (): Geo => new Geo(SEWN);
   const bind = sculptPose(SKELETON);
   faceBones(bind);
+  handBones(bind, 'fistR', 'fistL');
   const clay = new Clay(bind);
   for (const m of [shirtMass(), jacketMass(), trouserMass(), armMass(), headMass(), hairMass(), ...handMasses(), ...bootMass()]) clay.add(m);
   flexFace(clay, FACE);

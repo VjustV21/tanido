@@ -1,7 +1,5 @@
 import { BufferGeometry, CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, Shape, ShapeGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
 import { Geo, WROUGHT, type Finish } from '../../geo';
-import { SKELETON } from './body';
-import { fist, gunHand, restHand } from './hands';
 import { irises } from './head';
 import { TONE } from './tones';
 
@@ -199,12 +197,8 @@ function tahali(): BufferGeometry {
   return g.build(true);
 }
 
-const { fore } = SKELETON;
-/** Por dónde pasa el eje de la culata a cada altura de la mano. */
-const lean = (z: number): number => 0.25 * z - 0.001;
 export const buildParts = (): Record<string, BufferGeometry> => ({
   iris: irises(), katana: katana(), vaina: vaina(), tahali: tahali(), revolver: revolver(), tambor: drum(), funda: funda(),
-  puñoR: fist(-1, fore, 0.0172), puñoL: fist(1, fore, 0.0172), vainaL: fist(1, fore, 0.0205), tiroR: gunHand(fore, 0.0158, lean), manoR: restHand(-1, fore), manoL: restHand(1, fore),
 });
 
 const place = (at: Vector3, along: Vector3, top: Vector3, origin: number): Matrix4 => {

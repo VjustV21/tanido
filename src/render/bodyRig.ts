@@ -8,6 +8,7 @@ import { SKIN } from '../sim/physics';
 import type { Player } from '../sim/player/player';
 import { boneMatrix, solveTwoBone } from './anim/ik';
 import { STANCE, attackPhase, sampleClip, type Clip, type Pose, type PoseKey } from './anim/pose';
+import { Fingers, digits } from './anim/fingers';
 import { Blender, accent } from './anim/flow';
 import { Footing, type Gait } from './anim/footing';
 import { FACE_BONES, Face, type FaceDef } from './anim/face';
@@ -368,7 +369,7 @@ export abstract class BodyRig {
       this.was = p.state;
     }
     this.target(p, t, dt, this.pose);
-    if (p.state === 'ataque') this.warp(p, t, drawn, this.pose);
+    this.warp(p, t, drawn, this.pose);
     this.adorn(p, t, dt, this.pose);
     if (this.rest) this.settle(p, dt, this.rest[this.weapon] ?? {}, this.pose);
     this.quirk(dt, this.pose);
@@ -377,6 +378,7 @@ export abstract class BodyRig {
     const blow = p.state === 'ataque' ? p.attack! : null;
     const room = !blow || t >= ticks(blow.startup + blow.active) + this.snag ? 1 : Math.max(0, 1 - (t + 1) / Math.max(1, ticks(blow.startup)));
     this.life.apply(p, this.yaw, p.freeze > 0 ? 0 : dt, room, this.pose);
+    this.fingers.update(p.freeze > 0 ? 0 : dt, this.life.weight, this.life.air, this.life.tired, p.state === 'suelo' && p.speed < 0.6 ? 1 : 0);
     if (this.weapon !== this.armed) {
       this.armed = this.weapon;
       this.armBlend = 0;
@@ -395,11 +397,21 @@ export abstract class BodyRig {
   protected get warps(): boolean {
     return !this.free;
   }
+  /** Pega con las manos vacías: no hay arma que inclinar y es la mano que va delante la que se corrige, en espacio raíz. */
+  protected get bare(): boolean {
+    return false;
+  }
+  private readonly veer = new Vector3();
+  private steer(hand: Vector3): void {
+    hand.addScaledVector(this.veer, clamp((hand.z - 0.22) / 0.3, 0, 1));
+  }
   /**
    * El arco del arma sube o baja hasta donde está de verdad la víctima, y la cadera entra un palmo si
    * queda lejos. Con alguien de pie y cerca no hace nada: el clip ya llega.
    */
   private warp(p: Player, t: number, drawn: ReadonlyMap<number, Vector3>, o: Pose): void {
+    this.veer.set(0, 0, 0);
+    if (p.state !== 'ataque') return;
     const foe = p.target;
     if (!foe?.alive || !this.warps || Math.abs(o.flip) > 1) return;
     const phase = attackPhase(p.attack!, Math.max(0, t));
@@ -411,6 +423,12 @@ export abstract class BodyRig {
     const up = clamp(Math.atan2(at.y - this.root.y + (foe.height - 1.8 * this.scale.y) * 0.5, Math.max(1, far)) / RAD, -24, 24);
     const lift = (Math.abs(up) < 5 ? 0 : up - Math.sign(up) * 5) * e;
     o.el += lift;
+    if (this.bare) {
+      // Lo que falta hasta el centro del cuerpo de la víctima, a lo alto y a lo ancho.
+      const aside = wrapAngle(Math.atan2(at.x - this.root.x, at.z - this.root.z) - this.yaw);
+      this.veer.set(clamp(Math.sin(aside) * far, -0.3, 0.3), clamp(Math.tan(lift * RAD) * Math.max(1, far), -0.6, 0.6), 0).multiplyScalar(1 / this.scale.y);
+      this.veer.x *= e;
+    }
     o.cp -= lift * 0.3;
     o.kp -= lift * 0.3;
     if (p.grounded) o.hz += clamp(far - foe.radius - 1.7, 0, 0.1) * e;
@@ -742,6 +760,7 @@ export abstract class BodyRig {
     const f = Object.assign(this.armFrame, { p, t, dt, enemies, drawn, hand: handR, dir });
     this.beforeArms(f);
     this.guide(handR, 0);
+    this.steer(handR);
     if (!free && o.two > 0.5) this.clasp(handR, dir, dt);
     this.shift(handR, 0);
 
@@ -770,6 +789,7 @@ export abstract class BodyRig {
     else if (this.restK > 0) handL.lerp(tmp.set(shoulderL + o.lhx, SHOULDER_Y + o.lhy, o.lhz).applyMatrix4(this.mChest), this.restK);
     if (o.two > 0) handL.lerp(tmp.copy(handR).addScaledVector(dir, -this.grip), o.two);
     this.guide(handL, 1);
+    this.steer(handL);
     this.shift(handL, 1);
     this.elbowPole(1, this.flare[1], pole);
     solveTwoBone(shL, handL, UPPER, FORE, pole, elbow);
@@ -796,13 +816,22 @@ export abstract class BodyRig {
     face.update(p, dt, this.life.air, this.life.tired, this.headTo(this.mFace), at && this.stare.copy(at).setY(at.y + foe!.height * 0.8));
     if (this.skin?.has('parpado')) for (const b of FACE_BONES) this.emit(b, this.mFace.multiplyMatrices(this.mHead, face.local(b)));
   }
-  /** Dedos vivos: aprietan al pegar y se aflojan con el aire y el cansancio. `m`, la mano; `fore`, del codo a la muñeca; `s`, el lado. */
-  protected clench(m: Matrix4, fore: number, s: number, much = 1): Matrix4 {
-    const { life } = this;
-    const open = s * much * life.weight * (0.045 + 0.035 * life.air + 0.09 * life.tired);
-    const [x, y] = [s * 0.034, -fore - 0.03];
-    return this.mGrip.makeRotationZ(open).setPosition(x - Math.cos(open) * x + Math.sin(open) * y, y - Math.sin(open) * x - Math.cos(open) * y, 0).premultiply(m);
+  /**
+   * Una mano entera: el pulgar va con la palma y los otros cuatro, cada uno a lo suyo. `m`, la palma; `much`
+   * abre más a quien no agarra nada, y `curl` cierra, en radianes, más cuanto más lejos del índice.
+   */
+  protected grasp(hand: string, m: Matrix4, side: 0 | 1, much = 1, curl = 0): void {
+    this.emit(hand, m);
+    const s = side ? 1 : -1;
+    const [x, y] = [s * 0.032, -this.body.skeleton.fore - 0.027];
+    const palm = this.mOut.multiplyMatrices(this.mRoot, m);
+    digits(hand).forEach((bone, i) => {
+      const a = s * (much * this.fingers.open[side][i]! - curl * (0.7 + i * 0.2));
+      this.mGrip.makeRotationZ(a).setPosition(x - Math.cos(a) * x + Math.sin(a) * y, y - Math.sin(a) * x - Math.cos(a) * y, 0).premultiply(palm);
+      this.skin!.place(bone, this.mGrip);
+    });
   }
+  private readonly fingers = new Fingers();
   private readonly mGrip = new Matrix4();
   private readonly mFace = new Matrix4();
   private readonly stare = new Vector3();
