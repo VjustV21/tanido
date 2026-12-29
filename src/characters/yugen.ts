@@ -1,3 +1,4 @@
+import { LLUVIA } from '../sim/combat/lluvia';
 import { Color } from 'three';
 import type { Cloth } from '../render/look';
 import { YugenFlair } from '../render/characters/yugen/flair';
@@ -36,7 +37,7 @@ export const YUGEN: Character = {
     intro: 'Fundió campanas hasta que dejaron de sonar. Hoy toca en la calle, y carga un espadón por si no gusta.',
     relay: 'Cambia en mitad del combo y ataca: cada arma entra con un golpe propio. Con Vigilia sellas al grupo; con Meridiana detonas los sellos.',
     ultimate: 'Lluvia de Notas',
-    repique: 'un espadón espectral repite tus golpes, nada te interrumpe y curas el doble',
+    repique: `Una frase de saxofón, intocable, y el cielo se abre: ${LLUVIA.count} meteoritos en ${LLUVIA.ms / 1000} segundos con el medidor lleno, mientras tú sigues a lo tuyo. Dos de cada tres buscan enemigos, y cada uno deja un sello. El último los detona todos.`,
   },
   accent: { base: '#2fc79a', light: '#8fe8cb', wall: [0.017, 0.255, 0.144] },
   portrait: FACE,

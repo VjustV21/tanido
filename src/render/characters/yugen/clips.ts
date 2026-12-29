@@ -412,3 +412,13 @@ export const GREETING: readonly (readonly [number, Partial<Pose>])[] = [
   [3.3, { ...PLAY, horn: 2, cp: 15, hp: 9, hy: -0.17, hpit: 2, kp: -6 }],
   [4.2, { ...PLAY, horn: 2, cp: 11, hp: 7, hy: -0.13, hpit: 2, kp: -5 }],
 ];
+
+/** La frase que abre el cielo: coge aire, se hunde en la primera nota y acaba con la campana apuntando arriba. */
+export const SOLO: typeof GREETING = [
+  [0, { ...PLAY, ...BREATH, horn: 2, cw: -8, hpit: 4 }],
+  [0.16, { ...PLAY, ...BREATH, horn: 2, cw: -12, hw: -6, hpit: 2, hy: 0.01 }],
+  [0.34, { ...PLAY, horn: 2, cp: 14, hp: 8, cw: 9, hw: 6, hy: -0.17, hpit: 6, kp: -5 }],
+  [0.62, { ...PLAY, horn: 2, cp: 3, hp: 2, cw: -7, hw: -4, hy: -0.08, hpit: 22, hrol: 4 }],
+  [0.86, { ...PLAY, horn: 2, cp: -19, hp: -9, cw: 4, hy: 0.02, hz: 0.08, hpit: 44, ry: 0.05, kp: 9 }],
+  [1.2, { ...PLAY, horn: 2, cp: -22, hp: -10, cw: 7, hy: 0.03, hz: 0.08, hpit: 50, ry: 0.06, kp: 11 }],
+];

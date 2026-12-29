@@ -61,7 +61,7 @@ describe('Demostraciones', () => {
   it('las definitivas se pueden ver, y ninguna sigue sonando al acabar', async () => {
     const find = (c: Character) => moveList(c).flatMap((g) => g.moves).find((m) => m.name === ultimateOf(c).name)!;
     for (const c of Object.values(CAST)) expect(ultimateOf(c).note).toBe(find(c).note);
-    for (const id of ['tanedora', 'yugen'] as const) {
+    for (const id of ['tanedora'] as const) {
       const sim = await Simulation.create(BELL_FLOOR, 7, id);
       const demo = new Demo(sim.player, ultimateOf(CAST[id]).combo!, sim.player.weapon, () => {});
       const said: boolean[] = [];
@@ -73,6 +73,14 @@ describe('Demostraciones', () => {
       }
       expect([demo.done, sim.repique.active, said, hits > 60], id).toEqual([true, false, [true, false], true]);
     }
+    const yugen = await Simulation.create(BELL_FLOOR, 7, 'yugen');
+    const rain = new Demo(yugen.player, find(CAST.yugen).combo!, 'meridiana', () => {});
+    let notes = 0;
+    for (let i = 0; i < 700 && !rain.done; i++) {
+      yugen.step(rain.next());
+      notes += yugen.events.filter((e) => e.type === 'meteorHit').length;
+    }
+    expect([rain.done, yugen.rain.out, notes > 6]).toEqual([true, false, true]);
     const pano = await Simulation.create(BELL_FLOOR, 7, 'pano');
     const oso = new Demo(pano.player, find(CAST.pano).combo!, 'pala', () => {});
     let hits = 0;

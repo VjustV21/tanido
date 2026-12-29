@@ -8,7 +8,7 @@ import { LAYERS as SHEETS, VARIANTS, drawLayer, renderLayer, type LayerDef, type
 import { Music } from './music';
 import { COMBAT, LAYERS, REGION_SCORES, mix } from './score';
 import { PRIORITY, VoicePool, type Sounding } from './pool';
-import { type Note, CHORD_OF_SEALS, GREETING_LINE, GREETING_SECONDS, degree, longNote, phraseOf, ringingPhrase } from './phrases';
+import { type Note, CHORD_OF_SEALS, GREETING_LINE, GREETING_SECONDS, degree, longNote, phraseOf, rainCall, rainChord, rainNote, ringingPhrase } from './phrases';
 import { Sax } from './sax';
 import { SOUNDS, render, type SoundName } from './synth';
 import { VOICES, contactOf, type PlayOptions } from './voices';
@@ -30,7 +30,7 @@ const DUCK = { remate: { to: 0.45, hold: 0.14 }, definitiva: { to: 0.22, hold: 1
 const WARNINGS: ReadonlySet<SimEvent['type']> = new Set(['telegraph', 'glint', 'playerHit', 'playerDeath']);
 const MINE: ReadonlySet<SimEvent['type']> = new Set([
   'swing', 'hit', 'shock', 'swap', 'hookCast', 'hookGrab', 'parryStart', 'parry', 'perfect', 'dodge', 'blink', 'jump', 'land', 'charge', 'guardBreak',
-  'burpStart', 'burp', 'bearStart', 'bear', 'oniStart', 'oni', 'oniCut', 'oniShot', 'oniFinale', 'oniStrike', 'buried', 'grab', 'waveEnd', 'collect',
+  'burpStart', 'burp', 'bearStart', 'bear', 'oniStart', 'oni', 'oniCut', 'oniShot', 'oniFinale', 'oniStrike', 'rainStart', 'rain', 'meteor', 'meteorHit', 'buried', 'grab', 'waveEnd', 'collect',
   'gunshot', 'reload', 'sheathe', 'echoBurst', 'just', 'farCut', 'seal', 'detonate', 'reflect', 'repique', 'echo', 'cat',
 ]);
 
@@ -536,12 +536,16 @@ export class AudioEngine {
     }
   }
   /** La definitiva de cada uno. */
-  private climax(who: 'oso' | 'repique' | 'eructo' | 'oni'): void {
+  private climax(who: 'oso' | 'repique' | 'eructo' | 'oni' | 'lluvia'): void {
     if (who === 'oso') return this.roar();
     if (who === 'oni') {
       this.play('inhala', { gain: 0.7, rate: 0.8 });
       this.sheaf(ONI, undefined, 0.12);
       return this.duck('definitiva', 0.12);
+    }
+    if (who === 'lluvia') {
+      this.play('inhala', { gain: 0.6, rate: 1.2 });
+      return this.sax?.play(rainCall(this.chordIn));
     }
     this.play(who === 'repique' ? 'burst' : 'eructazo');
     this.sheaf(WEIGHT);
@@ -559,7 +563,7 @@ export class AudioEngine {
   rehearse(who: WeaponId | 'oso', what: { id: string } | { force: Force }, material: Material, at?: Place): void {
     const voice = who === 'oso' ? BEAR : BLOWS[who];
     this.priority = PRIORITY.golpe;
-    if ('force' in what && what.force === 'definitiva') this.climax(who === 'barra' || who === 'trigo' ? 'eructo' : who === 'penultima' || who === 'ultima' ? 'oni' : who === 'oso' || who === 'pala' || who === 'manos' ? 'oso' : 'repique');
+    if ('force' in what && what.force === 'definitiva') this.climax(who === 'barra' || who === 'trigo' ? 'eructo' : who === 'penultima' || who === 'ultima' ? 'oni' : who === 'oso' || who === 'pala' || who === 'manos' ? 'oso' : who === 'meridiana' || who === 'vigilia' ? 'lluvia' : 'repique');
     else {
       const id = 'id' in what ? what.id : undefined;
       const force = 'id' in what ? forceOf(what.id, attackById(what.id).hits[0]!.power) : (what.force as Strike['force']);
@@ -750,6 +754,35 @@ export class AudioEngine {
         for (let i = 1; i < 4; i++) this.play('filo', { gain: 1.1, rate: 0.55 + i * 0.12, delay: i * 0.03 });
         this.duck('definitiva');
         break;
+      case 'rainStart':
+        this.unwind();
+        this.climax('lluvia');
+        break;
+      case 'rain':
+        if (!e.on) {
+          this.play('toll', { rate: 0.8, gain: 0.5 });
+          break;
+        }
+        this.play('burst', { gain: 0.8 });
+        this.sheaf(WEIGHT);
+        this.duck('definitiva');
+        break;
+      case 'meteor':
+        if (e.big) this.play('whooshH', { at: e.pos, gain: 1.4, rate: 0.45, delay: 0.1 });
+        break;
+      case 'meteorHit':
+        if (e.big) {
+          this.horn?.play(rainChord(this.chordIn(0)), 0, 'coro');
+          this.play('bigToll', { gain: 1, rate: 0.6 });
+          this.play('shards', { at: e.pos, gain: 1.4, rate: 0.7 });
+          this.sheaf(WEIGHT);
+          this.duck('definitiva');
+          break;
+        }
+        this.horn?.play([rainNote(this.chordIn(0), e.n)], 0, 'melodía');
+        this.play('thump', { at: e.pos, gain: 0.7, rate: 0.9 });
+        this.play('shards', { at: e.pos, gain: 0.45, rate: 1.1 });
+        break;
       case 'buried':
         // Al entrar, la tierra ya va en la cola del propio golpe.
         if (!e.on) this.play('dig', { at: e.pos, gain: 0.7, rate: 1.15 });
@@ -861,6 +894,11 @@ export class AudioEngine {
         this.play('glass', { at: e.pos, gain: 0.55, rate: 2 ** ([0, 4, 7][e.count - 1]! / 12) });
         break;
       case 'detonate': {
+        // Al final de la Lluvia de Notas el acorde ya suena: cada sello solo se rompe.
+        if (e.last) {
+          this.play('glass', { at: e.pos, gain: 0.5, rate: 0.7 + e.count * 0.15 });
+          break;
+        }
         const notes = CHORD_OF_SEALS[e.count - 1]!;
         const chord = this.chordIn(0);
         this.play('shards', { at: e.pos, gain: 0.8 + e.count * 0.15 });

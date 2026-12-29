@@ -6,7 +6,7 @@ import type { PlayerState } from './player/player';
 
 /** Alguien suelta su definitiva, sea cual sea. */
 export const opensUltimate = (e: SimEvent): boolean =>
-  e.type === 'burpStart' || e.type === 'bearStart' || e.type === 'oniStart' || (e.type === 'repique' && e.on);
+  e.type === 'burpStart' || e.type === 'bearStart' || e.type === 'oniStart' || e.type === 'rainStart' || (e.type === 'repique' && e.on);
 
 /**
  * La simulación no dibuja ni suena: anuncia lo que pasa. Render, audio e interfaz escuchan.
@@ -55,6 +55,12 @@ export type SimEvent =
   /** Empieza el final; `oniStrike`, los cuatro brazos a la vez. */
   | { type: 'oniFinale'; pos: Vec3 }
   | { type: 'oniStrike'; pos: Vec3; radius: number }
+  /** Yugen toca y el cielo se abre (`roof`: altura del techo, si lo hay); `rain`, empieza a caer o ya ha acabado. */
+  | { type: 'rainStart'; pos: Vec3; roof: number | null }
+  | { type: 'rain'; on: boolean; pos: Vec3 }
+  /** Un meteorito avisa en `pos` y llega desde `from` al cabo de `ticks`; `meteorHit`, toca el suelo. `big`: el último. */
+  | { type: 'meteor'; pos: Vec3; from: Vec3; radius: number; ticks: number; big: boolean }
+  | { type: 'meteorHit'; pos: Vec3; radius: number; n: number; big: boolean }
   /** Alguien queda enterrado hasta la cintura, o sale (`on` falso). */
   | { type: 'buried'; targetId: number; on: boolean; pos: Vec3 }
   /** Lo tiene agarrado. `dug`: lo ha arrancado del suelo. */
@@ -96,7 +102,8 @@ export type SimEvent =
   | { type: 'seal'; targetId: number; pos: Vec3; count: number; claw?: boolean; echo?: boolean }
   /** La Barra cobra los arañazos que hubiera. */
   | { type: 'collect'; pos: Vec3; count: number; yaw: number }
-  | { type: 'detonate'; pos: Vec3; count: number; radius: number; yaw: number }
+  /** `last`: es uno de los muchos del final de la Lluvia de Notas. */
+  | { type: 'detonate'; pos: Vec3; count: number; radius: number; yaw: number; last?: boolean }
   | { type: 'dodge'; pos: Vec3; yaw: number; air: boolean }
   /** Un duelista se quita de encima. */
   | { type: 'hop'; pos: Vec3; yaw: number }

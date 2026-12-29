@@ -2,18 +2,15 @@ import { Color, Matrix4, OctahedronGeometry, Quaternion, RingGeometry, Vector3, 
 import { clamp, lerp } from '../../../core/math';
 import { ticks } from '../../../core/time';
 import { attackById } from '../../../sim/combat/arsenal';
-import { CHARACTERS } from '../../../sim/characters';
 import type { SimEvent } from '../../../sim/events';
 import type { Player } from '../../../sim/player/player';
-import { Batches } from '../../batch';
-import { ghostMaterial } from '../../bodyRig';
 import type { Effects } from '../../fx/effects';
 import { Pool } from '../../fx/particles';
 import { Strips } from '../../fx/strips';
 import type { Flair } from '../../look';
 import { PAL } from '../../palette';
 import type { PerformerFrame } from '../../performer';
-import { swordGeometry } from './parts';
+import { Downpour } from './downpour';
 import type { YugenRig } from './rig';
 
 const JADE = new Color(0.28, 1.25, 0.85);
@@ -21,7 +18,6 @@ const JADE = new Color(0.28, 1.25, 0.85);
 const DUST = PAL.stoneLight.clone().lerp(PAL.mist, 0.3);
 const JADE_SOFT = new Color(0.14, 0.7, 0.5);
 const GOLD = new Color(1.5, 1, 0.4);
-const DELAY = CHARACTERS.yugen.echo!.delay / 60;
 
 /** Arco que se apaga hacia las puntas: el frente de una onda. */
 const ARC = `varying vec4 vC; varying vec2 vUv; void main(){
@@ -63,37 +59,26 @@ interface Spiral {
   height: number;
   turns: number;
 }
-/** Espadón espectral que cae sobre quien ha tocado una nota durante el Repique. */
-interface Drop {
-  p: Vector3;
-  yaw: number;
-  t: number;
-}
-
 /**
- * Lo que solo levanta Yugen: ondas, cintas, cristales, sellos y el espadón del Repique. Todo sale de la
+ * Lo que solo levanta Yugen: ondas, cintas, cristales, sellos y la Lluvia de Notas. Todo sale de la
  * campana del saxofón o de la hoja, y se apaga cerca de Yugen y a la altura de los avisos enemigos.
  */
 export class YugenFlair implements Flair {
   private readonly arcs: Pool;
   private readonly glass: Pool;
   private readonly strips: Strips;
-  private readonly spectre: Batches<'sword'>;
+  readonly downpour: Downpour;
   private readonly fronts: Front[] = [];
   private readonly shards: Shard[] = [];
   private readonly spirals: Spiral[] = [];
-  private readonly drops: Drop[] = [];
   /** Rastro de cada onda en vuelo. */
   private readonly tails = new Map<number, { pts: Vector3[]; color: Color; dead: number; from: number }>();
   private readonly dash: Vector3[][] = [[], [], []];
   private dashLife = 0;
-  private readonly past: { at: number; m: Matrix4; on: boolean }[] = [];
   private clock = 0;
-  private ringing = false;
   private serial = -1;
   private fired = 0;
   private readonly m = new Matrix4();
-  private readonly m2 = new Matrix4();
   private readonly q = new Quaternion();
   private readonly q2 = new Quaternion();
   private readonly s = new Vector3();
@@ -108,13 +93,14 @@ export class YugenFlair implements Flair {
     this.arcs = new Pool(scene, new RingGeometry(0.35, 0.5, 26, 1, -1.1, 2.2), ARC, 160, true);
     this.glass = new Pool(scene, new OctahedronGeometry(0.5), GLASS, 220, true);
     this.strips = new Strips(scene, 2600);
-    this.spectre = new Batches(scene, { sword: swordGeometry() }, ghostMaterial(), 5, false);
+    this.downpour = new Downpour(scene, fx);
   }
 
   // --- Sucesos ----------------------------------------------------------------
 
   onEvent(e: SimEvent, p: Player): void {
     const { bell, bellDir } = this.rig;
+    this.downpour.onEvent(e, p.sim.viewYaw);
     switch (e.type) {
       case 'waveOut':
         this.front(bell, e.yaw, 6, 0.5, 1.4, 0.16, GOLD, 0.7);
@@ -141,6 +127,12 @@ export class YugenFlair implements Flair {
       case 'detonate': {
         this.a.set(e.pos.x, e.pos.y, e.pos.z);
         const n = e.count;
+        if (e.last) {
+          // Suenan veinte a la vez: con una voz por sello sobra.
+          for (let i = 0; i < n * 2; i++) this.front(this.a, e.yaw + (i / n) * Math.PI, 9, 0.5, 1.4, 0.24, i % 2 ? JADE : JADE_SOFT, 0.55);
+          this.burst(this.a, 1 + n, 8, 0.7);
+          break;
+        }
         // Un acorde: una voz por sello, cada una más ancha, y con tres, la rueda entera.
         for (let i = 0; i < n * 5; i++) this.front(this.a, e.yaw + (i / (n * 5)) * Math.PI * 2, 6 + n * 3, 0.6, 1 + n * 0.7, 0.2 + n * 0.05, i % 3 ? JADE : GOLD, 0.9);
         this.burst(this.a, 5 + n * 6, 7 + n * 2, 0.7 + n * 0.12);
@@ -162,12 +154,12 @@ export class YugenFlair implements Flair {
         break;
       case 'hit':
         if (e.attack && attackById(e.attack).weapon === 'meridiana') this.impact(e);
-        if (this.ringing && e.attack && p.sim.repique.active && e.reaction !== 'guardia' && this.rig.weapon === 'vigilia' && this.drops.length < 4) {
-          this.drops.push({ p: new Vector3(e.pos.x, e.pos.y, e.pos.z), yaw: e.yaw, t: -(e.hitstop / 1000) });
-        }
         break;
-      case 'repique':
+      case 'rain':
         if (e.on) for (let i = 0; i < 16; i++) this.front(this.a.set(e.pos.x, e.pos.y + 1.2, e.pos.z), (i / 16) * Math.PI * 2, 13, 0.8, 3, 0.4, i % 2 ? GOLD : JADE, 0.7);
+        break;
+      case 'meteorHit':
+        this.burst(this.a.set(e.pos.x, e.pos.y + 0.4, e.pos.z), e.big ? 26 : 8, e.big ? 14 : 7, e.big ? 1.2 : 0.75);
         break;
       case 'swing':
         // Sale del pabellón un soplo: el aire que se ha tomado.
@@ -280,7 +272,6 @@ export class YugenFlair implements Flair {
   update(p: Player, f: PerformerFrame): void {
     const { sdt } = f;
     this.clock += sdt;
-    this.ringing = f.ringing ?? false;
     const def = p.attack;
     if (def && p.state === 'ataque') {
       if (p.attackSerial !== this.serial) {
@@ -297,11 +288,10 @@ export class YugenFlair implements Flair {
     this.ribbons();
     this.seals(f);
     this.loose(sdt);
-    this.sword(p, sdt);
+    this.downpour.update(p, this.rig.root, sdt, p.state === 'solo');
     this.arcs.flush();
     this.glass.flush();
     this.strips.flush();
-    this.spectre.flush();
   }
 
   /** Arco de pie que mira a `yaw`: es lo que se ve de cada onda. */
@@ -514,33 +504,5 @@ export class YugenFlair implements Flair {
       this.glass.push(this.m.compose(o.p, this.q, this.s.set(o.size * k, o.size * (fall ? 5 : 2.4) * k, o.size * k)), o.color, fall ? 0.42 : 0.8);
     }
     for (let i = this.spirals.length - 1; i >= 0; i--) if ((this.spirals[i]!.t += dt) > 0.55) drop(this.spirals, i);
-  }
-
-  /** El espadón del Repique: repite los tajos con retardo, o cae sobre quien ha tocado una nota. */
-  private sword(p: Player, dt: number): void {
-    const glow = (k: number): { r: number; g: number; b: number; boost: number } => ({ r: 0.42 * k, g: 0.75 * k, b: 0.5 * k, boost: 0 });
-    if (!this.ringing) {
-      this.past.length = 0;
-    } else if (dt > 0) {
-      this.past.push({ at: this.clock, m: this.rig.sword3(new Matrix4()), on: p.state === 'ataque' && this.rig.edged });
-      while (this.past.length > 1 && this.past[1]!.at <= this.clock - DELAY) this.past.shift();
-    }
-    const ghost = this.past[0];
-    if (ghost?.on && ghost.at <= this.clock - DELAY + 0.03) this.spectre.push('sword', ghost.m, glow(0.75));
-    for (let i = this.drops.length - 1; i >= 0; i--) {
-      const o = this.drops[i]!;
-      o.t += dt;
-      if (o.t > DELAY + 0.22) {
-        this.drops.splice(i, 1);
-        continue;
-      }
-      const fall = clamp(o.t / DELAY, 0, 1);
-      const k = o.t > DELAY ? 1 - (o.t - DELAY) / 0.22 : fall;
-      if (k <= 0) continue;
-      // De punta, desde arriba.
-      this.a.set(o.p.x, o.p.y + 1.7 + (1 - fall ** 3) * 2.6, o.p.z);
-      this.q.setFromAxisAngle(this.up, o.yaw).multiply(this.q2.setFromAxisAngle(this.s.set(0, 0, 1), Math.PI));
-      this.spectre.push('sword', this.m2.compose(this.a, this.q, this.s.setScalar(0.95)), glow(k * 0.8));
-    }
   }
 }

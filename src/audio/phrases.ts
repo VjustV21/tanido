@@ -98,6 +98,18 @@ export function ringingPhrase(chordIn: (seconds: number) => readonly number[], s
   });
 }
 
+/** Lluvia de Notas: sube a trompicones por el acorde y se queda arriba, llamando. [ms, grado, ms, volumen, desde]. */
+const CALL: readonly (readonly [number, number, number, number, number?])[] = [
+  [170, -1, 190, 1, 2], [350, 1, 70, 0.75], [420, 2, 70, 0.8], [490, 4, 150, 0.95], [650, 3, 70, 0.75], [720, 5, 110, 0.95], [840, 6, 420, 1.15, -3],
+];
+export const rainCall = (chordIn: (seconds: number) => readonly number[]): Note[] =>
+  CALL.map(([ms, d, len, gain, from]) => ({ at: ms / 1000, midi: degree(chordIn(ms / 1000 + 0.02), d), len: len / 1000, gain, ...(from && { from }) }));
+/** Lo que canta cada meteorito al caer: entre los veinticuatro hacen una melodía de ocho en ocho. */
+const DROPS = [2, 4, 3, 5, 4, 2, 3, 1, 2, 4, 5, 6, 5, 3, 4, 2, 1, 3, 2, 4, 5, 4, 6, 5] as const;
+export const rainNote = (chord: readonly number[], n: number): Note => ({ at: 0, midi: degree(chord, DROPS[n % DROPS.length]!), len: n % 8 === 7 ? 0.42 : 0.24, gain: n % 4 ? 0.8 : 0.95, from: -1 });
+/** El último: el acorde entero, en lo más hondo del instrumento. */
+export const rainChord = (chord: readonly number[]): Note[] => [-3, -2, -1, 1].map((d) => ({ at: 0, midi: degree(chord, d), len: 1.7, gain: 1, from: 1, fall: -3 }));
+
 /** Presentación, en La menor: pregunta, sube y se queda abajo. Va con los gestos de `GREETING`. */
 export const GREETING_LINE: readonly Note[] = [
   { at: 0.62, midi: 69, len: 0.36, gain: 0.95, from: -1 }, { at: 0.96, midi: 72, len: 0.2, gain: 0.8 }, { at: 1.14, midi: 71, len: 0.2, gain: 0.75 }, { at: 1.32, midi: 64, len: 0.42, gain: 0.9 },

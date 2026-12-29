@@ -32,6 +32,7 @@ import {
 import { ERUCTO } from '../combat/eructo';
 import { OSO } from '../combat/oso';
 import { FRENETISMO } from '../combat/frenetismo';
+import { LLUVIA } from '../combat/lluvia';
 import { overlaps, type Hurtbox } from '../combat/shapes';
 import { TAMBOR, VAINA } from '../combat/tambor';
 import { attackLength, type AttackDef, type HitWindow, type WeaponId } from '../combat/types';
@@ -40,7 +41,7 @@ import type { CharacterBody } from '../physics';
 import type { Simulation } from '../sim';
 import { LOCK_BREAK, cycleTarget, hookCandidate, lockCandidate, softTarget } from './targeting';
 
-export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'eructo' | 'rugido' | 'frenetismo' | 'final' | 'muerta';
+export type PlayerState = 'suelo' | 'aire' | 'esquiva' | 'ataque' | 'parada' | 'herida' | 'pared' | 'gancho' | 'eructo' | 'rugido' | 'frenetismo' | 'final' | 'solo' | 'muerta';
 
 /** Sensación de movimiento. Metros y segundos. El peso de cada personaje, en `characters.ts`, lo modula. */
 export const MOVE = {
@@ -1126,6 +1127,7 @@ export class Player implements Hurtbox {
     this.sim.burp.clear();
     this.sim.bear.clear();
     this.sim.oni.clear();
+    this.sim.rain.clear();
   }
 
   // --- Carrera por paredes ------------------------------------------------
@@ -1194,7 +1196,7 @@ export class Player implements Hurtbox {
 const any = (): boolean => true;
 
 /** Aquí no se cambia de arma. */
-const CEREMONY: ReadonlySet<PlayerState> = new Set(['eructo', 'rugido', 'frenetismo', 'final']);
+const CEREMONY: ReadonlySet<PlayerState> = new Set(['eructo', 'rugido', 'frenetismo', 'final', 'solo']);
 
 const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
   suelo: {
@@ -1304,6 +1306,18 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
       p.act(any);
     },
   },
+  // Yugen toca su frase entera, y el cielo contesta.
+  solo: {
+    update(p) {
+      p.brake(60);
+      if (p.grounded) p.vel.y = -1;
+      else p.fall(1.8);
+      if (p.fsm.t < ticks(LLUVIA.solo)) return;
+      p.sim.rain.wake();
+      p.fsm.go(p.grounded ? 'suelo' : 'aire');
+      p.act(any);
+    },
+  },
   pared: {
     enter: (p) => p.startWall(),
     update: (p) => p.updateWall(),
@@ -1315,6 +1329,7 @@ const STATES: Record<PlayerState, StateDef<Player, PlayerState>> = {
       p.sim.burp.clear();
       p.sim.bear.clear();
       p.sim.oni.clear();
+      p.sim.rain.clear();
       p.sim.emit({ type: 'playerDeath', pos: v3(p.pos.x, p.pos.y, p.pos.z) });
     },
     update(p) {

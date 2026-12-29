@@ -50,6 +50,8 @@ export interface CharacterDef {
   bear?: boolean;
   /** Y el suyo, Frenetismo (`oni.ts`). */
   oni?: boolean;
+  /** Y el suyo, Lluvia de Notas (`rain.ts`). */
+  rain?: boolean;
   /** Su gancho no trae a nadie: siempre va él. */
   hauls?: boolean;
   /** No recorre el camino: aparece. En la esquiva, `share` de la distancia en los primeros `ms`; el gancho, de un tirón. */
@@ -70,7 +72,7 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
     handling: {}, dodge: { ms: 280, dist: 5.2, burst: 1.1 }, thaw: { ms: 60, parry: false },
   },
   yugen: {
-    id: 'yugen', name: 'Yugen', weapons: ['meridiana', 'vigilia'], echo: { delay: 14, share: 0.4 },
+    id: 'yugen', name: 'Yugen', weapons: ['meridiana', 'vigilia'], echo: null, rain: true,
     handling: {
       meridiana: { speed: 0.85, start: 0.55, stop: 0.5, turn: 0.55, load: 1 },
       // Aún lleva la espada a la espalda.

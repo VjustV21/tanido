@@ -30,6 +30,7 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
   - `cats.ts` — los gatos de Habladurías (`HitWindow.cats`).
   - `burp.ts` — WeloPeste, la definitiva de Mario: nube, muros y contagio. Todas sus cifras, y las del veneno, en `combat/eructo.ts`; el veneno en sí lo lleva cada `Enemy` (`poison`).
   - `bear.ts` — Os Mataré, la definitiva de Pano: rugido y oso.
+  - `rain.ts` — la de Yugen: frase, meteoritos y final; cifras en `combat/lluvia.ts`. Se dibuja en `yugen/downpour.ts`.
   - `oni.ts` — la de Ina: cortes repetidos, tiros y final; cifras en `combat/frenetismo.ts`. Tambor, ecos y vaina, en `combat/tambor.ts`.
   - `wax.ts` — charcos (frenan, no hieren) y goterones que caen: `sim.wax`.
   - `projectiles.ts` — gotas de cera, devolvibles. `waves.ts` — oleadas.
@@ -127,7 +128,7 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - Esquivar, parar o cambiar corta la nota en unos 100 ms (evento `attackEnd`); si el ataque acaba solo, se deja sonar. El solista da una nota a la vez y las voces están contadas.
 - Las ondas aciertan después de que empiece el ataque siguiente: el evento `hit` dice de qué ataque es (`attack`); no se deduce del que está en marcha.
 - Un ataque con `sustain` repite su fase activa mientras se mantenga el botón y deja girar despacio.
-- Sellos: hasta tres por enemigo, ocho segundos. Detona cualquier golpe de Meridiana, también el espadón espectral.
+- Sellos: hasta tres por enemigo, ocho segundos. Detona cualquier golpe de Meridiana, y todos a la vez el último meteorito.
 - Equilibrio de Yugen: se ajustan sus números contra los bots, nunca los de la Tañedora (`tests/yugen.test.ts`).
 - Meridiana se guarda sola a la espalda tras tres segundos de calma (seis si corre, para que se vea arrastrar) y sale en 0,07 s al atacar: nunca retrasa el golpe.
 - Yugen pesa, y el peso son datos: antes y ahora en `docs/yugen-peso.md`. Manda el arma equipada, no la que se ve en la mano. El salto llega igual de alto y de lejos que el de la Tañedora; su esquiva dura 0,34 s con los mismos 0,20 de invulnerabilidad.
@@ -214,6 +215,10 @@ Con `?prueba` en la URL existe `window.tanido`; `tanido.manual = true` y `tanido
 - `Combo.pause` detiene una demostración del selector a mitad: la Ráfaga sale de una pausa tras el segundo corte.
 - Frenetismo tampoco enciende `repique.active`: el medidor es su reloj, como en el oso. Pulsar otra vez adelanta el final y pierde lo que quede.
 - El Oni se aclara solo en ventanas, delante de Ina y de los avisos que tape (`WINDOW`, en `ina/oni.ts`). Aclararlo entero lo borraba: la cámara va a la espalda y él también. Se modela al entrar en la partida, como el oso.
+- Lluvia de Notas (sustituye al espadón espectral) sigue la misma regla: el medidor es su reloj y `repique.active` no se enciende. Con menos carga, menos meteoritos en menos tiempo; pulsar otra vez no hace nada.
+- Sus golpes van como `eco`: ni suman estilo ni crecen con él. El más cercano se lleva el daño entero y los demás, menos (`share`): así rinde parecido a la definitiva antigua tanto contra uno como contra veinte. No llevan parada ni derriban; solo el último pesa, y a un jefe lo tambalea una vez como mucho.
+- Los meteoritos vienen del fondo del encuadre (`viewYaw`): cayendo a plomo no se veían hasta el golpe. Bajo techo nacen a 0,8 m de él, y ni la marca ni el golpe pasan de la pared.
+- Caen cada dos semicorcheas y cantan el acorde que suena: entre los 24 hacen una melodía.
 - Equilibrio de Ina: con precisión (seis balas, cambio y corte cargado al brillar la vaina) hace al menos un 15 % más de daño que nadie; a botonazos, menos que la Tañedora, y encaja más (`frail`). Se ajustan solo sus números. `tests/inaPelea.test.ts`.
 - Un golpe por capas son cuatro como mucho: aire, impacto, material y cola. El aire se lanza al empezar el ataque para llegar a lo más alto en el contacto; las otras tres salen en el tick del `hit`, nunca antes. Lo que pega en el mismo tick suena como un solo golpe (`AudioEngine.flush`, después de los eventos de cada tick), y lo que llega a menos de 55 ms de otro igual o mayor, flojo y sin cola: una onda cruza a veinte en veinte ticks. `tests/sonido.test.ts`.
 - Un arma nueva necesita su entrada en `BLOWS` y, si usa capas fuera de sus golpes, en `EXTRA`: `layersFor` dice qué se prepara al elegir personaje. Lo que falte se hace en el momento, y eso puede costar un cuadro.

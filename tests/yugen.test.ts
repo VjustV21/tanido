@@ -296,23 +296,7 @@ describe('cancelaciones y relevo', () => {
   });
 });
 
-describe('Repique y movilidad', () => {
-  it('el espadón espectral repite cada golpe con más retardo', async () => {
-    const d = await yugen('meridiana');
-    const e = d.enemy('muneco', 0, 3);
-    d.sim.repique.charge = 1;
-    d.tick('burst');
-    d.run(90);
-    d.sim.player.respawnAt(e.pos.x, 0.05, e.pos.z - 2, 0);
-    e.hp = 400;
-    const from = d.log.length;
-    d.tick('light');
-    d.run(50);
-    const mine = d.log.slice(from);
-    const hit = mine.find((x) => x.type === 'hit')!;
-    const echo = mine.find((x) => x.type === 'echo')!;
-    expect(echo.tick - hit.tick).toBeGreaterThanOrEqual(14);
-  });
+describe('movilidad', () => {
   it('salta, corre por la pared y vuela con el lazo tan lejos como la Tañedora', async () => {
     const tour = async (who: 'tanedora' | 'yugen'): Promise<number[]> => {
       const d = await Driver.create({ ...FLAT, anchors: [{ x: 4, y: 8, z: 8 }] }, 7, who);

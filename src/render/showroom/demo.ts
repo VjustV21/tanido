@@ -28,9 +28,10 @@ export class Demo {
 
   constructor(private readonly p: Player, private readonly combo: Combo | null, private readonly from: WeaponId, private readonly onParry: (pos: Vec3) => void) {
     this.serial = p.attackSerial;
-    // Un oso o un Oni de la muestra anterior no se cuela en esta.
+    // Un oso, un Oni o una lluvia de la muestra anterior no se cuela en esta.
     p.sim.bear.clear();
     p.sim.oni.clear();
+    p.sim.rain.clear();
     if (!combo) this.phase = 'acaba';
   }
 
@@ -65,9 +66,10 @@ export class Demo {
         break;
       case 'acaba':
         this.still = p.state === 'suelo' ? this.still + 1 : 0;
-        if (this.still <= (combo ? 9 : 0) || this.quiet(f)) break;
+        if (this.still <= (combo ? 9 : 0) || p.sim.rain.out || this.quiet(f)) break;
         p.sim.bear.clear();
         p.sim.oni.clear();
+        p.sim.rain.clear();
         this.go('vuelve');
         break;
       case 'vuelve': {
@@ -110,8 +112,8 @@ export class Demo {
     if (this.i > 0 && !this.ready(seq[this.i - 1]!)) return;
     if (this.i === seq.length) return this.go('acaba');
     const a = seq[this.i++]!;
-    // Aquí no hay a quién golpear para llenarlo.
-    if (a === 'burst') p.sim.repique.charge = 1;
+    // Aquí no hay a quién golpear para llenarlo. Con media lluvia cabe entera, hasta el último meteorito.
+    if (a === 'burst') p.sim.repique.charge = p.sim.character.rain ? 0.5 : 1;
     this.serial = p.attackSerial;
     f.pressed = Act[a];
     if (this.combo!.hold) this.held = Act[a];

@@ -891,6 +891,53 @@ const cases = {
     assert.deepEqual(errors, []);
   },
 
+  async lluvia({ page, shot, errors }) {
+    // La definitiva de Yugen con teclado: frase intocable, cielo abierto, meteoritos, pausa, final y reaparecer a cielo cerrado.
+    await asYugen(page, 'meridiana');
+    await enter(page, 'g.sim.debug.invincible = true; g.sim.player.respawnAt(0, 0.05, 4, Math.PI); g.sim.summon({ pabilo: 12, celador: 3, goteron: 3, polilla: 2 }); g.sim.repique.charge = 1;');
+    await advance(page, 50);
+    await page.keyboard.press('KeyV');
+    await advance(page, 1);
+    assert.deepEqual(await st(page, '[g.sim.player.state, document.querySelector("#grito").textContent]'), ['solo', 'Lluvia de Notas']);
+    // Con la hoja a la espalda y la boquilla en la boca, aunque llevara Meridiana.
+    await advance(page, 40);
+    assert.deepEqual(await st(page, '[g.performer.rig.weapon, g.performer.rig.blowing, g.sim.player.weapon]'), ['vigilia', true, 'meridiana']);
+    await until(page, 'g.sim.rain.on', 70);
+    assert.ok((await st(page, 'g.performer.flair.downpour.k')) > 0.5, 'el cielo se abre');
+    const heard = await page.evaluate(() => {
+      const g = window.tanido;
+      const n = { mark: 0, hit: 0, most: 0 };
+      for (let i = 0; i < 90; i++) {
+        g.frame(1 / 60 + 1e-9);
+        for (const e of g.sim.events) if (e.type === 'meteor') n.mark++; else if (e.type === 'meteorHit') n.hit++;
+        n.most = Math.max(n.most, g.performer.flair.downpour.falling.length);
+      }
+      g.draw();
+      return n;
+    });
+    assert.ok(heard.mark >= 6 && heard.hit >= 4 && heard.most >= 2, JSON.stringify(heard));
+    await shot('36-lluvia');
+    const left = () => st(page, 'JSON.stringify([g.sim.rain.left, g.sim.repique.charge])');
+    await pause(page);
+    await advance(page, 5);
+    const before = await left();
+    await advance(page, 30);
+    assert.equal(await left(), before, 'la pausa la para');
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    const quick = (cond, max) => page.evaluate(([c, m]) => { const g = window.tanido; const f = new Function('g', `return ${c}`); let n = 0; while (!f(g) && n++ < m) g.frame(1 / 60 + 1e-9); return n < m; }, [cond, max]);
+    assert.ok(await quick('!g.sim.rain.out', 600));
+    assert.ok(await quick('g.performer.flair.downpour.k === 0', 120), 'el cielo se cierra');
+    assert.ok(await st(page, 'g.sim.enemies.every((e) => !e.foe || e.seals === 0)'), 'no queda ningún sello');
+    // Reaparecer en plena lluvia también la apaga.
+    await page.evaluate(() => { window.tanido.sim.repique.charge = 1; });
+    await page.keyboard.press('KeyV');
+    assert.ok(await quick('g.sim.rain.on', 90));
+    await page.evaluate(() => window.tanido.sim.player.respawnAt(0, 0.05, 4, 0));
+    assert.ok(await quick('g.performer.flair.downpour.k === 0', 120));
+    assert.deepEqual(await st(page, '[g.sim.rain.out, g.performer.flair.downpour.falling.length]'), [false, 0]);
+    assert.deepEqual(errors, []);
+  },
+
   async oso({ page, shot }) {
     // El aura de Pano con teclado: rugido, oso, pausa, despedirlo y reaparecer.
     await page.evaluate(() => localStorage.setItem('tanido.partidas.v2', JSON.stringify({ chosen: 'pano', games: {} })));

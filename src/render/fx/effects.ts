@@ -57,7 +57,8 @@ export class Effects {
     }
   }
 
-  private flare(p: Vector3, color: Color, power: number, life = 0.16): void {
+  /** Un fogonazo que ilumina de verdad lo que tiene alrededor. */
+  flare(p: Vector3, color: Color, power: number, life = 0.16): void {
     const f = this.flares.reduce((a, b) => (a.life < b.life ? a : b));
     f.light.color.copy(color);
     f.light.position.copy(p);
@@ -252,6 +253,7 @@ export class Effects {
       case 'burpStart':
       case 'bearStart':
       case 'oniStart':
+      case 'rainStart':
         feel.kick(-4);
         break;
       case 'burp':
@@ -262,7 +264,13 @@ export class Effects {
         feel.shake(0.8);
         feel.kick(6);
         break;
+      case 'meteorHit':
+        if (!e.big) break;
+        feel.shake(0.8);
+        feel.kick(6);
+        break;
       case 'oni':
+      case 'rain':
       case 'bear':
         if (!e.on) break;
         feel.shake(0.7);
@@ -378,6 +386,7 @@ export class Effects {
       case 'grab':
       case 'seal':
       case 'detonate':
+      case 'meteor':
         break;
     }
   }

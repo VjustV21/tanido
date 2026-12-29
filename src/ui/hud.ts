@@ -178,10 +178,10 @@ export class Hud {
       [...this.drum.children].forEach((b, i) => b.classList.toggle('gastada', i >= p.ammo));
     }
     this.charge.style.transform = `scaleX(${repique.charge.toFixed(4)})`;
-    this.life.classList.toggle('suena', repique.active || sim.bear.on || sim.oni.out);
+    this.life.classList.toggle('suena', repique.active || sim.bear.on || sim.oni.out || sim.rain.out);
     const b = this.s.bindings.burst;
     const key = this.device === 'mando' ? padName(b.pad) : keyName(b.key);
-    const text = repique.active || sim.bear.on || sim.oni.out || p.state === 'frenetismo' ? this.ultimate : repique.ready ? `${this.ultimate}: ${key}` : '';
+    const text = repique.active || sim.bear.on || sim.oni.out || sim.rain.out || p.state === 'frenetismo' || p.state === 'solo' ? this.ultimate : repique.ready ? `${this.ultimate}: ${key}` : '';
     if (this.call.textContent !== text) this.call.textContent = text;
     this.call.classList.toggle('lleno', repique.charge >= 1);
     this.goldK = damp(this.goldK, repique.active ? 0.55 : 0, 5, dt);

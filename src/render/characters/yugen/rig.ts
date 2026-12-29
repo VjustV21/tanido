@@ -3,6 +3,8 @@ import { cached } from '../../geo';
 import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../../../core/math';
 import { ticks } from '../../../core/time';
+import { LLUVIA } from '../../../sim/combat/lluvia';
+import type { WeaponId } from '../../../sim/combat/types';
 import type { SimEvent } from '../../../sim/events';
 import type { Player } from '../../../sim/player/player';
 import { boneMatrix, solveTwoBone } from '../../anim/ik';
@@ -11,7 +13,7 @@ import { Slack } from '../../anim/slack';
 import type { Flash } from '../../batch';
 import type { Effects } from '../../fx/effects';
 import { BodyRig, Carried, type ArmFrame, type Panel } from '../../bodyRig';
-import { GREETING, HORN_CLIPS, SWORD_CLIPS } from './clips';
+import { GREETING, HORN_CLIPS, SOLO, SWORD_CLIPS } from './clips';
 import { buildSkin } from './flesh';
 import { LOOSE, RING, SKELETON, SOLE, VOLUME, WAIST, sunk } from './body';
 import { STRAP, clearLegs, strapSag } from './fit';
@@ -35,8 +37,8 @@ const FINGERINGS = [0b1111, 0b0111, 0b0011, 0b1011, 0b0001, 0b1101, 0b0101, 0b10
 export class YugenRig extends BodyRig {
   protected readonly shaft = BLADE - 0.2;
   private readonly blade = new Carried();
-  /** Hoja en espacio raíz: la usa el espadón espectral. */
-  readonly swordM = new Matrix4();
+  /** Hoja en espacio raíz. */
+  private readonly swordM = new Matrix4();
   /** Sin pelear un rato, la hoja vuelve sola a la espalda. Sale en cuanto se ataca. */
   private stowed = false;
   private stowK = 0;
@@ -130,6 +132,10 @@ export class YugenRig extends BodyRig {
     this.fx = fx;
     this.cue = cue;
   }
+  /** La Lluvia de Notas la toca con Vigilia, lleve lo que lleve. */
+  protected override wields(p: Player): WeaponId {
+    return p.state === 'solo' ? 'vigilia' : super.wields(p);
+  }
   protected get free(): boolean {
     return this.weapon === 'vigilia';
   }
@@ -189,7 +195,8 @@ export class YugenRig extends BodyRig {
     if (this.weapon === 'meridiana') this.heave(p, t, o);
     else {
       this.carryHorn(p, t, o);
-      if (this.greeting && p.state === 'suelo') this.recital(o);
+      if (p.state === 'solo') this.recital(o, SOLO, t / 60, ticks(LLUVIA.solo) / 60, 0.12, 0.11);
+      else if (this.greeting && p.state === 'suelo') this.recital(o, GREETING, this.greetT, this.greetFor, 0.4, 0.21);
     }
     this.wall = p.state === 'pared' ? p.wallSide : 0;
     if (this.wall) this.alongWall(o, this.wall);
@@ -395,17 +402,17 @@ export class YugenRig extends BodyRig {
     }
   }
 
-  private recital(o: Pose): void {
-    const t = this.greetT;
+  /** Toca `line` entera: `t` segundos dentro de `total`, con `out` de salida y una nota cada `beat`. */
+  private recital(o: Pose, line: typeof GREETING, t: number, total: number, out: number, beat: number): void {
     let i = 0;
-    while (i < GREETING.length - 2 && t >= GREETING[i + 1]![0]) i++;
-    const [t0, a] = GREETING[i]!;
-    const [t1, b] = GREETING[i + 1]!;
+    while (i < line.length - 2 && t >= line[i + 1]![0]) i++;
+    const [t0, a] = line[i]!;
+    const [t1, b] = line[i + 1]!;
     const k = io(clamp((t - t0) / (t1 - t0), 0, 1));
-    const out = io(clamp((this.greetFor - t) / 0.4, 0, 1));
-    for (const key of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<PoseKey>) o[key] = lerp(o[key], lerp(a[key] ?? 0, b[key] ?? 0, k), out);
-    this.playing = t > 0.6 && t < this.greetFor - 0.5;
-    if (this.playing) this.note = Math.floor(t / 0.21);
+    const w = io(clamp((total - t) / out, 0, 1));
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<PoseKey>) o[key] = lerp(o[key], lerp(a[key] ?? 0, b[key] ?? 0, k), w);
+    this.playing = t > out * 1.5 && t < total - out;
+    if (this.playing) this.note = Math.floor(t / beat);
   }
 
   // --- Saxofón ----------------------------------------------------------------

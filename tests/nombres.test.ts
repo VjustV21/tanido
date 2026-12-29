@@ -32,7 +32,7 @@ describe('nombres', () => {
 
   it('los nombres antiguos no se leen en ninguna parte', () => {
     for (const id of Object.keys(CAST) as CharacterId[]) {
-      for (const t of read(id)) expect(t, `${id}: ${t}`).not.toMatch(/\bbarra\b|\btrigo\b|aura de oso/i);
+      for (const t of read(id)) expect(t, `${id}: ${t}`).not.toMatch(/\bbarra\b|\btrigo\b|aura de oso|espadón espectral/i);
     }
     // Lo que escriben las pantallas por su cuenta.
     for (const f of ['ui/hud.ts', 'ui/menu.ts', 'ui/selector.ts', 'ui/sheet.ts', 'ui/soundRoom.ts', 'ui/regionHud.ts', 'game.ts']) {

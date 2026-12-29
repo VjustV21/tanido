@@ -3,6 +3,7 @@ import { Rng } from '../core/rng';
 import { Bear } from './bear';
 import { fierce } from './combat/frenetismo';
 import { Oni } from './oni';
+import { Rain } from './rain';
 import { Burp } from './burp';
 import { CatField } from './cats';
 import { ticks } from '../core/time';
@@ -85,6 +86,7 @@ export class Simulation {
   readonly burp: Burp;
   readonly bear: Bear;
   readonly oni: Oni;
+  readonly rain: Rain;
   readonly waves: WaveRunner;
   readonly rings: RingField;
   /** Por dónde rondan los enemigos si nadie dice otra cosa. */
@@ -125,6 +127,7 @@ export class Simulation {
     this.burp = new Burp(this);
     this.bear = new Bear(this);
     this.oni = new Oni(this);
+    this.rain = new Rain(this);
     this.waves = new WaveRunner(this);
     this.rings = new RingField(this);
     this.wax = new WaxField(this);
@@ -162,6 +165,7 @@ export class Simulation {
     this.burp.step();
     this.bear.step();
     this.oni.step();
+    this.rain.step();
     this.ringEchoes();
     this.separate();
     this.waves.tick();
@@ -198,6 +202,7 @@ export class Simulation {
     const p = this.player;
     if (this.character.bear) return this.bear.start();
     if (this.character.oni) return this.oni.start();
+    if (this.character.rain) return this.rain.start();
     if (!this.character.echo) return this.burp.start();
     if (this.repique.active) {
       // Cerrarlo a tiempo guarda lo que quede.

@@ -38,8 +38,8 @@ const keys = (seq: Control[], o: Omit<Combo, 'seq'> = {}): Pick<Move, 'input' | 
 export const ultimateOf = ({ def, text }: Character): Move =>
   def.echo
     ? { name: text.ultimate, input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light', 'light', 'light'] }, note: `Ocho segundos con el medidor lleno: ${text.repique}. Púlsalo otra vez para guardar lo que quede.` }
-    : def.bear || def.oni
-      ? { name: text.ultimate, input: (n) => n('burst'), combo: { seq: ['burst', 'light', 'light'] }, note: text.repique }
+    : def.bear || def.oni || def.rain
+      ? { name: text.ultimate, input: (n) => n('burst'), combo: { seq: def.rain ? ['burst', 'light', 'light', 'light', 'light'] : ['burst', 'light', 'light'] }, note: text.repique }
       : { name: text.ultimate, ...keys(['burst']), note: text.repique };
 /** Lo que hace cualquiera, lleve el arma que lleve. */
 const SHARED = (c: Character): readonly Move[] => [

@@ -347,8 +347,7 @@ describe('Eructo: el veneno', () => {
       const e = d.enemy('sacristan', 3, 0);
       d.sim.repique.charge = 1;
       d.tick('burst');
-      expect(d.sim.repique.active).toBe(true);
-      expect(d.sim.player.state).toBe('suelo');
+      expect([d.sim.repique.active, d.sim.player.state]).toEqual(who === 'yugen' ? [false, 'solo'] : [true, 'suelo']);
       d.run(60);
       expect(e.poison).toBeNull();
       expect(d.count('burpStart')).toBe(0);

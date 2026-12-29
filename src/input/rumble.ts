@@ -40,6 +40,12 @@ export function buzzFor(e: SimEvent): Buzz | null {
       return [0.7, 0.3, 900];
     case 'oni':
       return e.on ? [1, 0.6, 300] : null;
+    case 'rainStart':
+      return [0.4, 0.5, 900];
+    case 'rain':
+      return e.on ? [1, 0.6, 300] : null;
+    case 'meteorHit':
+      return e.big ? [1, 1, 520] : [0.3, 0.25, 60];
     case 'oniShot':
       return [0, 0.22, 35];
     case 'oniStrike':

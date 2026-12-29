@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, type Color, SphereGeometry, Vector3 } from 'three';
 import { Rng } from '../../../core/rng';
-import { Geo, PLAIN, WROUGHT, cached } from '../../geo';
+import { Geo, PLAIN, WROUGHT } from '../../geo';
 import { buildExtras } from './body';
 import { TONE } from './tones';
 
@@ -205,4 +205,3 @@ export function buildParts() {
   };
   return Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v.build(true)])) as Record<keyof typeof parts, BufferGeometry>;
 }
-export const swordGeometry = (): BufferGeometry => cached('meridiana', () => ({ sword: sword().build() })).sword;
