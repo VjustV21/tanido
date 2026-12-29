@@ -139,10 +139,16 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 [data-fase=''] .losa { transform: none; transition: none; }
 
 /* Caras: trozos de campana en fila, por la diagonal. Sitio, tamaño y opacidad los pone `Selector.arrange`. */
-.caras { position: absolute; left: 11.2vw; top: 46.5vh; width: 0; height: 0; transition: transform var(--paso), visibility 0s; }
+.caras { position: absolute; left: 0; top: 4.5vh; width: 45vw; height: 83.2vh; pointer-events: none; transition: transform var(--paso), visibility 0s; }
 [data-fase='equipo'] .caras { transform: translateX(-26vw); visibility: hidden; transition: transform var(--paso), visibility 0s .24s; }
 [data-fase=''] .caras { transform: translateX(-26vw); transition: none; }
-.cara { position: absolute; left: -8.4vh; top: -8.7vh; width: 16.8vh; height: 17.4vh; padding: 0; will-change: transform, opacity; transition: filter .12s; filter: saturate(.6) brightness(.74); }
+/* El borde que se come a las que salen. Cabe justo la señalada, con su pelo y su halo. */
+.ventana { position: absolute; inset: 0; overflow: hidden; }
+.mas { position: absolute; left: 11.2vw; width: 2.6vh; height: 1.5vh; margin-left: -1.3vh; background: var(--bronce-vivo); clip-path: polygon(50% 0, 100% 100%, 50% 62%, 0 100%); opacity: 0; transition: opacity .2s; }
+.mas.arriba { top: -2.6vh; transform: translateX(11.5vh); }
+.mas.abajo { bottom: -2.8vh; transform: translateX(-11.5vh) scaleY(-1); }
+.mas.hay { opacity: .85; }
+.cara { position: absolute; left: calc(11.2vw - 8.4vh); top: 34.3vh; pointer-events: auto; width: 16.8vh; height: 17.4vh; padding: 0; will-change: transform; transition: filter .12s; filter: saturate(.6) brightness(.74); }
 .cara.fuera { visibility: hidden; }
 .cara:hover { filter: saturate(.9) brightness(.95); }
 .cara.activa { filter: none; }

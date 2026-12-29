@@ -171,8 +171,8 @@ const hands = async (page, usePad) => {
 /** Una partida entera: elegir, combatir, cambiar de arma, Equipo, morir, guardar, recargar y continuar. */
 const fullGame = (id, usePad) => async ({ page, shot, errors }) => {
   const [first, second] = { tanedora: ['badajo', 'cuerdas'], yugen: ['meridiana', 'vigilia'], mario: ['barra', 'trigo'], pano: ['pala', 'manos'], ina: ['penultima', 'ultima'] }[id];
-  // Está justo a la izquierda en el selector, que da la vuelta.
-  const other = { tanedora: 'ina', yugen: 'tanedora', mario: 'yugen', pano: 'mario', ina: 'pano' }[id];
+  // Está justo al lado en el selector: encima, salvo para la primera.
+  const other = { tanedora: 'yugen', yugen: 'tanedora', mario: 'yugen', pano: 'mario', ina: 'pano' }[id];
   const saved = { chosen: other, games: { [other]: { weapon: { tanedora: 'cuerdas', yugen: 'vigilia', mario: 'trigo', pano: 'manos', ina: 'ultima' }[other] } } };
   await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), saved);
   await page.reload();
@@ -187,7 +187,7 @@ const fullGame = (id, usePad) => async ({ page, shot, errors }) => {
   assert.match(await line(), /Personajes/);
   await press('ok');
   assert.ok(await st(page, 'g.selector.open'));
-  await press('down');
+  await press(id === 'tanedora' ? 'up' : 'down');
   assert.equal(await page.locator('#personajes .cara.activa').count(), 1, 'foco visible');
   assert.match(await page.locator('#personajes .carta').textContent(), /Sin partida empezada/);
   await advance(page, 60);
@@ -370,6 +370,139 @@ const fullHive = (id, tour) => async ({ page, shot, errors }) => {
   assert.deepEqual(errors, []);
 };
 const pilotCode = build({ configFile: false, logLevel: 'error', build: { write: false, target: 'es2022', minify: false, lib: { entry: new URL('./pilot.ts', import.meta.url).pathname, formats: ['es'] } } }).then((r) => `${[r].flat()[0].output[0].code}\nwindow.leg = leg;`);
+
+/** La lista de caras, entera: bajar hasta la última, elegirla, jugar, volver y subir hasta la primera. */
+const roster = (usePad) => async ({ page, shot, errors }) => {
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForFunction(() => window.tanido?.foyer);
+  await manual(page);
+  const press = await hands(page, usePad);
+  const line = () => page.locator('.fila.activa').textContent();
+  const open = async () => {
+    while (!/^Personajes/.test(await line())) await press('down');
+    await press('ok');
+    await advance(page, 25);
+  };
+  await open();
+  const names = await page.locator('.cara .nombre').allTextContents();
+  assert.deepEqual(names, await st(page, 'g.foyer.actors.map((a) => a.who.def.name)'), 'salen todos los de los datos');
+  assert.deepEqual(names, ['La Tañedora', 'Yugen', 'Mario', 'Pano', 'Ina']);
+  /** Quién está señalado, si todo es suyo, qué caras se ven enteras dentro del borde y qué flechas. */
+  const state = () => page.evaluate(() => {
+    const { foyer: f, selector: s } = window.tanido;
+    const on = document.querySelector('.cara.activa');
+    const { who } = f.lead;
+    const name = (n) => n.querySelector('.nombre').textContent;
+    const edge = document.querySelector('.ventana').getBoundingClientRect();
+    const out = document.querySelector('#personajes .mandos').getBoundingClientRect().top;
+    const faces = [...document.querySelectorAll('.cara')].filter((n) => getComputedStyle(n).visibility !== 'hidden');
+    const box = (n) => { const [a, b] = [n.getBoundingClientRect(), n.querySelector('img').getBoundingClientRect()]; return [Math.min(a.top, b.top), a.bottom]; };
+    return {
+      now: name(on),
+      same: document.querySelector('.carta h2').textContent === name(on) && who.def.name === name(on)
+        && f.actors.filter((a) => a.performer.group.visible).map((a) => a.who.def.id).join() === who.def.id
+        && getComputedStyle(document.querySelector('#personajes')).getPropertyValue('--acento') === who.accent.base
+        && on.style.getPropertyValue('--suyo') === who.accent.base,
+      seen: faces.map(name),
+      whole: faces.every((n) => { const [a, b] = box(n); return a >= edge.top - 1 && b <= edge.bottom + 1; }) && edge.bottom < out,
+      big: faces.every((n) => n === on || n.getBoundingClientRect().height < on.getBoundingClientRect().height * 0.85),
+      more: [...document.querySelectorAll('.mas')].map((n) => n.classList.contains('hay')),
+      still: !s.wheel.moving,
+    };
+  });
+  const check = async (i, top, how) => assert.deepEqual(await state(), { now: names[i], same: true, seen: names.slice(top, top + 4), whole: true, big: true, more: [top > 0, top + 4 < names.length], still: true }, `${how}: ${names[i]}`);
+  await check(0, 0, 'al abrir');
+  if (!usePad) await shot('37-lista-arriba');
+  const picks = await page.evaluateHandle(() => {
+    const f = window.tanido.foyer, pick = f.pick.bind(f), log = { n: 0 };
+    f.pick = (...a) => (log.n++, pick(...a));
+    return log;
+  });
+  const picked = () => picks.evaluate((l) => { const { n } = l; l.n = 0; return n; });
+  // Despacio, con dos pulsaciones de más: se queda en la última.
+  for (let i = 1; i <= 6; i++) {
+    await press('down');
+    await advance(page, 14);
+    await check(Math.min(4, i), i < 4 ? 0 : 1, 'bajando');
+  }
+  if (!usePad) await shot('38-lista-ina');
+  assert.equal(await picked(), 4, 'en el extremo no pasa nada');
+  for (let i = 3; i >= -1; i--) {
+    await press('up');
+    await advance(page, 14);
+    await check(Math.max(0, i), i > 0 ? 1 : 0, 'subiendo');
+  }
+  await picked();
+  // Mientras corre, la que sale se corta en el borde: nunca pisa ni las flechas ni las ayudas.
+  for (let i = 0; i < 3; i++) await press('down');
+  await advance(page, 14);
+  await press('down');
+  assert.ok(await page.evaluate(() => {
+    const v = document.querySelector('.ventana');
+    const [r, foot] = [v.getBoundingClientRect(), document.querySelector('#personajes .mandos').getBoundingClientRect()];
+    return getComputedStyle(v).overflow === 'hidden' && r.top > 0 && r.bottom < foot.top;
+  }));
+  await advance(page, 14);
+  await check(4, 1, 'deprisa');
+  if (!usePad) {
+    // Mantenida, sube hasta arriba y solo monta a la que para durante la espera y a la última.
+    await picked();
+    await page.keyboard.down('ArrowUp');
+    await advance(page, 90);
+    await page.keyboard.up('ArrowUp');
+    await advance(page, 14);
+    await check(0, 0, 'mantenida');
+    assert.equal(await picked(), 2);
+    // Un clic señala, también dos más allá.
+    await page.locator('.cara').nth(3).click();
+    await advance(page, 18);
+    await check(3, 0, 'clic');
+    const ms = await page.evaluate(() => {
+      const g = window.tanido, n = 120, t = performance.now();
+      for (let i = 0; i < n; i++) {
+        if (i % 7 === 0) g.selector.key(i % 56 < 28 ? 'ArrowUp' : 'ArrowDown');
+        g.frame(1 / 60 + 1e-9);
+        document.querySelector('.cara.activa').getBoundingClientRect();
+      }
+      return (performance.now() - t) / n;
+    });
+    console.log(`    un cuadro con la lista en marcha: ${ms.toFixed(2)} ms`);
+    assert.ok(ms < 6);
+    for (let i = 0; i < 4; i++) await press('up');
+    await advance(page, 14);
+    // Confirmar en marcha vale la cara a la que va.
+    for (let i = 0; i < 4; i++) await press('down');
+  }
+  await press('ok');
+  assert.deepEqual([await page.locator('.plan h2').textContent(), await st(page, 'g.foyer.lead.who.def.name')], ['Ina', 'Ina']);
+  assert.deepEqual(await page.locator('.linea.arma .nombre').allTextContents(), ['Penúltima', 'Última', 'Frenetismo']);
+  await advance(page, 30);
+  await press('back');
+  await advance(page, 20);
+  await check(4, 1, 'de vuelta del equipo');
+  await press('ok');
+  await advance(page, 5);
+  assert.equal(await focused(page), 'Nueva partida');
+  await press('ok');
+  await page.evaluate(() => window.tanido.ready);
+  await advance(page, 30);
+  assert.deepEqual(await st(page, '[g.menu.open, g.level, g.who.def.id, g.sim.player.weapon]'), [false, 'caida', 'ina', 'penultima'], 'empieza partida');
+  if (usePad) await press('start');
+  if (!(await st(page, 'g.menu.open'))) await pause(page);
+  await advance(page, 3);
+  while (!/Salir al inicio/.test(await line())) await press('down');
+  await press('ok');
+  await page.evaluate(() => window.tanido.ready);
+  await page.waitForFunction(() => window.tanido.foyer);
+  await advance(page, 5);
+  await open();
+  await check(4, 1, 'de vuelta de la partida');
+  for (let i = 0; i < 4; i++) await press('up');
+  await advance(page, 16);
+  await check(0, 0, 'arriba otra vez');
+  assert.deepEqual(errors, []);
+};
 
 const cases = {
   regionTanedora: fullRegion('tanedora'),
@@ -1037,7 +1170,7 @@ const cases = {
     assert.deepEqual(await page.locator('.cara .nombre').allTextContents(), ['La Tañedora', 'Yugen', 'Mario', 'Pano', 'Ina']);
     assert.equal(await page.evaluate(() => new Set([...document.querySelectorAll('.cara img')].map((i) => i.src)).size), 5, 'cinco retratos distintos');
     const name = () => page.locator('.carta h2').textContent();
-    for (const [key, who] of [['ArrowDown', 'Yugen'], ['ArrowDown', 'Mario'], ['ArrowDown', 'Pano'], ['ArrowDown', 'Ina'], ['ArrowDown', 'La Tañedora'], ['ArrowUp', 'Ina'], ['ArrowUp', 'Pano'], ['ArrowUp', 'Mario']]) {
+    for (const [key, who] of [['ArrowDown', 'Yugen'], ['ArrowDown', 'Mario'], ['ArrowDown', 'Pano'], ['ArrowDown', 'Ina'], ['ArrowDown', 'Ina'], ['ArrowUp', 'Pano'], ['ArrowUp', 'Mario']]) {
       await page.keyboard.press(key);
       // La cara responde ya; nombre y figura, cuando la lista para.
       assert.equal(await page.locator('.cara.activa .nombre').textContent(), who);
@@ -1049,9 +1182,12 @@ const cases = {
     await page.waitForFunction(() => document.querySelector('.cara.activa .nombre').textContent === 'Pano');
     await advance(page, 14);
     assert.equal(await name(), 'Pano', 'la rueda también');
-    await page.locator('.cara').nth(0).click();
+    await page.locator('.cara').nth(1).click();
     await advance(page, 20);
-    assert.equal(await name(), 'La Tañedora', 'un clic la trae al centro');
+    assert.equal(await name(), 'Yugen', 'un clic la señala');
+    await page.keyboard.press('ArrowUp');
+    await advance(page, 20);
+    assert.equal(await name(), 'La Tañedora');
     await page.locator('.cara').nth(0).click();
     assert.equal(await st(page, 'g.selector.phase'), 'equipo', 'y otro confirma');
     assert.equal(await focused(page), 'Nueva partida');
@@ -1160,8 +1296,9 @@ const cases = {
           const list = document.querySelector('.movimientos');
           if (s.phase === 'equipo' && list && list.clientHeight < innerHeight * 0.2) out.push(`${where} lista baja: ${list.clientHeight}`);
         };
+        for (let i = 0; i < 5; i++) s.key('ArrowUp');
         for (let i = document.querySelectorAll('.cara').length; i--; ) {
-          s.key('ArrowDown');
+          if (i < 4) s.key('ArrowDown');
           for (let f = 0; f < 14; f++) window.tanido.frame(1 / 60 + 1e-9);
           const who = `${innerHeight} ${document.querySelector('.carta h2').textContent}`;
           await look(who);
@@ -1208,7 +1345,8 @@ const cases = {
     const press = async (...keys) => { for (const k of keys) await page.keyboard.press(k); };
     const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('tanido.partidas.v2')));
     // Solo mirar no cambia nada.
-    for (let n = await page.locator('.cara').count(); n--; ) await press('ArrowDown');
+    for (let n = 0; n < 6; n++) await press('ArrowDown');
+    for (let n = 0; n < 3; n++) await press('ArrowUp');
     assert.deepEqual(await store(), saved);
     // Yugen tiene arma, pero no partida.
     await press('Enter');
@@ -1275,7 +1413,7 @@ const cases = {
         if (shown.length !== 1 || f.lead.who.def.name !== ui || document.querySelectorAll('.cara.activa').length !== 1) bad.push([shown, ui]);
       };
       for (let i = 0; i < 160; i++) {
-        s.key(i % 9 === 0 ? 'ArrowUp' : 'ArrowDown');
+        s.key((i >> 2) % 2 !== (i % 9 === 0 ? 1 : 0) ? 'ArrowUp' : 'ArrowDown');
         // A veces se entra y se sale del equipo sin esperar a nada.
         if (i % 13 === 0) {
           s.key('Enter');
@@ -1382,100 +1520,8 @@ const cases = {
     await until(page, '!g.foyer.busy && !g.foyer.lead.sim.bear.on', 700);
   },
 
-  async selectorLista({ page, errors }) {
-    // La lista circular, entera y en los dos sentidos, despacio y deprisa: cara, modelo, nombre, color y equipo son siempre del mismo.
-    await page.waitForFunction(() => window.tanido.foyer);
-    await manual(page);
-    await faces(page);
-    const all = await page.locator('.cara .nombre').allTextContents();
-    const state = () => page.evaluate(() => {
-      const { foyer: f, selector: s } = window.tanido;
-      const on = document.querySelector('.cara.activa');
-      const box = on.getBoundingClientRect();
-      const who = f.lead.who;
-      return {
-        now: on.querySelector('.nombre').textContent,
-        same: [document.querySelector('.carta h2').textContent, who.def.name].every((n) => n === on.querySelector('.nombre').textContent)
-          && f.actors.filter((a) => a.performer.group.visible).map((a) => a.who.def.id).join() === who.def.id
-          && getComputedStyle(document.querySelector('#personajes')).getPropertyValue('--acento') === who.accent.base
-          && on.style.getPropertyValue('--suyo') === who.accent.base,
-        centre: Math.abs((box.top + box.bottom) / 2 / innerHeight - 0.465) < 0.01,
-        seen: [...document.querySelectorAll('.cara:not(.fuera)')].filter((n) => Number(n.style.opacity) > 0.3).length,
-        still: !s.wheel.moving,
-      };
-    });
-    const check = async (i, how) => assert.deepEqual(await state(), { now: all[((i % 5) + 5) % 5], same: true, centre: true, seen: 5, still: true }, how);
-    let at = 0;
-    const picks = await page.evaluateHandle(() => {
-      const f = window.tanido.foyer, pick = f.pick.bind(f), log = { n: 0 };
-      f.pick = (...a) => (log.n++, pick(...a));
-      return log;
-    });
-    const picked = () => picks.evaluate((l) => { const { n } = l; l.n = 0; return n; });
-    for (const [key, d] of [['ArrowDown', 1], ['ArrowUp', -1]]) {
-      for (let i = 0; i < 6; i++) {
-        await page.keyboard.press(key);
-        await advance(page, 12);
-        await check((at += d), `${key}, despacio`);
-      }
-      assert.equal(await picked(), 6);
-      // Diecisiete seguidas, varias por cuadro: ni una se pierde y solo se monta la última.
-      for (let i = 0; i < 17; i++) {
-        await page.keyboard.press(key);
-        if (i % 3 === 0) await advance(page, 1);
-      }
-      await advance(page, 20);
-      await check((at += d * 17), `${key}, deprisa`);
-      assert.equal(await picked(), 1, 'por el camino no se monta a nadie');
-      // Mantenida un segundo: la primera, y desde los 0,35 s una cada 0,12.
-      await page.keyboard.down(key);
-      await advance(page, 61);
-      await page.keyboard.up(key);
-      await advance(page, 20);
-      await check((at += d * 7), `${key}, mantenida`);
-      assert.equal(await picked(), 2, 'la primera, que para durante la espera, y la última');
-    }
-    // Lo que cuesta un cuadro con la lista corriendo, estilos incluidos y sin contar el dibujo de la escena.
-    const ms = await page.evaluate(() => {
-      const g = window.tanido, n = 120, t = performance.now();
-      for (let i = 0; i < n; i++) {
-        if (i % 7 === 0) g.selector.key('ArrowDown');
-        g.frame(1 / 60 + 1e-9);
-        document.querySelector('.cara.activa').getBoundingClientRect();
-      }
-      return (performance.now() - t) / n;
-    });
-    console.log(`    un cuadro con la lista en marcha: ${ms.toFixed(2)} ms`);
-    assert.ok(ms < 6);
-    await advance(page, 20);
-    // Un clic en el extremo la trae al centro.
-    const edge = await page.evaluate(() => [...document.querySelectorAll('.cara')].findIndex((n) => Number(n.style.opacity) < 0.6));
-    await page.locator('.cara').nth(edge).click();
-    await advance(page, 16);
-    await check(edge, 'clic');
-    // Confirmar en marcha vale la cara a la que va, y al volver sigue ahí.
-    await page.keyboard.press('ArrowDown');
-    await advance(page, 3);
-    await page.keyboard.press('Enter');
-    const next = all[(edge + 1) % 5];
-    assert.deepEqual([await page.locator('.plan h2').textContent(), await st(page, 'g.foyer.lead.who.def.name')], [next, next]);
-    await advance(page, 30);
-    await page.keyboard.press('Escape');
-    await advance(page, 20);
-    await check(edge + 1, 'de vuelta del equipo');
-    // Y de vuelta de la partida.
-    await page.keyboard.press('Enter');
-    await page.keyboard.press('Enter');
-    await page.evaluate(() => window.tanido.ready);
-    await advance(page, 5);
-    await pause(page);
-    await pick(page, /Salir al inicio/);
-    await page.evaluate(() => window.tanido.ready);
-    await advance(page, 5);
-    await faces(page);
-    await check(edge + 1, 'de vuelta de la partida');
-    assert.deepEqual(errors, []);
-  },
+  selectorLista: roster(false),
+  selectorListaMando: roster(true),
 
   async selectorIna({ page, shot }) {
     await asPlayer(page, 'ina', 'penultima');
@@ -1636,9 +1682,7 @@ const cases = {
     // Mantenerlo pulsado las recorre una a una, sin saltarse ni quedarse.
     await push(1, 1, 90);
     await advance(page, 14);
-    // La primera y, desde los 0,35 s, diez más.
-    const cast = ['tanedora', 'yugen', 'mario', 'pano', 'ina'];
-    assert.equal(await who(), cast[(2 + 11) % 5]);
+    assert.equal(await who(), 'ina', 'mantenido baja hasta la última y ahí se queda');
     while ((await who()) !== 'tanedora') {
       await tap(12);
       await advance(page, 14);
@@ -1700,8 +1744,10 @@ const cases = {
       g.menu.show('inicio', 'Personajes');
       g.menu.key('Enter');
       window.live.sounds.length = 0;
-      for (let k = document.querySelectorAll('.cara').length; k--; ) {
-        s.key('ArrowDown');
+      const n = document.querySelectorAll('.cara').length;
+      for (let k = 0; k < n; k++) s.key('ArrowUp');
+      for (let k = 0; k < n; k++) {
+        if (k) s.key('ArrowDown');
         run(4);
         s.key('Enter');
         run(20);
