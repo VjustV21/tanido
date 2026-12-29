@@ -62,6 +62,11 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 - La esquiva cancela todo: es regla en `canCancel`, no dato.
 - Código en inglés; estados, eventos visibles, textos y comentarios en español.
 
+## Git
+
+- Después de cada commit, sube los cambios a GitHub (`git push`). Si la subida falla, dilo: un commit sin subir no está guardado.
+- El repositorio es privado y no lleva claves, datos personales ni nada generado (`.gitignore`).
+
 ## Depurar
 
 F1 abre el panel (generador por tipo, subir rango, llenar Repique, volúmenes, invencible, congelar IA, cámara lenta, avanzar un tick).

@@ -1,5 +1,16 @@
+# Dependencias
 node_modules
+
+# Generado al compilar y al probar
 dist
 dist-single
 e2e/out
+coverage
+*.tsbuildinfo
 *.log
+
+# Claves y ajustes de cada equipo
+.env
+.env.*
+.claude/settings.local.json
+.DS_Store
