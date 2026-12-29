@@ -18,6 +18,7 @@ describe('La Caída, de principio a fin', () => {
     leave(b);
     expect(b.run.progress.done).toBe(true);
     expect(b.run.progress.cleared).toHaveLength(b.run.def.encounters.length);
+    expect(b.run.checkpoint.id, 'se sigue desde junto al jefe').toBe('cima');
   }, 120000);
 });
 

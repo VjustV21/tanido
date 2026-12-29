@@ -96,6 +96,8 @@ export class BossRun {
       case 'vencido':
         if (this.run.progress.done || this.t < AFTER) break;
         this.run.progress.done = true;
+        // Se sigue desde junto al jefe, aunque se llegara a él sin pisar el último punto de reunión.
+        this.run.progress.checkpoint = this.run.def.checkpoints.at(-1)!.id;
         sim.emit({ type: 'regionDone' });
         sim.emit({ type: 'progress' });
         break;
