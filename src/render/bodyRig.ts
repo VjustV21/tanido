@@ -369,7 +369,7 @@ export abstract class BodyRig {
       this.was = p.state;
     }
     this.target(p, t, dt, this.pose);
-    this.warp(p, t, drawn, this.pose);
+    this.warp(p, t, dt, drawn, this.pose);
     this.adorn(p, t, dt, this.pose);
     if (this.rest) this.settle(p, dt, this.rest[this.weapon] ?? {}, this.pose);
     this.quirk(dt, this.pose);
@@ -409,8 +409,9 @@ export abstract class BodyRig {
    * El arco del arma sube o baja hasta donde está de verdad la víctima, y la cadera entra un palmo si
    * queda lejos. Con alguien de pie y cerca no hace nada: el clip ya llega.
    */
-  private warp(p: Player, t: number, drawn: ReadonlyMap<number, Vector3>, o: Pose): void {
-    this.veer.set(0, 0, 0);
+  private warp(p: Player, t: number, dt: number, drawn: ReadonlyMap<number, Vector3>, o: Pose): void {
+    // Si el golpe se corta a medias, la mano vuelve a su sitio sin dar un salto.
+    this.veer.multiplyScalar(Math.exp(-16 * dt));
     if (p.state !== 'ataque') return;
     const foe = p.target;
     if (!foe?.alive || !this.warps || Math.abs(o.flip) > 1) return;
