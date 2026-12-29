@@ -57,6 +57,16 @@ npm run build:single
 
 Genera el juego entero en un solo archivo, `dist-single/index.html`, fácil de compartir.
 
+## Descargar para jugar sin internet
+
+```bash
+npm run empaquetar
+```
+
+Deja en `descargas/` dos ZIP: `Tanido-Web.zip` (un `index.html` que se abre con doble clic) y `Tanido-Windows.zip`
+(aplicación portátil de 64 bits). La primera vez baja Electron, unos 160 MB. El número de versión que sale en el
+menú es el de `package.json`: para subirlo, `npm version patch --no-git-tag-version` y empaqueta otra vez.
+
 ## Más información
 
 - `CLAUDE.md`: arquitectura, convenciones y decisiones.

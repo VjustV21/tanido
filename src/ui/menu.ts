@@ -8,6 +8,15 @@ import { REGION_IDS, regionOf, type LevelId, type RegionId } from '../sim/level'
 import type { RegionDef } from '../sim/level/types';
 import { moveList } from './moves';
 
+/** La de `package.json`. */
+declare const __VERSION__: string;
+declare global {
+  interface Window {
+    /** Solo existe en la aplicación de escritorio. */
+    escritorio?: { salir(): void };
+  }
+}
+
 interface Row {
   label: string;
   note?: string;
@@ -184,6 +193,7 @@ export class Menu {
             go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones'),
             ...(trip ? [go('Empezar de nuevo', 'borrar')] : []),
             go('Créditos', 'creditos'),
+            ...(window.escritorio ? [{ label: 'Salir', note: 'Cierra el juego. Todo queda guardado.', ok: () => window.escritorio?.salir() }] : []),
           ],
           foot: nav,
         };
@@ -361,7 +371,9 @@ export class Menu {
       this.nodes.push(b);
       list.append(b);
     });
-    this.root.append(list, el('div', 'pie', foot));
+    const base = el('div', 'pie', foot);
+    if (this.page === 'inicio') base.append(el('span', 'version', `Versión ${__VERSION__}`));
+    this.root.append(list, base);
     list.scrollTop = scroll;
     this.focus(this.index, false);
   }

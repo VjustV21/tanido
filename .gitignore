@@ -4,6 +4,7 @@ node_modules
 # Generado al compilar y al probar
 dist
 dist-single
+descargas
 e2e/out
 coverage
 *.tsbuildinfo

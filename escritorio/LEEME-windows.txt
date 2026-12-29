@@ -1,0 +1,10 @@
+TAÑIDO {version}, para Windows 10 y 11 de 64 bits
+Descomprime el ZIP entero y abre Tanido\Tanido.exe. No se instala nada ni hace falta internet.
+Si Windows avisa de que no conoce la aplicación (no va firmada): Más información > Ejecutar de todas formas.
+Tus partidas están en Tanido\Partidas: para pasar a otra versión, copia ahí esa carpeta. F11: pantalla completa.
+
+TECLADO: WASD moverse, ratón mirar, clic izq. ligero, clic der. pesado, Espacio saltar, Mayús esquivar, Q parar,
+E lanzador, R cambiar de arma, C gancho, V definitiva, F fijar objetivo, Z y X cambiar de objetivo, Esc pausa.
+MANDO (Xbox): X ligero, Y pesado, A saltar, B esquivar, LB parar, RB lanzador, RT cambiar de arma, LT gancho,
+pulsar stick izq. definitiva, pulsar stick der. fijar objetivo, Start pausa. Se cambian en el menú.
+Para cerrar: Salir, en el menú de inicio. Créditos y licencias: CREDITS.md.

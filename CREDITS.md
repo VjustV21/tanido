@@ -21,4 +21,11 @@ originales y se generan por código en `src/`. Las frases del saxofón de Yugen 
 | Marcellus, de Astigmatic (vía `@fontsource/marcellus`) | Tipografía de títulos | SIL OFL 1.1 | https://fontsource.org/fonts/marcellus |
 | Alegreya Sans, de Juan Pablo del Peral / Huerta Tipográfica (vía `@fontsource/alegreya-sans`) | Tipografía de texto | SIL OFL 1.1 | https://fontsource.org/fonts/alegreya-sans |
 
-Herramientas de desarrollo (no se distribuyen): TypeScript, Vite, vite-plugin-singlefile, Vitest y Playwright.
+## Solo en la versión de Windows
+
+| Recurso | Uso | Licencia | Origen |
+| --- | --- | --- | --- |
+| Electron | Ventana de escritorio | MIT, en `Tanido/LICENSE` | https://github.com/electron/electron |
+| Chromium, Node.js, FFmpeg y lo que llevan dentro | Motor de Electron | Varias, en `Tanido/LICENSES.chromium.html` | https://www.chromium.org |
+
+Herramientas de desarrollo (no se distribuyen): TypeScript, Vite, vite-plugin-singlefile, Vitest, Playwright, @electron/packager y fflate.

@@ -82,6 +82,7 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 .golpe span { color: var(--bronce); font-weight: 700; }
 .golpe em { grid-column: 1 / -1; color: var(--bruma); font-style: normal; font-size: 16px; margin-top: -4px; }
 .pie { color: var(--bruma); margin-top: 16px; font-size: 15px; }
+.version { margin-left: 1.2em; opacity: 0.7; white-space: nowrap; }
 
 #debug { position: fixed; left: 14px; top: 14px; width: 282px; padding: 10px; background: rgba(10, 11, 31, .82); font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
 #debug[hidden], #ayuda[hidden] { display: none; }

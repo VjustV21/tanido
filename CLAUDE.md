@@ -63,6 +63,13 @@ Playwright no es dependencia del proyecto: `e2e/lib.mjs` usa la instalación glo
 - La esquiva cancela todo: es regla en `canCancel`, no dato.
 - Código en inglés; estados, eventos visibles, textos y comentarios en español.
 
+## Descargas
+
+- `npm run empaquetar` (`scripts/empaquetar.mjs`) hace los dos ZIP. Los dos llevan el mismo `index.html`; `escritorio/` es solo la ventana de Electron. `descargas/` no va al repositorio.
+- El juego no sabe dónde corre: lo único que mira es `window.escritorio`, que solo existe en la aplicación, para enseñar «Salir».
+- La aplicación guarda en `Partidas/`, junto al ejecutable; si ahí no puede escribir, en la carpeta de datos del usuario. Cambiar el nombre de esa carpeta, o la forma de cargar la página, dejaría sin partidas a quien ya juega.
+- Ni la ventana ni el juego piden nada a internet: `onBeforeRequest` corta lo que no sea la propia página.
+
 ## Git
 
 - Después de cada commit, sube los cambios a GitHub (`git push`). Si la subida falla, dilo: un commit sin subir no está guardado.

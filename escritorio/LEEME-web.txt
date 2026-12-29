@@ -1,0 +1,10 @@
+TAÑIDO {version}, para el navegador
+Descomprime el ZIP y haz doble clic en index.html (Chrome o Edge). No necesita internet.
+Se guarda solo, dentro de ese navegador: usa siempre el mismo y nunca el modo incógnito.
+Si borras los datos de navegación, borras también tus partidas. F11: pantalla completa.
+
+TECLADO: WASD moverse, ratón mirar, clic izq. ligero, clic der. pesado, Espacio saltar, Mayús esquivar, Q parar,
+E lanzador, R cambiar de arma, C gancho, V definitiva, F fijar objetivo, Z y X cambiar de objetivo, Esc pausa.
+MANDO (Xbox): X ligero, Y pesado, A saltar, B esquivar, LB parar, RB lanzador, RT cambiar de arma, LT gancho,
+pulsar stick izq. definitiva, pulsar stick der. fijar objetivo, Start pausa.
+Los controles se cambian en el menú. Créditos y licencias: CREDITS.md.
