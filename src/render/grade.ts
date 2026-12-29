@@ -1,4 +1,4 @@
-import { DepthTexture, HalfFloatType, NoBlending, RedFormat, ShaderMaterial, UnsignedByteType, UnsignedIntType, Vector2, WebGLRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
+import { DepthTexture, HalfFloatType, NearestFilter, NoBlending, RGFormat, ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderTarget, type PerspectiveCamera, type WebGLRenderer } from 'three';
 import type { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 
@@ -21,7 +21,7 @@ export function deepTarget(samples: number): WebGLRenderTarget {
  */
 export class OcclusionPass extends Pass {
   camera: PerspectiveCamera | null = null;
-  private readonly target = new WebGLRenderTarget(2, 2, { format: RedFormat, type: UnsignedByteType, depthBuffer: false });
+  private readonly target = new WebGLRenderTarget(2, 2, { format: RGFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false });
   private readonly find: ShaderMaterial;
   private readonly lay: ShaderMaterial;
   private readonly quad = new FullScreenQuad();
@@ -40,7 +40,7 @@ vec3 at(vec2 uv){ float d = away(uv); return vec3((uv * 2.0 - 1.0) * uTan * d, -
 void main(){
   vec3 p = at(vUv);
   float d = -p.z;
-  if (d > 55.0) { gl_FragColor = vec4(1.0); return; }
+  if (d > 55.0) { gl_FragColor = vec4(1.0, d, 0.0, 1.0); return; }
   // La normal sale del lado que menos salta: así los bordes no dejan halo.
   vec2 px = 1.0 / uSize;
   vec3 l = p - at(vUv - vec2(px.x, 0.0)), r = at(vUv + vec2(px.x, 0.0)) - p, b = p - at(vUv - vec2(0.0, px.y)), t = at(vUv + vec2(0.0, px.y)) - p;
@@ -55,7 +55,8 @@ void main(){
     float vv = dot(v, v);
     sum += max(0.0, dot(v, n) - 0.012 - d * 0.0012) / (vv + 0.02) * max(0.0, 1.0 - vv / ${(RADIUS * RADIUS * 1.6).toFixed(3)});
   }
-  gl_FragColor = vec4(clamp(1.0 - sum * ${(POWER / 9).toFixed(4)} * 0.62, 0.0, 1.0) + smoothstep(35.0, 55.0, d));
+  // Al lado va la distancia: así, al alisar, basta una lectura por muestra.
+  gl_FragColor = vec4(min(1.0, clamp(1.0 - sum * ${(POWER / 9).toFixed(4)} * 0.62, 0.0, 1.0) + smoothstep(35.0, 55.0, d)), d, 0.0, 1.0);
 }`,
     });
     this.lay = new ShaderMaterial({
@@ -69,9 +70,9 @@ void main(){
   float d = away(vUv), sum = 0.0, all = 0.0;
   // Se alisa la trama de 4 x 4 sin mezclar lo que está a otra distancia.
   for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
-    vec2 uv = vUv + (vec2(float(x), float(y)) - 1.5) * uTexel;
-    float w = 1.0 / (0.02 + abs(away(uv) - d));
-    sum += texture2D(tShade, uv).r * w; all += w;
+    vec2 s = texture2D(tShade, vUv + (vec2(float(x), float(y)) - 1.5) * uTexel).rg;
+    float w = 1.0 / (0.02 + abs(s.g - d));
+    sum += s.r * w; all += w;
   }
   float ao = sum / all;
   // Lo que brilla por sí mismo no se ensucia, y la sombra es fría, no negra.

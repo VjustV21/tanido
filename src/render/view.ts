@@ -6,8 +6,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import type { Quality, Settings } from '../core/settings';
 import type { FollowCamera } from './camera';
 import { OcclusionPass, deepTarget, graded } from './grade';
+import { Pace } from './pace';
 
 const BLOOM = { strength: 0.36, radius: 0.45, threshold: 1.15, soft: 0.6 } as const;
+/** Resolución en cada escalón del ajuste automático. */
+const SCALES = [1, 0.88, 0.76, 0.6] as const;
 
 /** Lienzo WebGL, posproceso y resolución adaptativa. */
 export class View {
@@ -19,7 +22,7 @@ export class View {
   private grade: { value: number } | null = null;
   private quality: Quality | null = null;
   private scale = 1;
-  private slowFrames = 0;
+  private readonly pace = new Pace();
   private w = 1;
   private h = 1;
 
@@ -48,6 +51,7 @@ export class View {
     if (this.quality !== this.s.quality) {
       this.quality = this.s.quality;
       this.scale = 1;
+      this.pace.reset();
       this.composer?.dispose();
       this.shade?.dispose();
       this.composer = this.shade = this.grade = null;
@@ -84,16 +88,15 @@ export class View {
     this.composer?.setSize(this.w, this.h);
   }
 
-  /** Si el equipo se queda corto de forma sostenida, se va primero la oclusión y luego baja la resolución: nunca la fluidez. */
+  /** Si el equipo se queda corto de forma sostenida, se va primero la oclusión y luego baja la resolución: nunca la fluidez. Si luego va sobrado, vuelve. */
   watch(frameMs: number): void {
-    if (!this.s.adaptive || this.scale <= 0.6) return;
-    this.slowFrames = frameMs > 19 && frameMs < 80 ? this.slowFrames + 1 : Math.max(0, this.slowFrames - 2);
-    if (this.slowFrames > 75) {
-      this.slowFrames = 0;
-      if (this.shade?.enabled) return void (this.shade.enabled = false);
-      this.scale = Math.max(0.6, this.scale - 0.12);
-      this.apply();
-    }
+    if (!this.s.adaptive || !this.pace.tick(frameMs, this.shade ? SCALES.length : SCALES.length - 1)) return;
+    const { level } = this.pace;
+    if (this.shade) this.shade.enabled = level === 0;
+    const scale = SCALES[this.shade ? Math.max(0, level - 1) : level]!;
+    if (scale === this.scale) return;
+    this.scale = scale;
+    this.apply();
   }
 
   /** Una foto cuadrada de una escena, de `px` de lado y con el fondo transparente. */
