@@ -1,4 +1,5 @@
 import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, SphereGeometry, Vector3, type Color } from 'three';
+import { faceBones, flexFace, type FaceDef } from '../../anim/face';
 import type { Temper } from '../../anim/life';
 import type { Give } from '../../anim/slack';
 import { sculptPose, type Skeleton } from '../../bodyRig';
@@ -245,18 +246,30 @@ function helmet(g: Geo): void {
   // Correa que se pierde en la barba.
   for (const k of BOTH) g.box(0.01, 0.12, 0.022, TONE.leatherDark, { at: [k * 0.119, 0.068, 0.034], rot: [0.12, 0, k * 0.05], vary: 0.08 });
 }
+const EYES: P3 = [0.041, 0.0855, 0.0965];
+const eyeAt = (s: number): P3 => [s * EYES[0], EYES[1], EYES[2]];
+const orb = (r: number, from: number, to: number): BufferGeometry => new SphereGeometry(r, 18, 10, 0, Math.PI * 2, from, to - from);
+function irises(): Geo {
+  const g = new Geo({ ...SEWN, seed: 5 });
+  for (const s of BOTH) {
+    const place = { at: eyeAt(s), rot: [Math.PI / 2, s * 0.1, 0] as P3, vary: 0 };
+    g.add(orb(0.0169, 0, 0.44), TONE.pupil, place);
+    g.add(orb(0.0172, 0, 0.37), TONE.cobalt, { ...place, glow: 0.12 });
+    g.add(orb(0.0175, 0, 0.19), TONE.pupil, place);
+  }
+  return g;
+}
+/** Párpados de quien lleva razón y no tiene prisa por demostrarlo. */
+function lids(): Geo {
+  const g = new Geo({ ...SEWN, seed: 5 });
+  for (const s of BOTH) g.add(orb(0.0188, 0, 1.36), TONE.skin, { at: eyeAt(s), rot: [0.14, 0, s * -0.12], vary: 0 });
+  return g;
+}
 function head(): Geo {
   const g = new Geo({ ...SEWN, seed: 5 });
   for (const s of BOTH) {
-    const c: P3 = [s * 0.041, 0.0855, 0.0965];
-    const orb = (r: number, from: number, to: number): BufferGeometry => new SphereGeometry(r, 18, 10, 0, Math.PI * 2, from, to - from);
-    const face = { at: c, rot: [Math.PI / 2, s * 0.1, 0] as P3, vary: 0 };
+    const c = eyeAt(s);
     g.add(orb(0.0165, 0, Math.PI), TONE.eye, { at: c, vary: 0 });
-    g.add(orb(0.0169, 0, 0.44), TONE.pupil, face);
-    g.add(orb(0.0172, 0, 0.37), TONE.cobalt, { ...face, glow: 0.12 });
-    g.add(orb(0.0175, 0, 0.19), TONE.pupil, face);
-    // Párpados de quien lleva razón y no tiene prisa por demostrarlo.
-    g.add(orb(0.0188, 0, 1.36), TONE.skin, { at: c, rot: [0.14, 0, s * -0.12], vary: 0 });
     g.add(orb(0.0186, 1.93, Math.PI), TONE.skin, { at: c, vary: 0 });
   }
   helmet(g);
@@ -306,11 +319,21 @@ function bootTrim(): Geo {
   return g;
 }
 
+export const FACE: FaceDef = {
+  eye: EYES, lid: 0.62, look: 0.0024,
+  brow: { at: [0.048, 0.107, 0.116], r: 0.042 },
+  // La boca se la tapa el bigote: lo que se ve es la barba, que sube y baja entera.
+  jaw: { at: [0, -0.055, 0.1], r: 0.092, hinge: [0.03, 0.01], mouth: -0.004, open: 0.12 },
+};
+
 export function buildSkin(): Skin {
-  const clay = new Clay(sculptPose(SKELETON));
+  const bind = sculptPose(SKELETON);
+  faceBones(bind);
+  const clay = new Clay(bind);
   for (const m of [overallMass(), togaMass(), trimMass(), armMass(), headMass(), beardMass(), padMass(), ...handMasses(-1, TONE.skin, 0.061, HANDS, -FORE), ...handMasses(1, TONE.skin, 0.061, HANDS, -FORE), ...bootMass()]) clay.add(m);
+  flexFace(clay, FACE);
   const cuff = (): Geo => drape(new Geo(SEWN), quilt(tube([[-0.205, 0.128], [-0.262, 0.13]]), 0.012), TONE.cobaltDark, { seg: 11, thick: 0.028, vary: 0.05 });
-  clay.pin('head', head().build(true)).pin('chest', chestTrim().build(true)).pin('pelvis', belt().build(true)).pin('uarmR', cuff().build(true)).pin('uarmL', cuff().build(true));
+  clay.pin('head', head().build(true)).pin('mirada', irises().build(true)).pin('parpado', lids().build(true)).pin('chest', chestTrim().build(true)).pin('pelvis', belt().build(true)).pin('uarmR', cuff().build(true)).pin('uarmL', cuff().build(true));
   for (const t of ['', ':1']) {
     const straps = new Geo({ ...SEWN, seed: 9 });
     for (const [y, r] of [[0.072, 0.128], [-0.075, 0.144]] as const) drape(straps, tube([[y - 0.014, r], [y + 0.014, r]], 1.03), TONE.leatherDark, { seg: 11, thick: 0.012, vary: 0.06 });

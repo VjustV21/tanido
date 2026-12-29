@@ -31,6 +31,8 @@ export const TONE = {
   pupil: c('#17151c'),
 } as const;
 madeOf('cloth', TONE.cobalt, TONE.cobaltDark, TONE.marble, TONE.marbleMid, TONE.marbleShade);
-madeOf('wax', TONE.leather, TONE.leatherDark, TONE.boot);
+madeOf('leather', TONE.leather, TONE.leatherDark, TONE.boot);
+madeOf('skin', TONE.skin, TONE.grime, TONE.lip);
+madeOf('hair', TONE.beard, TONE.beardLight);
 madeOf('steel', TONE.iron, TONE.ironDark, TONE.edge);
 madeOf('bronze', TONE.bronze, TONE.bronzeDark);
