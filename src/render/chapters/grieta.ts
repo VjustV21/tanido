@@ -104,7 +104,7 @@ void main(){
   float g = line(a - path(v, 1.0), 0.0052 * (0.5 + v)) * open;
   for (int i = 0; i < 4; i++){
     float f = float(i); float at = 0.16 + f * 0.17; float side = mod(f, 2.0) * 2.0 - 1.0;
-    float reach = abs(a - path(at, 1.0)); float on = step(0.0, (a - path(at, 1.0)) * side) * smoothstep(0.55 + f * 0.1, 0.0, reach);
+    float reach = abs(a - path(at, 1.0)); float on = smoothstep(-0.02, 0.1, (a - path(at, 1.0)) * side) * smoothstep(0.55 + f * 0.1, 0.0, reach);
     g += line(v - at - reach * (0.28 + f * 0.06) - (n(vec2(a * 9.0, f)) - 0.5) * 0.07, 0.0028) * on * open;
   }
   vec3 tone = mix(vec3(1.5, 0.42, 0.24), vec3(0.6, 0.85, 1.35), uHold);
