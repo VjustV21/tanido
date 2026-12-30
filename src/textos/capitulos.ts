@@ -345,3 +345,132 @@ export const YUGEN_TEXT: ChapterText = {
     look: 'Aspecto nuevo: «Noche de gala». Se pone en «Sin Campana», Maestría, Yugen.',
   },
 };
+
+// ─── INA · «La última ronda» ─────────────────────────────────────────────────
+export const INA_TEXT: ChapterText = {
+  title: 'La última ronda',
+  intro: 'Llueve. No hay nadie en la calle. En la plaza, el reloj lleva parado desde las siete.',
+  hook: 'Anoche Ina llamó a su Oni y no vino nadie. Esta mañana había una carta bajo la puerta.',
+
+  talks: {
+    inicio: [
+      ['Ina', '«Última ronda. Cinco mesas. Luego, yo». Sin firma.'],
+      ['Ina', 'Tira de la cuerda. Nada. No tira nadie del otro lado.'],
+      ['Ina', 'Bien. A pie, entonces.'],
+    ],
+    sereno: [
+      ['El Sereno', 'Las siete. Y lloviendo.'],
+      ['Ina', 'Nos vimos una vez. Me fui antes de acabar.'],
+      ['El Sereno', 'Se fue usted corriendo. Aquí no corre nadie, señorita.'],
+    ],
+    serenoFin: [
+      ['El Sereno', 'Las ocho. Y sereno.'],
+      ['Ina', 'Uno.'],
+    ],
+    plaza: [
+      ['Ina', 'El reloj ha andado una hora.'],
+      ['Ina', 'Quedan cuatro. Cinco finales que dejé a medias, y alguien los ha puesto en fila.'],
+    ],
+    canal: [
+      ['La Esgrimista', 'Dijiste «mañana». He venido todas las mañanas.'],
+      ['Ina', 'Es de noche.'],
+      ['La Esgrimista', 'Por si acaso.'],
+    ],
+    canalFin: [['La Esgrimista', 'Ya está. Qué descanso.'], ['Ina', 'Sí.']],
+    casino: [
+      ['El Crupier', 'Señora. Le guardo la mano desde aquella noche. No la he mirado.'],
+      ['Ina', '¿Es buena?'],
+      ['El Crupier', 'Ese dato va aparte.'],
+    ],
+    casinoFin: [['El Crupier', 'Pareja de doses.'], ['Ina', 'Hice bien en levantarme.']],
+    hotel: [
+      ['El Portero', 'Completo.'],
+      ['Ina', 'No busco habitación.'],
+      ['El Portero', 'Nadie pasa si no me quita de en medio. Lo decía el contrato. Usted se dio la vuelta.'],
+    ],
+    hotelFin: [['El Portero', 'Pase. No hay nadie dentro. Nunca hubo nadie.'], ['Ina', 'Lo sé.']],
+    azotea: [
+      ['La Sombra', 'A mí no me dejaste a medias. A mí ni me viste.'],
+      ['Ina', 'Te vi.'],
+      ['La Sombra', '¿Y por qué no…?'],
+      ['Ina', 'Estabas mintiendo. Esperaba a que dejaras de hacerlo.'],
+    ],
+    azoteaFin: [['La Sombra', 'Eso último iba en serio.'], ['Ina', 'Se notó.']],
+    cuerda: [
+      ['Ina', 'Nada. No viene.'],
+      ['Ina', 'Un respiro, al menos. Y temple para el siguiente.'],
+    ],
+    entrada: [
+      ['El Oni', 'Doce.'],
+      ['Ina', 'Fuiste tú. Las cinco cartas.'],
+      ['El Oni', 'Me llamas siempre al final. Cuando ya está todo decidido. Diez segundos, y a la vaina.'],
+      ['El Oni', 'Hoy no obedezco. Hoy hago lo que hagas tú. A ver si te gusta.'],
+    ],
+    cuatro: [
+      ['El Oni', 'Tú tienes dos manos.'],
+      ['Ina', 'Ya.'],
+      ['El Oni', 'Yo llevo años usando solo las que me dejas.'],
+    ],
+    rendido: [
+      ['El Oni', 'Acaba. Coleccionas finales.'],
+      ['Ina', 'Este no.'],
+      ['El Oni', '…'],
+      ['Ina', 'Diez segundos. Los pido yo. El último golpe lo eliges tú.'],
+      ['El Oni', 'Y si digo que no, no vengo.'],
+      ['Ina', 'Si dices que no, no te llamo.'],
+    ],
+    final: [
+      ['El Oni', 'A la vez.'],
+      ['Ina', 'A la vez.'],
+      ['Ina', '…Ha dejado de llover.'],
+      ['El Oni', 'Es la una. Cierran.'],
+    ],
+  },
+
+  goals: {
+    calle: 'Sube por la calle de los Faroles',
+    ronda: 'Gana los cuatro duelos que quedan, en el orden que quieras',
+    oni: 'Vuelve a la plaza. Son las doce',
+  },
+
+  tips: {
+    temple: 'Quieta delante de él, se cierra un círculo a tus pies: es el temple. Con prisa se pierde.',
+    responder: 'Con el círculo cerrado, deja que falle: para ({parry}) o esquiva ({dodge}). Se abre un hueco. Responde.',
+    esgrimista: 'Dos, o tres. Cuenta los destellos antes de responder.',
+    crupier: 'Sus cartas se devuelven: {parry} en el destello.',
+    portero: 'De frente es una puerta. Solo se descubre al pegar, o por la espalda.',
+    sombra: 'Miente con el cuerpo. El destello no miente: espera a verlo.',
+    copia: 'Repite lo que hagas tú: corte por corte, bala por bala. Si esperas, espera.',
+  },
+
+  finds: {
+    paraguas: 'Un paraguas abierto en mitad de la plaza, sin nadie debajo. Por dentro está seco.',
+    tranvia: 'Un billete de tranvía picado siete veces. Todas a las siete.',
+    ficha: 'Una ficha de cincuenta. Por detrás, a lápiz: «Volverá».',
+    llave: 'La llave de la 505. En el casillero hay quinientas cuatro, todas colgadas.',
+    veleta: 'Una veleta que señala a la plaza. No hace viento.',
+  },
+
+  places: {
+    parada: 'La última parada',
+    plaza: 'La plaza del Reloj',
+    canal: 'El muelle',
+    casino: 'El As de Copas',
+    hotel: 'Hotel Último',
+    azotea: 'Los tejados',
+  },
+
+  boss: { name: 'El Oni', title: 'Hoy no obedece', mercy: 'Envaina: {light}' },
+
+  ending: {
+    title: 'A la vez',
+    text: 'El reloj dio la una. Se encendió una ventana, luego otra. Nadie supo quién había ganado; no se les ocurrió preguntarlo.',
+    rest: 'Quedarse un rato en la plaza',
+    rematch: 'Volver a jugar la ronda',
+  },
+
+  prize: {
+    move: 'Movimiento nuevo: «A cuatro manos». Con Penúltima, esquiva y golpe fuerte.',
+    look: 'Aspecto nuevo: «Media máscara». Se pone en «Sin Campana», Maestría, Ina.',
+  },
+};

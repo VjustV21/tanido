@@ -55,6 +55,11 @@ const tone = (h: string): Color => new Tone(h);
 const SHOW = { wine: tone('#8a2438'), gilt: tone('#d9a64c'), black: tone('#1d1822'), paper: tone('#efe6d6'), pearl: tone('#dcd6e6'), rose: tone('#b65a78'), canvas: tone('#6a6472'), rope: tone('#c4a26c'), sack: tone('#b09a78'), glow: tone('#ffd08a') };
 madeOf('cloth', SHOW.wine, SHOW.black, SHOW.pearl, SHOW.rose, SHOW.canvas, SHOW.sack, SHOW.rope, SHOW.paper);
 madeOf('bronze', SHOW.gilt);
+/** Los de la ronda: paño oscuro y mojado, y un solo color cada uno. */
+const NIGHT = { coat: tone('#2f3a5a'), cape: tone('#1f2740'), white: tone('#e8e4ee'), crimson: tone('#a8283c'), black: tone('#17151f'), brass: tone('#cfa35c'), steel: tone('#c8cfdf'), green: tone('#1f6a52'), livery: tone('#6d2338'), glove: tone('#f2ece0'), oak: tone('#6a4632'), pane: tone('#2a3350'), violet: tone('#9a78ff'), lit: tone('#ffc98a'), card: tone('#f6f0e2') };
+madeOf('cloth', NIGHT.coat, NIGHT.cape, NIGHT.white, NIGHT.crimson, NIGHT.black, NIGHT.green, NIGHT.livery, NIGHT.glove, NIGHT.pane, NIGHT.card);
+madeOf('bronze', NIGHT.brass, NIGHT.steel);
+madeOf('wood', NIGHT.oak);
 /** Piedras encajadas unas en otras: x, y, z, radio. */
 function rubble(g: Geo, rng: Rng, list: readonly (readonly [number, number, number, number])[]): Geo {
   for (const [i, [x, y, z, r]] of list.entries()) g.add(new DodecahedronGeometry(r, 0), i % 3 === 1 ? PAL.stoneDark : i % 3 ? PAL.stoneLight : PAL.stone, { at: [x, y, z], rot: [rng.range(0, 3), rng.range(0, 3), 0], scale: [rng.range(0.9, 1.15), rng.range(0.85, 1.1), rng.range(0.9, 1.15)], vary: 0.14 });
@@ -298,6 +303,109 @@ function recipes(batch: number) {
       .lathe([[0.03, -0.02], [0.07, -0.12], [0.06, -0.2], [0.17, -0.34], [0.22, -0.52], [0.16, -0.68], [0, -0.72]], 14, SHOW.sack, { vary: 0.12 })
       .torus(0.068, 0.022, 12, SHOW.rope, { at: [0, -0.2, 0], rot: [Math.PI / 2, 0, 0] })
       .box(0.14, 0.14, 0.02, SHOW.wine, { at: [0, -0.5, 0.205], rot: [0.1, 0, 0.78] }),
+    // --- El Sereno: capote hasta los pies, gorra de plato y un manojo de llaves de todas las casas.
+    serRobe: () => {
+      const t = g().shell([[0.17, 0.98], [0.24, 0.78], [0.3, 0.4], [0.36, 0.03]], 18, NIGHT.coat, { folds: 8, depth: 0.08 }, { vary: 0.08 }).torus(0.21, 0.03, 18, NIGHT.black, { at: [0, 0.88, 0], rot: [Math.PI / 2, 0, 0] }).torus(0.075, 0.01, 14, NIGHT.brass, { at: [0.2, 0.74, 0.14] });
+      for (let i = 0; i < 5; i++) t.box(0.018, 0.12, 0.012, NIGHT.brass, { at: [0.15 + i * 0.024, 0.62 - (i % 2) * 0.03, 0.17], rot: [0, 0, (i - 2) * 0.2] });
+      return t;
+    },
+    serTorso: () => {
+      const t = g().shell([[0.08, 0.44], [0.24, 0.36], [0.33, 0.14], [0.37, -0.1]], 18, NIGHT.cape, { folds: 7, depth: 0.06 }, { scale: [1.1, 1, 0.86], vary: 0.08 }).torus(0.1, 0.045, 14, NIGHT.coat, { at: [0, 0.43, 0], rot: [Math.PI / 2, 0, 0] });
+      for (const s of [-1, 1]) t.ico(0.028, 1, NIGHT.brass, { at: [s * 0.06, 0.35, 0.17] });
+      return t.box(0.1, 0.012, 0.012, NIGHT.brass, { at: [0, 0.34, 0.185] });
+    },
+    serMask: () => g()
+      .shell([[0.03, 0.22], [0.1, 0.19], [0.12, 0.08], [0.1, -0.05], [0.03, -0.1]], 14, NIGHT.black, {}, {})
+      .shell([[0.09, 0.02], [0.13, -0.06], [0.08, -0.2], [0.01, -0.27]], 12, NIGHT.white, { folds: 6, depth: 0.1 }, { at: [0, 0, 0.04], scale: [1, 1, 0.7] })
+      .lathe([[0, 0.1], [0.15, 0.09], [0.16, 0.06], [0.12, 0.02], [0.125, -0.02]], 20, NIGHT.coat, { at: [0, 0.2, 0], rot: [0.08, 0, 0] }).torus(0.124, 0.014, 20, NIGHT.brass, { at: [0, 0.2, 0], rot: [Math.PI / 2 + 0.08, 0, 0] }).box(0.19, 0.014, 0.1, NIGHT.black, { at: [0, 0.18, 0.15], rot: [0.35, 0, 0] })
+      .box(0.05, 0.02, 0.03, NIGHT.lit, { at: [0.045, 0.09, 0.118], glow: 2.4 }).box(0.05, 0.02, 0.03, NIGHT.lit, { at: [-0.045, 0.09, 0.118], glow: 2.4 }),
+    chuzo: () => {
+      const q = g().shell([[0.012, 0.86], [0.03, 0.84], [0.028, 0], [0.032, -1.3]], 10, NIGHT.oak, { dent: 0.05 }, { vary: 0.08 });
+      for (const y of [0.3, -0.4, -1.1]) q.torus(0.034, 0.012, 10, NIGHT.brass, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0] });
+      // Punta, gancho y la mecha de encender.
+      return q.cone(0.045, 0.42, 6, NIGHT.steel, { at: [0, -1.56, 0], rot: [Math.PI, 0, 0] }).torus(0.12, 0.018, 14, NIGHT.steel, { at: [0.1, -1.36, 0], scale: [1, 1, 1] }).ico(0.065, 1, NIGHT.lit, { at: [0.22, -1.42, 0], scale: [1, 1.6, 1], glow: 2.4 });
+    },
+    // --- La Esgrimista: chaquetilla blanca, media capa y careta de rejilla.
+    esgRobe: () => {
+      const t = g().shell([[0.15, 1], [0.17, 0.88], [0.15, 0.78]], 14, NIGHT.white, {}, {}).torus(0.165, 0.026, 18, NIGHT.crimson, { at: [0, 0.95, 0], rot: [Math.PI / 2, 0, 0] });
+      for (const s of [-1, 1]) t.shell([[0.09, 0.86], [0.085, 0.5], [0.06, 0.42]], 10, NIGHT.white, { folds: 2, depth: 0.05 }, { at: [s * 0.09, 0, 0] }).shell([[0.066, 0.46], [0.058, 0.2], [0.05, 0.05]], 10, NIGHT.black, {}, { at: [s * 0.1, 0, 0] }).box(0.09, 0.07, 0.22, NIGHT.black, { at: [s * 0.1, 0.035, 0.05] });
+      return t;
+    },
+    esgTorso: () => {
+      const t = g().shell([[0.06, 0.42], [0.17, 0.35], [0.18, 0.18], [0.13, -0.02]], 16, NIGHT.white, {}, { scale: [1.1, 1, 0.78], vary: 0.04 }).box(0.028, 0.36, 0.02, NIGHT.crimson, { at: [0.05, 0.18, 0.135], rot: [-0.06, 0, 0.14] });
+      for (let i = 0; i < 4; i++) t.ico(0.014, 1, NIGHT.brass, { at: [0.01, 0.3 - i * 0.08, 0.142] });
+      return t.shell([[0.1, 0.4], [0.24, 0.32], [0.3, 0.02], [0.34, -0.34]], 14, NIGHT.crimson, { folds: 5, depth: 0.1 }, { at: [0.09, 0, -0.1], scale: [0.9, 1, 0.36], rot: [0.1, 0.5, 0.08], vary: 0.08 });
+    },
+    esgMask: () => {
+      const t = g().shell([[0.03, 0.24], [0.11, 0.2], [0.135, 0.08], [0.11, -0.06], [0.04, -0.13]], 16, NIGHT.black, {}, { scale: [1, 1, 1.05] }).torus(0.13, 0.016, 20, NIGHT.steel, { at: [0, 0.06, 0.03], rot: [0.1, 0, 0], scale: [1, 1.24, 1] });
+      for (let i = -3; i <= 3; i++) t.box(0.008, 0.26, 0.01, NIGHT.steel, { at: [i * 0.03, 0.06, 0.135 - Math.abs(i) * 0.008] }).box(0.2, 0.008, 0.01, NIGHT.steel, { at: [0, 0.06 + i * 0.036, 0.135] });
+      return t.box(0.16, 0.022, 0.02, NIGHT.violet, { at: [0, 0.09, 0.125], glow: 2 }).shell([[0.02, 0.1], [0.05, 0], [0.03, -0.2], [0.005, -0.44]], 9, NIGHT.crimson, { folds: 3, depth: 0.1 }, { at: [0, 0.16, -0.13], rot: [-0.3, 0, 0] });
+    },
+    florete: () => g()
+      .cyl(0.018, 0.022, 0.17, 8, NIGHT.black).lathe([[0.03, 0], [0.09, 0.03], [0.095, 0.07]], 16, NIGHT.brass, { at: [0, -0.1, 0] }).torus(0.07, 0.009, 12, NIGHT.brass, { at: [0.05, 0, 0] })
+      .cone(0.017, 1.34, 5, NIGHT.steel, { at: [0, -0.78, 0], rot: [Math.PI, 0, 0] }).ico(0.02, 0, NIGHT.violet, { at: [0, -1.44, 0], glow: 1.8 }),
+    // --- El Crupier: chaleco, pajarita, visera verde y manguitos. Enseña siempre las palmas.
+    cruRobe: () => {
+      const t = g().shell([[0.15, 0.98], [0.18, 0.86], [0.17, 0.74]], 14, NIGHT.black, {}, {});
+      for (const s of [-1, 1]) t.shell([[0.095, 0.84], [0.085, 0.4], [0.08, 0.08]], 10, NIGHT.black, { folds: 2, depth: 0.04 }, { at: [s * 0.09, 0, 0] }).box(0.1, 0.07, 0.24, NIGHT.livery, { at: [s * 0.09, 0.035, 0.05] });
+      return t.torus(0.17, 0.03, 18, NIGHT.green, { at: [0, 0.94, 0], rot: [Math.PI / 2, 0, 0] });
+    },
+    cruTorso: () => {
+      const t = g().shell([[0.07, 0.44], [0.19, 0.37], [0.2, 0.2], [0.15, -0.04]], 16, NIGHT.white, {}, { scale: [1.12, 1, 0.78] }).shell([[0.17, 0.33], [0.212, 0.2], [0.165, -0.06]], 16, NIGHT.green, {}, { scale: [1.1, 1, 0.8] }).box(0.09, 0.2, 0.03, NIGHT.white, { at: [0, 0.3, 0.145], rot: [-0.1, 0, 0] });
+      for (const s of [-1, 1]) t.cone(0.045, 0.09, 6, NIGHT.livery, { at: [s * 0.045, 0.42, 0.115], rot: [0, 0, s * Math.PI / 2], scale: [1, 1, 0.5] }).ico(0.085, 1, NIGHT.white, { at: [s * 0.23, 0.33, 0] }).torus(0.07, 0.014, 12, NIGHT.livery, { at: [s * 0.28, 0.25, 0.02], rot: [Math.PI / 2, 0.5, 0] });
+      for (let i = 0; i < 3; i++) t.ico(0.015, 1, NIGHT.brass, { at: [0, 0.16 - i * 0.075, 0.168] });
+      return t;
+    },
+    cruMask: () => g()
+      .shell([[0.03, 0.23], [0.1, 0.2], [0.115, 0.08], [0.09, -0.05], [0.03, -0.11]], 14, NIGHT.black, {}, {})
+      .box(0.15, 0.2, 0.014, NIGHT.card, { at: [0, 0.05, 0.115], rot: [0.04, 0, 0.05] }).box(0.045, 0.045, 0.02, NIGHT.crimson, { at: [0, 0.01, 0.122], rot: [0, 0, Math.PI / 4] })
+      .torus(0.118, 0.016, 18, NIGHT.black, { at: [0, 0.17, 0], rot: [Math.PI / 2, 0, 0] }).lathe([[0.11, 0.02], [0.24, -0.03], [0.245, -0.04], [0.11, 0.005]], 20, NIGHT.green, { at: [0, 0.17, 0.05], rot: [0.2, 0, 0], scale: [0.86, 1, 1] })
+      .box(0.045, 0.018, 0.02, NIGHT.lit, { at: [0.04, 0.1, 0.125], glow: 2.4 }).box(0.045, 0.018, 0.02, NIGHT.lit, { at: [-0.04, 0.1, 0.125], glow: 2.4 }),
+    /** Abanico de cartas en la mano. */
+    mazo: () => {
+      const t = g();
+      for (let i = -2; i <= 2; i++) t.box(0.13, 0.2, 0.006, NIGHT.card, { at: [i * 0.045, -0.12 - Math.cos(i * 0.4) * 0.05, i * 0.008], rot: [0, 0, i * 0.28] }).box(0.03, 0.03, 0.01, i % 2 ? NIGHT.black : NIGHT.crimson, { at: [i * 0.055, -0.15 - Math.cos(i * 0.4) * 0.05, i * 0.008], rot: [0, 0, Math.PI / 4] });
+      return t;
+    },
+    naipe: () => g().box(0.34, 0.48, 0.014, NIGHT.card, { glow: 0.5 }).box(0.14, 0.14, 0.02, NIGHT.crimson, { rot: [0, 0, Math.PI / 4], glow: 0.7 }),
+    balin: () => g().lathe([[0, 0.34], [0.09, 0.2], [0.12, 0], [0.1, -0.14], [0.02, -0.5], [0, -0.8]], 10, NIGHT.violet, { rot: [Math.PI / 2, 0, 0], glow: 2 }),
+    // --- El Portero: un armario con librea, chistera y una puerta giratoria por escudo.
+    porRobe: () => {
+      const t = g().shell([[0.22, 0.98], [0.29, 0.8], [0.31, 0.5], [0.34, 0.12]], 18, NIGHT.livery, { folds: 5, depth: 0.05 }, { vary: 0.06 }).torus(0.342, 0.022, 22, NIGHT.brass, { at: [0, 0.14, 0], rot: [Math.PI / 2, 0, 0] }).torus(0.26, 0.035, 18, NIGHT.black, { at: [0, 0.88, 0], rot: [Math.PI / 2, 0, 0] }).box(0.09, 0.08, 0.03, NIGHT.brass, { at: [0, 0.88, 0.27] });
+      for (const s of [-1, 1]) t.box(0.15, 0.1, 0.28, NIGHT.black, { at: [s * 0.14, 0.05, 0.06] });
+      return t;
+    },
+    porTorso: () => {
+      const t = g().shell([[0.1, 0.46], [0.31, 0.38], [0.34, 0.18], [0.26, -0.06]], 18, NIGHT.livery, {}, { scale: [1.12, 1, 0.84], vary: 0.05 }).torus(0.1, 0.03, 14, NIGHT.black, { at: [0, 0.46, 0], rot: [Math.PI / 2, 0, 0] });
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 4; i++) t.ico(0.026, 1, NIGHT.brass, { at: [s * 0.1, 0.31 - i * 0.09, 0.275 - Math.abs(i - 1) * 0.008] });
+        t.cyl(0.13, 0.13, 0.04, 14, NIGHT.brass, { at: [s * 0.32, 0.41, 0] });
+        for (let i = 0; i < 8; i++) t.cyl(0.01, 0.01, 0.1, 4, NIGHT.brass, { at: [s * 0.32 + Math.sin(i * 0.785) * 0.12, 0.35, Math.cos(i * 0.785) * 0.12] });
+      }
+      return t.add(crack([[0.28, 0.36, 0.16], [0.16, 0.24, 0.28], [0, 0.16, 0.3]], 0.03), NIGHT.brass);
+    },
+    porMask: () => g()
+      .shell([[0.03, 0.22], [0.12, 0.18], [0.14, 0.06], [0.13, -0.06], [0.04, -0.11]], 14, NIGHT.black, {}, {})
+      .shell([[0.02, 0.03], [0.06, 0], [0.02, -0.03]], 8, NIGHT.white, {}, { at: [0.055, 0, 0.13], rot: [0, 0, -0.5], scale: [1.3, 1, 0.6] }).shell([[0.02, 0.03], [0.06, 0], [0.02, -0.03]], 8, NIGHT.white, {}, { at: [-0.055, 0, 0.13], rot: [0, 0, 0.5], scale: [1.3, 1, 0.6] })
+      .lathe([[0, 0.31], [0.13, 0.305], [0.14, 0.28], [0.125, 0.03], [0.21, 0.02], [0.215, 0]], 22, NIGHT.black, { at: [0, 0.18, 0], rot: [0.04, 0, 0] }).torus(0.13, 0.02, 20, NIGHT.livery, { at: [0, 0.225, 0], rot: [Math.PI / 2, 0, 0] })
+      .box(0.055, 0.02, 0.03, NIGHT.lit, { at: [0.05, 0.09, 0.135], rot: [0, 0, -0.2], glow: 2.4 }).box(0.055, 0.02, 0.03, NIGHT.lit, { at: [-0.05, 0.09, 0.135], rot: [0, 0, 0.2], glow: 2.4 }),
+    guanton: () => g().shell([[0.05, 0.04], [0.07, -0.02], [0.06, -0.08]], 10, NIGHT.livery, {}, {}).ico(0.1, 1, NIGHT.glove, { at: [0, -0.17, 0], scale: [0.95, 1.1, 0.85] }).box(0.13, 0.06, 0.09, NIGHT.glove, { at: [0, -0.24, 0.02] }),
+    guante: () => g().shell([[0.03, 0.03], [0.045, -0.02], [0.04, -0.1]], 9, NIGHT.black, {}, {}).ico(0.055, 1, NIGHT.glove, { at: [0, -0.14, 0], scale: [0.85, 1.2, 0.7] }).box(0.075, 0.07, 0.04, NIGHT.glove, { at: [0, -0.21, 0.01] }).box(0.02, 0.07, 0.03, NIGHT.glove, { at: [0.045, -0.15, 0.03], rot: [0.3, 0, 0.4] }),
+    hoja: () => {
+      const t = g().box(1.02, 1.62, 0.05, NIGHT.pane, { at: [0, 0.05, 0] });
+      for (const s of [-1, 1]) t.box(0.12, 1.7, 0.1, NIGHT.oak, { at: [s * 0.5, 0.05, 0] });
+      for (const y of [-0.74, -0.3, 0.86]) t.box(1.1, y === -0.3 ? 0.1 : 0.16, 0.1, NIGHT.oak, { at: [0, y, 0] });
+      return t.box(1, 0.4, 0.07, NIGHT.oak, { at: [0, -0.52, 0] }).cyl(0.026, 0.026, 0.9, 9, NIGHT.brass, { at: [0, 0.1, 0.1], rot: [0, 0, Math.PI / 2] }).ico(0.05, 1, NIGHT.brass, { at: [0.45, 0.1, 0.1] }).ico(0.05, 1, NIGHT.brass, { at: [-0.45, 0.1, 0.1] }).box(0.4, 0.14, 0.02, NIGHT.brass, { at: [0, 0.62, 0.05] });
+    },
+    // --- La Sombra: un manto negro, una sonrisa pintada y dos hojas cortas.
+    somRobe: () => g().shell([[0.15, 0.98], [0.2, 0.76], [0.24, 0.4], [0.2, 0.05]], 16, NIGHT.black, { folds: 9, depth: 0.16, tear: 0.25 }, { vary: 0.05 }),
+    somTorso: () => g().shell([[0.07, 0.42], [0.19, 0.36], [0.22, 0.14], [0.2, -0.16]], 16, NIGHT.black, { folds: 6, depth: 0.09, tear: 0.12 }, { scale: [1.12, 1, 0.82], vary: 0.05 }).torus(0.12, 0.05, 14, NIGHT.cape, { at: [0, 0.4, 0.01], rot: [Math.PI / 2 - 0.2, 0, 0] }).shell([[0.05, 0.02], [0.08, -0.2], [0.03, -0.62]], 9, NIGHT.violet, { folds: 3, depth: 0.12 }, { at: [0.12, 0.38, -0.16], rot: [-0.5, 0, 0.3], scale: [1, 1, 0.3] }),
+    somMask: () => {
+      const t = g().shell([[0.02, 0.27], [0.12, 0.21], [0.145, 0.06], [0.12, -0.08], [0.05, -0.14]], 16, NIGHT.black, { folds: 3, depth: 0.05 }, { at: [0, 0, -0.02] }).shell([[0.02, 0.17], [0.085, 0.13], [0.095, 0.03], [0.06, -0.08], [0.01, -0.11]], 16, NIGHT.white, {}, { at: [0, 0.01, 0.055], scale: [1, 1, 0.75] });
+      for (let i = -3; i <= 3; i++) t.box(0.026, 0.013, 0.012, NIGHT.crimson, { at: [i * 0.02, -0.03 + i * i * 0.0032, 0.122 - Math.abs(i) * 0.005], rot: [0, 0, i * 0.18] });
+      return t.box(0.05, 0.012, 0.02, NIGHT.violet, { at: [0.038, 0.065, 0.122], rot: [0, 0, 0.3], glow: 2.6 }).box(0.05, 0.012, 0.02, NIGHT.violet, { at: [-0.038, 0.065, 0.122], rot: [0, 0, -0.3], glow: 2.6 });
+    },
+    daga: () => g().cyl(0.016, 0.018, 0.14, 7, NIGHT.black).box(0.12, 0.02, 0.03, NIGHT.brass, { at: [0, -0.08, 0] }).shell([[0.03, 0.3], [0.036, 0.1], [0.02, -0.22], [0.002, -0.36]], 5, NIGHT.steel, {}, { at: [0, -0.4, 0.02], scale: [0.4, 1, 1] }),
     // --- Tiznado: lo que queda de un turno que no subió. Hollín, un casco de cuero y un pico.
     tizRobe: () => rags(g(), [[0.15, 0.96], [0.21, 0.78], [0.25, 0.5], [0.3, 0.2], [0.26, 0.02]], PAL.abyss, 9)
       .shell([[0.16, 0.98], [0.24, 0.84], [0.28, 0.66], [0.27, 0.54]], 15, PAL.cloth, { folds: 6, depth: 0.12, tear: 0.12 }, { vary: 0.16 })

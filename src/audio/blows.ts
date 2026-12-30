@@ -36,7 +36,7 @@ const part = (layer: LayerName, gain = 1, rate = 1): Part => ({ layer, gain, rat
 const MADE_OF: Record<EnemyId, Exclude<Material, 'escudo'>> = {
   pabilo: 'cera', goteron: 'cera', madre: 'cera', celador: 'bronce', campanero: 'bronce', sacristan: 'tela', polilla: 'tela',
   muneco: 'tela', muneco_blindado: 'bronce', metronomo: 'bronce', campanilla: 'bronce', gatera: 'bronce', marquesa: 'bronce',
-  diana: 'piedra', tiznado: 'tela', cascajo: 'piedra', derrumbe: 'piedra', acomodador: 'tela', figurin: 'tela', tramoyista: 'tela', director: 'tela',
+  diana: 'piedra', tiznado: 'tela', cascajo: 'piedra', derrumbe: 'piedra', acomodador: 'tela', figurin: 'tela', tramoyista: 'tela', director: 'tela', sereno: 'tela', esgrimista: 'tela', crupier: 'tela', portero: 'bronce', sombra: 'tela', oni: 'tela',
 };
 /** Estos llevan la piedra puesta: suenan a ella den a quien den. */
 const OWN: Readonly<Record<string, Material>> = { ph1: 'piedra' };

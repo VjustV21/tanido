@@ -2,7 +2,8 @@ import type { Rank } from '../combat/eructo';
 import type { HitShape } from '../combat/types';
 
 /** Los que solo salen en un capítulo de personaje. */
-export type ChapterFoe = 'marquesa' | 'tiznado' | 'cascajo' | 'derrumbe' | 'acomodador' | 'figurin' | 'tramoyista' | 'director';
+export type ChapterFoe = 'marquesa' | 'tiznado' | 'cascajo' | 'derrumbe' | 'acomodador' | 'figurin' | 'tramoyista' | 'director'
+  | 'sereno' | 'esgrimista' | 'crupier' | 'portero' | 'sombra' | 'oni';
 export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero' | 'madre' | ChapterFoe;
 /** Cuántos de cada. */
 export type Squad = Partial<Record<HostileId, number>>;
@@ -651,6 +652,194 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
           { from: 1700, to: 1780, shape: { kind: 'arc', radius: 2.8, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 16, push: 9 },
         ],
         recovery: 980, range: 14, weight: 0.8, trackUntil: 1540, shock: 2.8, parryable: false, ring: { speed: 10.5, max: 16, damage: 13 }, phase: [2, 2],
+      },
+    ],
+  },
+
+  // --- «La última ronda»: cinco duelos, cada uno a su manera, y el Oni de Ina. Nadie tiene prisa: machacarles la guardia no sirve.
+  /** Vigila de noche con una pértiga de encender faroles. Lento y muy largo. */
+  sereno: {
+    id: 'sereno', name: 'El Sereno', brain: 'duelo', rank: 'élite', hp: 2500, radius: 0.6, height: 2.3, chapter: true, rooted: true, steady: 2600,
+    anchored: false, immortal: false, guard: 150, stubborn: 0.22, opening: 2300, ring: [4, 5.6], walk: 1.7, run: 4.2,
+    attacks: [
+      {
+        id: 'pertiga', name: 'Las once', windup: 1200,
+        strikes: [{ from: 1200, to: 1300, shape: { kind: 'box', half: [0.7, 1.4, 2.7], offset: [0, 1, 2.7] }, damage: 16, push: 8 }],
+        recovery: 1000, range: 5, trackUntil: 1060, parryable: true,
+      },
+      {
+        id: 'ronda', name: 'La ronda', windup: 1000,
+        strikes: [{ from: 1000, to: 1110, shape: claw(4.6, 100), damage: 11, push: 6 }, { from: 1760, to: 1870, shape: claw(4.8, 110), damage: 13, push: 8 }],
+        recovery: 950, range: 4.6, weight: 0.8, trackUntil: 1600, lunge: { from: 1500, to: 1800, dist: 2.2 }, parryable: true,
+      },
+      {
+        id: 'chuzo', name: 'Chuzo', windup: 1050,
+        strikes: [{ from: 1050, to: 1180, shape: { kind: 'box', half: [0.6, 1.2, 2.6], offset: [0, 1, 2.6] }, damage: 15, push: 9 }],
+        recovery: 900, range: 8.5, minRange: 4.4, trackUntil: 900, lunge: { from: 920, to: 1140, dist: 4.4 }, parryable: true,
+      },
+    ],
+  },
+  /** Una línea recta con capa. No descansa entre golpe y golpe. */
+  esgrimista: {
+    id: 'esgrimista', name: 'La Esgrimista', brain: 'duelo', rank: 'élite', hp: 2400, radius: 0.45, height: 1.95, chapter: true, rooted: true, steady: 2600,
+    anchored: false, immortal: false, guard: 110, stubborn: 0.25, opening: 2100, ring: [3.4, 4.8], walk: 3.4, run: 7.8,
+    attacks: [
+      {
+        id: 'estocada', name: 'Estocada', windup: 580,
+        strikes: [{ from: 580, to: 660, shape: { kind: 'box', half: [0.5, 1.2, 1.7], offset: [0, 1, 1.7] }, damage: 10, push: 4 }],
+        recovery: 640, range: 4.2, weight: 0.8, trackUntil: 500, lunge: { from: 500, to: 640, dist: 2.6 }, parryable: true,
+      },
+      {
+        id: 'doblete', name: 'Uno, dos', windup: 600,
+        strikes: [{ from: 600, to: 670, shape: claw(2.9, 55), damage: 8, push: 2 }, { from: 1060, to: 1130, shape: claw(3.1, 50), damage: 10, push: 5 }],
+        recovery: 660, range: 3.8, trackUntil: 980, lunge: { from: 520, to: 1090, dist: 3.4 }, parryable: true,
+      },
+      {
+        id: 'triplete', name: 'Uno, dos y tres', windup: 600,
+        strikes: [{ from: 600, to: 670, shape: claw(2.9, 55), damage: 7, push: 2 }, { from: 1060, to: 1130, shape: claw(2.9, 55), damage: 7, push: 2 }, { from: 1640, to: 1730, shape: claw(3.3, 45), damage: 13, push: 7 }],
+        recovery: 800, range: 3.8, weight: 0.8, trackUntil: 1540, lunge: { from: 520, to: 1680, dist: 5 }, parryable: true,
+      },
+      {
+        id: 'fondo', name: 'A fondo', windup: 820, glint: 185,
+        strikes: [{ from: 840, to: 1080, shape: { kind: 'box', half: [0.55, 1.2, 1.4], offset: [0, 1, 1.2] }, damage: 14, push: 8 }],
+        recovery: 900, range: 10, minRange: 4.4, trackUntil: 760, lunge: { from: 820, to: 1060, dist: 8.4, timed: true }, parryable: true,
+      },
+    ],
+  },
+  /** Reparte desde lejos. Sus cartas, devueltas, le deshacen la guardia. */
+  crupier: {
+    id: 'crupier', name: 'El Crupier', brain: 'duelo', rank: 'élite', hp: 2100, radius: 0.5, height: 2.05, chapter: true, rooted: true, steady: 2600, aloof: true, waxen: true,
+    anchored: false, immortal: false, guard: 100, stubborn: 0.25, opening: 2300, ring: [6.5, 9], walk: 2.8, run: 6.6,
+    attacks: [
+      {
+        id: 'reparto', name: 'Reparto', windup: 760,
+        strikes: [{ from: 760, to: 820, shape: claw(0, 0), damage: 8, push: 3 }, { from: 1200, to: 1260, shape: claw(0, 0), damage: 8, push: 3 }, { from: 1640, to: 1700, shape: claw(0, 0), damage: 10, push: 4 }],
+        recovery: 800, range: 18, minRange: 3, trackUntil: 1640, shot: { speed: 16, radius: 0.34 }, parryable: true,
+      },
+      {
+        id: 'color', name: 'Escalera de color', windup: 940,
+        strikes: [{ from: 940, to: 1000, shape: claw(0, 0), damage: 9, push: 4 }],
+        recovery: 860, range: 18, minRange: 3, trackUntil: 880, shot: { speed: 14.5, radius: 0.36, fan: 5, spread: 13 }, parryable: true,
+      },
+      {
+        id: 'corte', name: 'Corte de baraja', windup: 640,
+        strikes: [{ from: 640, to: 730, shape: claw(2.9, 80), damage: 11, push: 8 }],
+        recovery: 760, range: 3.4, trackUntil: 560, parryable: true,
+      },
+      {
+        id: 'farol', name: 'Todo al rojo', windup: 1000,
+        strikes: [{ from: 1000, to: 1100, shape: { kind: 'arc', radius: 3.6, halfAngle: 180, y0: -0.5, y1: 0.9 }, damage: 14, push: 9 }],
+        recovery: 900, range: 3.4, weight: 0.6, trackUntil: 700, shock: 3.6, parryable: false,
+      },
+    ],
+  },
+  /** Un armario con uniforme y una puerta por escudo. Solo se descubre para pegar. */
+  portero: {
+    id: 'portero', name: 'El Portero', brain: 'duelo', rank: 'élite', hp: 2600, radius: 0.8, height: 2.5, chapter: true, rooted: true, steady: 2800, frontal: true,
+    anchored: false, immortal: false, guard: 300, stubborn: 0.25, opening: 2800, ring: [3.2, 4.6], walk: 2, run: 5,
+    attacks: [
+      {
+        id: 'empellon', name: 'Reservado', windup: 780,
+        strikes: [{ from: 780, to: 880, shape: claw(3, 65), damage: 12, push: 12 }],
+        recovery: 900, range: 3.4, trackUntil: 660, lunge: { from: 680, to: 840, dist: 2 }, parryable: true,
+      },
+      {
+        id: 'portazo', name: 'Portazo', windup: 1120,
+        strikes: [{ from: 1120, to: 1220, shape: { kind: 'arc', radius: 4.4, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 18, push: 10 }],
+        recovery: 1100, range: 4, weight: 0.7, trackUntil: 760, shock: 4.4, parryable: false,
+      },
+      {
+        id: 'placaje', name: 'Hoy no', windup: 900, glint: 185,
+        strikes: [{ from: 920, to: 1190, shape: claw(2.1, 90), damage: 16, push: 13 }],
+        recovery: 1100, range: 11, minRange: 4.4, trackUntil: 800, lunge: { from: 900, to: 1170, dist: 8.6, timed: true }, parryable: true,
+      },
+      {
+        id: 'nombre', name: 'Nombre y apellido', windup: 760,
+        strikes: [{ from: 760, to: 850, shape: claw(2.9, 70), damage: 9, push: 4 }, { from: 1290, to: 1390, shape: claw(3.2, 70), damage: 13, push: 11 }],
+        recovery: 900, range: 3.4, trackUntil: 1180, lunge: { from: 1180, to: 1340, dist: 2 }, parryable: true,
+      },
+    ],
+  },
+  /** Miente con el cuerpo. El destello, no. */
+  sombra: {
+    id: 'sombra', name: 'La Sombra', brain: 'duelo', rank: 'élite', hp: 2500, radius: 0.45, height: 1.8, chapter: true, rooted: true, steady: 2600,
+    anchored: false, immortal: false, guard: 110, stubborn: 0.25, opening: 2100, ring: [3.4, 5], walk: 3.6, run: 7.6,
+    attacks: [
+      {
+        // No llega a darlo: se corta antes del destello (`ronda.ts`).
+        id: 'amago', name: 'Mentira', windup: 900,
+        strikes: [{ from: 900, to: 980, shape: claw(3, 70), damage: 10, push: 5 }],
+        recovery: 700, range: 5.4, weight: 1.5, trackUntil: 460, parryable: true,
+      },
+      {
+        id: 'tajo', name: 'Verdad', windup: 620,
+        strikes: [{ from: 620, to: 700, shape: claw(3.1, 75), damage: 12, push: 6 }],
+        recovery: 760, range: 5.4, weight: 0.7, trackUntil: 560, lunge: { from: 520, to: 670, dist: 3 }, parryable: true,
+      },
+      {
+        id: 'verdades', name: 'Verdad a medias', windup: 700,
+        strikes: [{ from: 700, to: 780, shape: claw(3, 75), damage: 9, push: 3 }, { from: 1440, to: 1520, shape: claw(3.3, 90), damage: 14, push: 8 }],
+        recovery: 820, range: 3.8, weight: 0.8, trackUntil: 1360, lunge: { from: 1360, to: 1480, dist: 2.6 }, parryable: true,
+      },
+      {
+        id: 'espalda', name: 'Por la espalda', windup: 860, glint: 185,
+        strikes: [{ from: 880, to: 1110, shape: claw(2, 85), damage: 14, push: 8 }],
+        recovery: 860, range: 10, minRange: 4.8, trackUntil: 800, lunge: { from: 860, to: 1090, dist: 8, timed: true }, parryable: true,
+      },
+    ],
+  },
+  /** Lo que Ina lleva a la espalda, delante. En la primera fase, dos brazos; en la segunda, los cuatro. */
+  oni: {
+    id: 'oni', name: 'El Oni', brain: 'duelo', rank: 'jefe', hp: 7000, radius: 0.95, height: 3.3, chapter: true, rooted: true, steady: 2600,
+    anchored: false, immortal: false, guard: 260, stubborn: 0.35, opening: 2900, ring: [3.8, 5.6], walk: 2.6, run: 7,
+    attacks: [
+      {
+        id: 'tres', name: 'Primera, segunda, tercera', windup: 660,
+        strikes: [{ from: 660, to: 740, shape: claw(4.2, 80), damage: 9, push: 3 }, { from: 1120, to: 1200, shape: claw(4.2, 80), damage: 9, push: 3 }, { from: 1640, to: 1740, shape: claw(4.6, 100), damage: 15, push: 9 }],
+        recovery: 900, range: 4.6, trackUntil: 1540, lunge: { from: 560, to: 1690, dist: 4.4 }, parryable: true, phase: [1, 1],
+      },
+      {
+        id: 'linea', name: 'Línea recta', windup: 860, glint: 185,
+        strikes: [{ from: 880, to: 1120, shape: { kind: 'box', half: [0.9, 1.6, 1.8], offset: [0, 1.4, 1.4] }, damage: 15, push: 9 }],
+        recovery: 940, range: 12, minRange: 3.4, trackUntil: 800, lunge: { from: 860, to: 1100, dist: 8.5, timed: true }, parryable: true, phase: [1, 1],
+      },
+      {
+        id: 'tiro', name: 'Una, y otra', windup: 900,
+        strikes: [{ from: 900, to: 960, shape: claw(0, 0), damage: 10, push: 4 }, { from: 1380, to: 1440, shape: claw(0, 0), damage: 10, push: 4 }],
+        recovery: 800, range: 18, minRange: 4, weight: 0.8, trackUntil: 1380, shot: { speed: 17, radius: 0.4 }, parryable: true, phase: [1, 1],
+      },
+      {
+        id: 'caida', name: 'Caída vertical', windup: 1000,
+        strikes: [{ from: 1180, to: 1280, shape: { kind: 'arc', radius: 3.8, halfAngle: 180, y0: -0.5, y1: 0.9 }, damage: 17, push: 9 }],
+        recovery: 1000, range: 11, minRange: 1.5, weight: 0.6, trackUntil: 1000, lunge: { from: 860, to: 1180, dist: 8, timed: true }, shock: 3.8, parryable: false, phase: [1, 1],
+      },
+      {
+        id: 'silencio', name: 'Corte ajeno', windup: 1700,
+        strikes: [{ from: 1700, to: 1800, shape: { kind: 'box', half: [1.2, 1.6, 5.5], offset: [0, 1.2, 5.5] }, damage: 22, push: 12 }],
+        recovery: 1200, range: 11, weight: 0.3, trackUntil: 1560, parryable: true,
+      },
+      {
+        id: 'cinco', name: 'Cuatro brazos', windup: 640,
+        strikes: [
+          { from: 640, to: 710, shape: claw(4.2, 80), damage: 7, push: 2 }, { from: 1090, to: 1160, shape: claw(4.2, 80), damage: 7, push: 2 }, { from: 1540, to: 1610, shape: claw(4.2, 80), damage: 7, push: 2 },
+          { from: 1990, to: 2060, shape: claw(4.2, 80), damage: 7, push: 2 }, { from: 2600, to: 2700, shape: claw(4.8, 110), damage: 16, push: 10 },
+        ],
+        recovery: 1050, range: 4.6, trackUntil: 2500, lunge: { from: 560, to: 2650, dist: 7 }, parryable: true, phase: [2, 2],
+      },
+      {
+        id: 'doslineas', name: 'Dos líneas', windup: 840, glint: 185,
+        strikes: [{ from: 860, to: 1100, shape: { kind: 'box', half: [0.9, 1.6, 1.8], offset: [0, 1.4, 1.4] }, damage: 13, push: 6 }, { from: 1760, to: 1860, shape: claw(5, 120), damage: 15, push: 10 }],
+        recovery: 980, range: 12, minRange: 3.4, trackUntil: 780, lunge: { from: 840, to: 1080, dist: 8.5, timed: true }, parryable: true, phase: [2, 2],
+      },
+      {
+        id: 'abanico', name: 'Abanico', windup: 900,
+        strikes: [{ from: 900, to: 960, shape: claw(0, 0), damage: 9, push: 4 }, { from: 1500, to: 1560, shape: claw(0, 0), damage: 9, push: 4 }],
+        recovery: 900, range: 18, minRange: 4, weight: 0.8, trackUntil: 1500, shot: { speed: 16, radius: 0.4, fan: 3, spread: 15 }, parryable: true, phase: [2, 2],
+      },
+      {
+        id: 'tormenta', name: 'A tierra', windup: 1050,
+        strikes: [{ from: 1240, to: 1340, shape: { kind: 'arc', radius: 4.2, halfAngle: 180, y0: -0.5, y1: 0.9 }, damage: 17, push: 10 }],
+        recovery: 1100, range: 11, minRange: 1.5, weight: 0.7, trackUntil: 1050, lunge: { from: 900, to: 1240, dist: 8, timed: true }, shock: 4.2, parryable: false, ring: { speed: 9, max: 12, damage: 11 }, phase: [2, 2],
       },
     ],
   },

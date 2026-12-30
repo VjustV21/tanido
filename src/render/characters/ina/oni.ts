@@ -24,10 +24,10 @@ const FANG = new Color(0, 1.1, 0);
 const EYE = new Color(0, 2.6, 0);
 
 /** Medidas, en metros y desde el suelo: hombros de arriba y de abajo, brazo y antebrazo. */
-const TALL = { tail: 1.6, waist: 1.76, chest: 2.34, head: 3.12 } as const;
-const ARMS = { up: [0.64, 0.52, -0.02], low: [0.53, 0.06, 0.02], upper: 0.62, fore: 0.6 } as const;
+export const TALL = { tail: 1.6, waist: 1.76, chest: 2.34, head: 3.12 } as const;
+export const ARMS = { up: [0.64, 0.52, -0.02], low: [0.53, 0.06, 0.02], upper: 0.62, fore: 0.6 } as const;
 /** Cuánto más grandes que las de Ina son sus armas. */
-const [BLADE, GUN] = [1.7, 2];
+export const [BLADE, GUN] = [1.7, 2];
 /** Metros por detrás de Ina, lo deprisa que la sigue y que se gira. Al cortar se echa adelante, para llegar a donde llega ella. */
 const FOLLOW = { back: 0.62, near: 0.3, move: 8, rush: 20, rise: 11, turn: 6 } as const;
 /** Cuánto se ve: sin estorbar, con Ina detrás y pegado a la cámara. */
@@ -39,7 +39,7 @@ const VEIL = { clear: 0.9, behind: 0.68, close: 0.3, wide: 1.15 } as const;
 const WINDOW = { max: 6, ina: { to: 0.14, r: 0.8, tall: 1.2, y: 0.95 }, warning: { to: 0.08, r: 0.85, tall: 1.15 }, speed: 16 } as const;
 
 /** Orden de los brazos: arriba derecha e izquierda, abajo derecha e izquierda. */
-const LIMBS = [['UR', -1, ARMS.up], ['UL', 1, ARMS.up], ['LR', -1, ARMS.low], ['LL', 1, ARMS.low]] as const;
+export const LIMBS = [['UR', -1, ARMS.up], ['UL', 1, ARMS.up], ['LR', -1, ARMS.low], ['LL', 1, ARMS.low]] as const;
 
 function bind(): Map<string, Matrix4> {
   const out = new Map<string, Matrix4>([
@@ -154,6 +154,28 @@ export function oniSkin(): Skin {
 }
 const DRUM_AT = [0.088, ULTIMA.axis - 0.008] as const;
 let skin: Skin | null = null;
+/** Un cuerpo de Oni nuevo, sin ventanas: para cuando no va a la espalda de nadie. */
+export function oniBody(scene: Object3D): { body: SkinnedBody; k: { value: number }; t: { value: number }; hit: { value: number }; show(on: boolean): void } {
+  skin ??= oniSkin();
+  const [k, t, hit] = [{ value: 0 }, { value: 0 }, { value: 0 }];
+  const uWin = { value: Array.from({ length: WINDOW.max }, () => new Vector4(0, 0, 0, 1)) };
+  const uForm = { value: Array.from({ length: WINDOW.max }, () => new Vector2(1, 1)) };
+  const body = new SkinnedBody(scene, skin, 0, spectre({ uK: k, uT: t, uVeil: { value: 1.12 }, uWin, uForm, uHit: hit }));
+  body.mesh.castShadow = body.mesh.receiveShadow = false;
+  body.mesh.renderOrder = 6;
+  const depth = solid(scene, body, 5);
+  return { body, k, t, hit, show: (on) => void (body.mesh.visible = depth.visible = on) };
+}
+/** Primero solo profundidad: no se transparenta a sí mismo. */
+function solid(scene: Object3D, { mesh }: SkinnedBody, order: number): SkinnedMesh {
+  const depth = new SkinnedMesh(mesh.geometry, new MeshBasicMaterial({ colorWrite: false, transparent: true }));
+  depth.bindMode = mesh.bindMode;
+  depth.bind(mesh.skeleton, mesh.bindMatrix);
+  depth.frustumCulled = false;
+  depth.renderOrder = order;
+  scene.add(depth);
+  return depth;
+}
 
 /** Violeta casi negro con manchas de tigre de plata encendida. Se deshace por abajo. */
 function spectre(uniforms: Record<string, { value: unknown }>): MeshBasicMaterial {
@@ -165,7 +187,7 @@ function spectre(uniforms: Record<string, { value: unknown }>): MeshBasicMateria
       .replace('#include <project_vertex>', '#include <project_vertex>\nvN = normalize(transformedNormal); vP = -mvPosition.xyz; vF = position;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float uK; uniform float uT; uniform float uVeil; uniform vec4 uWin[${WINDOW.max}]; uniform vec2 uForm[${WINDOW.max}]; varying vec3 vN; varying vec3 vP; varying vec3 vF;
+uniform float uHit; uniform float uK; uniform float uT; uniform float uVeil; uniform vec4 uWin[${WINDOW.max}]; uniform vec2 uForm[${WINDOW.max}]; varying vec3 vN; varying vec3 vP; varying vec3 vF;
 // Lo que deja ver de lo que tiene detrás: uWin es el sitio y lo que queda en el centro; uForm, su ancho y su alto.
 float windows() {
   float far = length(vP);
@@ -201,6 +223,7 @@ float tiger(vec3 p) {
         vec3 silver = vec3(1.02, 1.04, 1.3) * (0.62 + 0.5 * lit) * beat;
         vec3 iron = mix(vec3(0.09, 0.035, 0.26), vec3(0.86, 0.86, 1.2), vColor.g * vColor.g) * (0.5 + 0.6 * lit) + vec3(0.4, 0.18, 1.1) * edge * 0.6;
         outgoingLight = mix(mix(hide, silver, spot) + silver * vColor.g * (1.0 - steel), iron, steel);
+        outgoingLight += vec3(1.0, 0.9, 1.3) * uHit;
         // El jirón de abajo se deshace en lenguas que suben.
         float lick = 0.09 * sin(vF.x * 21.0 + uT * 3.0) + 0.06 * sin(vF.z * 27.0 - uT * 4.3) + 0.05 * sin(vF.y * 30.0 + uT * 6.0);
         float whole = smoothstep(1.2, 1.72, vF.y + lick * (1.0 - steel));
@@ -243,7 +266,7 @@ export class SpiritOni {
   private readonly body: SkinnedBody;
   private readonly depth: Mesh;
   private readonly uniforms = {
-    uK: { value: 0 }, uT: { value: 0 }, uVeil: { value: 1 },
+    uK: { value: 0 }, uT: { value: 0 }, uVeil: { value: 1 }, uHit: { value: 0 },
     uWin: { value: Array.from({ length: WINDOW.max }, () => new Vector4(0, 0, 0, 1)) },
     uForm: { value: Array.from({ length: WINDOW.max }, () => new Vector2(1, 1)) },
   };
@@ -288,13 +311,7 @@ export class SpiritOni {
       this.seen = true;
     };
     // Primero solo profundidad, tras los destellos de los enemigos: no se transparenta a sí mismo ni los borra.
-    const depth = new SkinnedMesh(mesh.geometry, new MeshBasicMaterial({ colorWrite: false, transparent: true }));
-    depth.bindMode = mesh.bindMode;
-    depth.bind(mesh.skeleton, mesh.bindMatrix);
-    depth.frustumCulled = false;
-    depth.renderOrder = 7;
-    scene.add(depth);
-    this.depth = depth;
+    this.depth = solid(scene, this.body, 7);
     this.show(false);
   }
   private show(on: boolean): void {

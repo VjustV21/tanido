@@ -10,6 +10,8 @@ export interface Own {
   moved?(id: string): boolean;
   /** Le han dado a una diana. */
   struck?(e: Enemy, hit: HitWindow, mod: HitModifiers): void;
+  /** Pide la definitiva. `true`: aquí hace otra cosa. */
+  burst?(): boolean;
   /** Otro sitio donde volver, si toca. */
   respawn?(died: boolean): Spot | null;
 }

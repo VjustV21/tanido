@@ -127,4 +127,31 @@ const TEATRO: PlaceScores = {
   }),
 };
 
-export const CHAPTER_SCORES: Record<string, PlaceScores> = { tejados: TEJADOS, mina: MINA, teatro: TEATRO };
+// ─── La ronda: shamisen y madera ─────────────────────────────────────────────
+// Re, con el segundo grado rebajado. En la calle, una nota y mucho sitio alrededor. En los duelos, el pulso va por debajo y la cuerda entra a contratiempo:
+// los huecos son parte de la música, como en la pelea.
+const NOCHE = [[5, 12, 17], [5, 12, 17], [6, 10, 13], [5, 12, 17], [3, 10, 15], [3, 10, 15], [1, 8, 13], [0, 7, 13]] as const;
+const RONDA: PlaceScores = {
+  walk: compose({
+    bpm: 58, bar: 16, beat: 4, chords: NOCHE,
+    parts: [[0, 'shami', '0............... ................', 0.42, -1], [0, 'clave', '............x... ................ ......x......... ................', 0.16], [0, 'arco', '1............... ................', 0.08, -1]],
+    tune: { layer: 0, voice: 'shami', notes: [[0, 6, 17, 0.4], [0, 7, 18, 0.3], [0, 8, 17, 0.36], [1, 4, 12, 0.34], [2, 8, 13, 0.4], [2, 10, 18, 0.3], [3, 0, 17, 0.4], [4, 6, 15, 0.36], [4, 10, 13, 0.3], [4, 12, 12, 0.32], [6, 4, 13, 0.4], [6, 6, 12, 0.3], [6, 8, 8, 0.34], [7, 2, 7, 0.4], [7, 12, 6, 0.26]] },
+  }),
+  fight: compose({
+    bpm: 112, bar: 16, beat: 4, chords: [[5, 12, 17], [5, 12, 17], [6, 10, 13], [5, 12, 17]],
+    parts: [
+      [0, 'timbal', '0.......0.....0.', 0.6, -1], [0, 'clave', '......x.........', 0.5], [1, 'shami', '0..0..0...0..0..', 0.6, -1], [2, 'parche', '....x.......x..x', 0.4],
+      [3, 'shami', '..a.b...a...c...', 0.55], [4, 'bajo', '0.....0...0.....', 0.8], [5, 'arco', '1...............', 0.4], [6, 'shami', 'a.ab.a.c.ab.a.b.', 0.5], [6, 'bombo', 'x.......x.x.....', 0.7],
+    ],
+  }),
+  duel: compose({
+    bpm: 138, bar: 16, beat: 4, chords: [[5, 12, 17], [5, 12, 17], [6, 10, 13], [6, 10, 13], [3, 10, 15], [1, 8, 13], [0, 7, 13], [0, 6, 13]],
+    parts: [
+      [0, 'bombo', 'x.....x...x.....', 0.8], [0, 'timbal', '0.......0.......', 0.7, -1], [1, 'shami', '0.00.0.00.0.0.00', 0.7, -1], [2, 'clave', '....x..x....x...', 0.6], [2, 'parche', '....x.......x.xx', 0.5],
+      [3, 'bajo', '0.....0...0...0.', 1], [4, 'coro', '0...............', 0.6], [6, 'shami', 'a.b.aac.b.a.cab.', 0.6], [6, 'metal', '0.......1.......', 0.6, -1],
+    ],
+    tune: { layer: 5, voice: 'shami', notes: [[0, 0, 29, 1], [0, 3, 30, 0.8], [0, 6, 29, 0.9], [0, 12, 24, 0.8], [1, 0, 25, 1], [1, 4, 24, 0.8], [1, 8, 17, 0.9], [2, 0, 25, 1], [2, 3, 30, 0.8], [2, 6, 34, 1], [3, 0, 33, 1], [3, 6, 30, 0.8], [3, 12, 29, 0.8], [4, 0, 27, 1], [4, 6, 25, 0.8], [4, 10, 24, 0.8], [5, 0, 25, 1], [5, 8, 20, 0.9], [6, 0, 19, 1], [6, 4, 20, 0.8], [6, 8, 24, 0.9], [6, 12, 25, 0.8], [7, 0, 24, 1], [7, 8, 18, 0.9]] },
+  }),
+};
+
+export const CHAPTER_SCORES: Record<string, PlaceScores> = { tejados: TEJADOS, mina: MINA, teatro: TEATRO, ronda: RONDA };

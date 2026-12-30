@@ -168,6 +168,11 @@ export const THEATRE = vary(-1e4, 523, {
   tint: { stone: c('#ffffff'), earth: c('#ffffff'), bronze: c('#ffdca0'), wood: c('#ffffff') }, scale: 2.4, relief: 0.55, patina: c('#6a4a2a') as never,
   env: { sky: c('#2a1c2c'), horizon: c('#4a2f30'), glow: c('#ffc27a'), ground: c('#1c1014'), intensity: 0.42 }, earth: { height: 1, amount: 0 }, mist: { density: 0 },
 });
+/** La ciudad de noche: adoquín mojado, pizarra y hierro. Fría, para que la poca luz que hay se note. */
+export const NIGHT = vary(-1e4, 733, {
+  tint: { stone: c('#ffffff'), earth: c('#ffffff'), bronze: c('#c8b494'), wood: c('#ffffff') }, scale: 2.3, relief: 0.9, patina: c('#2c3448') as never,
+  env: { sky: c('#1c2342'), horizon: c('#2c3354'), glow: c('#7a6ab0'), ground: c('#0c0e18'), intensity: 0.5 }, earth: { height: 1, amount: 0 }, mist: { density: 0 },
+});
 export const LOOSE = vary(-1e4, 5, { scale: 2, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
 /** La Campana y las agujas: la misma textura a escala de montaña. */
 export const HORIZON = vary(-1e4, 5, { scale: 46, relief: 0.7, earth: { height: 1, amount: 0 }, mist: { density: 0 } });

@@ -26,6 +26,11 @@ const TAILS = c('#201b30');
 const CLARET = c('#8e2940');
 const PEARL = c('#f2ede2');
 madeOf('cloth', TAILS, CLARET, PEARL);
+const LACQUER = c('#e9e4f2');
+const INK = c('#5a3fd0');
+const RAINCAPE = c('#39346a');
+const CORD = c('#b02b45');
+madeOf('cloth', RAINCAPE, CORD, LACQUER, INK);
 const fine = { bevel: 0.004, crease: 1.2, worn: true };
 
 const WARDROBE: Record<Dress, readonly Piece[]> = {
@@ -112,6 +117,39 @@ const WARDROBE: Record<Dress, readonly Piece[]> = {
       bone: 'pelvis', at: [s * 0.085, 0.07, -0.115], rot: [0.1, 0, s * 0.05], sway: 0.35,
       geo: () => new Geo(fine).shell([[0.085, 0], [0.1, -0.2], [0.09, -0.44], [0.03, -0.6]], 12, TAILS, { folds: 2, depth: 0.05 }, { scale: [1, 1, 0.34] }).box(0.12, 0.4, 0.008, CLARET, { at: [0, -0.23, 0.032] }).ico(0.014, 1, PAL.gold, { at: [0, -0.02, -0.04] }).build(true),
     })),
+  ],
+  /** La mitad de la cara del Oni, una esclavina para la lluvia y su cordón. */
+  mascara: [
+    {
+      bone: 'head', at: [0, 0.03, 0.02],
+      geo: () => {
+        const g = new Geo(fine).shell([[0.03, 0.12], [0.1, 0.09], [0.118, 0.02], [0.1, -0.05], [0.05, -0.1]], 22, LACQUER, {}, { at: [-0.012, 0, 0.012], scale: [1.02, 1, 1.1], glow: 0.22 });
+        // Solo la mitad derecha: la otra se la queda ella.
+        const p = g.build(true);
+        const [pos, idx] = [p.getAttribute('position'), [] as number[]];
+        for (let i = 0; i < pos.count; i += 3) if ([0, 1, 2].every((k) => pos.getX(i + k) < 0.004 && pos.getZ(i + k) > -0.012)) idx.push(i, i + 1, i + 2);
+        p.setIndex(idx);
+        return p;
+      },
+    },
+    {
+      bone: 'head', at: [0, 0.03, 0.02],
+      geo: () => {
+        const g = new Geo(fine).cone(0.026, 0.17, 9, INK, { at: [-0.062, 0.135, 0.075], rot: [-0.25, 0, 0.34] }).torus(0.03, 0.009, 14, INK, { at: [-0.062, 0.062, 0.09], rot: [Math.PI / 2 - 0.3, 0, 0.3] });
+        g.box(0.07, 0.014, 0.014, INK, { at: [-0.05, 0.045, 0.125], rot: [0, -0.4, -0.35] }).box(0.04, 0.012, 0.012, PAL.gold, { at: [-0.05, 0.018, 0.127], rot: [0, -0.4, -0.2], glow: 1.4 });
+        g.cone(0.009, 0.05, 6, PAL.gold, { at: [-0.03, -0.052, 0.12], rot: [0.1, 0, 0] });
+        for (const y of [-0.02, -0.036]) g.box(0.05, 0.006, 0.01, INK, { at: [-0.075, y, 0.105], rot: [0, -0.7, 0.2] });
+        return g.torus(0.121, 0.006, 26, CORD, { at: [0, 0.03, -0.005], rot: [Math.PI / 2 - 0.12, 0, 0], scale: [1, 1.08, 1] }).build(true);
+      },
+    },
+    {
+      bone: 'chest', at: [0, 0.5, -0.01], sway: 0.12,
+      geo: () => new Geo(fine).shell([[0.09, 0.05], [0.2, 0.02], [0.33, -0.08], [0.375, -0.26]], 22, RAINCAPE, { folds: 9, depth: 0.07 }, { scale: [1.04, 1, 0.74] }).torus(0.088, 0.017, 20, INK, { at: [0, 0.045, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 0.86, 1] }).ico(0.02, 1, PAL.gold, { at: [0, 0.02, 0.165] }).build(true),
+    },
+    {
+      bone: 'pelvis', at: [0.12, 0.05, 0.08], rot: [0, 0.6, 0], sway: 0.4,
+      geo: () => new Geo(fine).torus(0.03, 0.008, 12, CORD).box(0.012, 0.24, 0.012, CORD, { at: [-0.012, -0.15, 0] }).box(0.012, 0.2, 0.012, CORD, { at: [0.012, -0.13, 0.004] }).ico(0.016, 1, PAL.gold, { at: [-0.012, -0.28, 0] }).ico(0.016, 1, PAL.gold, { at: [0.012, -0.24, 0.004] }).build(true),
+    },
   ],
 };
 

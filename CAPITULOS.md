@@ -61,7 +61,7 @@ mecánicas.
 - [x] 1. Mario — hecho y publicado
 - [x] 2. Pano — hecho y publicado
 - [x] 3. Yugen — hecho y publicado
-- [ ] 4. Ina
+- [x] 4. Ina — hecho y publicado
 - [ ] 5. La Tañedora
 
 ## Apuntes y simplificaciones
@@ -72,3 +72,6 @@ mecánicas.
 - Pano: los compañeros no pelean ni se mueven solos; ayudan desde los balcones (foco, barriles y losas).
 - Yugen: el público no se mueve ni pelea; es atrezo. En el silencio se callan de verdad la música, la sala y los avisos de los
   enemigos; de lo propio queda un roce. La nota larga sobre el Director devuelve el sonido 11 segundos.
+- Ina: esperar sin atacar llena el «temple»; con él lleno, el rival que falla queda abierto y la respuesta duele de verdad.
+  Tirar de la cuerda no trae al Oni: solo cura. El Oni copia la clase del último ataque (corte, disparo, salto), no el golpe
+  exacto. Los cuatro duelos de la plaza se juegan en cualquier orden. Las calles laterales son fachada.

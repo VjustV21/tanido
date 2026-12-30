@@ -22,6 +22,13 @@ export class DuelMind {
   private wait = ticks(900);
   private side: 1 | -1 = 1;
   hopYaw = 0;
+  /** Lo que quiere hacer ahora, si alguien se lo dicta. */
+  want: string | null = null;
+  /** Lo siguiente, enseguida. */
+  hasten(n: number, what: string | null): void {
+    this.wait = n;
+    this.want = what;
+  }
 
   rest(e: Enemy): void {
     const [a, b] = REST[Math.min(this.phase, REST.length) - 1]!;
@@ -79,6 +86,15 @@ export class DuelMind {
 
   private choose(e: Enemy, d: number): EnemyAttackDef | null {
     const { rng } = e.sim;
+    const asked = this.want !== null && e.def.attacks.find((a) => a.id === this.want);
+    if (asked) {
+      // Si le falta sitio, lo busca: acercándose, o con otra cosa.
+      if (d > asked.range) return null;
+      if (d >= (asked.minRange ?? 0)) {
+        this.want = null;
+        return asked;
+      }
+    }
     const known = e.def.attacks.filter((a) => {
       const [from, to] = a.phase ?? [1, 9];
       if (this.hurl) return (a.shot !== undefined || a.rain !== undefined) && this.phase >= from && this.phase <= to;

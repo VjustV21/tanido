@@ -99,6 +99,25 @@ export const KATANA_CLIPS: Record<string, Clip> = {
     [2.4, 'out', { az: -112, el: 14, cw: -36, hy: -0.14, hp: 8 }],
     [3, 'io', { az: -100, el: 4, hw: -12, cw: -18, kw: 26, reach: 0.44, hy: -0.04, hp: 3, rz: -0.2, fz: 0.24 }],
   ),
+  // Una línea, y quieta: lo demás lo ponen los brazos de él.
+  kcuatro: clip(
+    [0, 'lin', { ...COIL, hp: 16, hy: -0.2, hw: 20, cw: 28 }],
+    [1, 'in', { ...OPEN, az: 40, el: 2, hw: 0, cw: 4, cp: 12, hp: 14, hy: -0.24, fz: 0.54, rz: -0.56, kw: -4 }],
+    [1.17, 'lin', { az: -92, el: 4, hw: -16, cw: -30, kw: 40, hy: -0.24 }],
+    [1.35, 'out', { az: -104, el: 8, cw: -34, hy: -0.2 }],
+    [2, 'io', { az: -108, el: -20, hw: -10, cw: -20, cp: 4, hp: 6, hy: -0.12, kw: 20, kp: -14, reach: 0.42 }],
+    [3, 'io', HOME],
+  ),
+  // El pacto: la hoja delante, el filo hacia ella; baja muy despacio hasta la boca de la vaina, a la vez que las otras cuatro.
+  kpacto: clip(
+    [0, 'lin', { ...HOME, ...OPEN, az: 20, el: 10, cp: 2 }],
+    [0.6, 'io', { ...FEET, az: 64, el: 34, hw: 4, cw: 8, cp: 0, hp: 1, hy: -0.02, reach: 0.52, gx: 0.02, gy: -0.1, gz: 0.08, kw: -8 }],
+    [1, 'io', { az: 74, el: 28, cw: 10, kp: 2 }],
+    [1.4, 'io', { az: 92, el: 14, cw: 14, hw: 8, reach: 0.44, gy: -0.18, kp: 6 }],
+    [1.8, 'io', { ...COIL, hy: -0.04, cp: 6, hp: 3, kw: -18, kp: 8 }],
+    [2, 'io', { ...COIL, hy: -0.02, cp: 3, hp: 2, kw: -10, kp: 4 }],
+    [3, 'io', HOME],
+  ),
   kcontra: clip(
     [0, 'lin', { ...COIL, hw: 20, cw: 30, kw: -46 }],
     [0.6, 'out', { hy: -0.18, cp: 14, hw: 24, cw: 34, kw: -52 }],

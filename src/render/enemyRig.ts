@@ -19,6 +19,7 @@ import { cached } from './geo';
 import { ARM, VARIANTS, VARIED, buildParts, type PartKey } from './enemyParts';
 import type { MineRun } from '../sim/chapters/mina';
 import { DirectorRig } from './chapters/director';
+import { OniRig } from './chapters/oni';
 import { DerrumbeRig } from './chapters/derrumbe';
 import { MarquesaRig } from './chapters/marquesa';
 import { wornMaterial } from './world/material';
@@ -53,6 +54,11 @@ const BODIES: Partial<Record<EnemyId, Body>> = {
   acomodador: { robe: 'acoRobe', torso: 'acoTorso', mask: 'acoMask', waist: 0.94, neck: 0.44, size: 1.08, tool: 'linterna', light: 0.32 },
   figurin: { robe: 'figRobe', torso: 'figTorso', mask: 'figMask', waist: 0.98, neck: 0.4, size: 1.05, tool: 'estoque', light: 0.5 },
   tramoyista: { robe: 'traRobe', torso: 'traTorso', mask: 'traMask', waist: 0.9, neck: 0.46, size: 1.48, tool: 'traFist', hand: 'traFist', light: 0.32 },
+  sereno: { robe: 'serRobe', torso: 'serTorso', mask: 'serMask', waist: 0.94, neck: 0.44, size: 1.3, tool: 'chuzo', both: true, light: 0.34 },
+  esgrimista: { robe: 'esgRobe', torso: 'esgTorso', mask: 'esgMask', waist: 0.98, neck: 0.42, size: 1.1, tool: 'florete', hand: 'guante', light: 0.24 },
+  crupier: { robe: 'cruRobe', torso: 'cruTorso', mask: 'cruMask', waist: 0.96, neck: 0.44, size: 1.16, tool: 'mazo', hand: 'guante', light: 0.26 },
+  portero: { robe: 'porRobe', torso: 'porTorso', mask: 'porMask', waist: 0.94, neck: 0.48, size: 1.42, tool: 'guanton', hand: 'guanton', light: 0.5 },
+  sombra: { robe: 'somRobe', torso: 'somTorso', mask: 'somMask', waist: 0.94, neck: 0.4, size: 1.04, tool: 'daga', hand: 'daga', light: 0.26 },
   madre: { robe: 'madRobe', torso: 'madTorso', mask: 'madMask', waist: 1.12, neck: 0.5, size: 1.5, tool: 'ladle', hand: 'madHand', both: true, light: 0.5 },
 };
 
@@ -158,6 +164,51 @@ const ACTS: Record<string, Act> = {
     end: { pitch: 30, twist: 50, sink: 0.12, r: [0.2, 0.9, 0.9], l: [0.6, 0.9, 0.1] },
   },
 };
+/** Esgrima: el cuerpo de perfil, la izquierda atrás y todo en la punta. */
+const LUNGE: Act = {
+  wind: { pitch: -4, twist: -52, sink: 0.06, r: [-0.5, 1.25, -0.2], l: [0.4, 1.5, -0.5] },
+  coil: { pitch: -8, twist: -72, sink: 0.16, r: [-0.46, 1.3, -0.45], l: [0.42, 1.65, -0.5] },
+  hit: { pitch: 20, twist: -30, sink: 0.24, r: [-0.05, 1.2, 1.12], l: [0.5, 0.9, -0.7] },
+  end: { pitch: 22, twist: -26, sink: 0.26, r: [0, 1.15, 1.14], l: [0.5, 0.85, -0.7] },
+};
+const FLICK: Act = {
+  wind: { pitch: -2, twist: 26, sink: 0.08, r: [0.35, 1.5, 0.2], l: [0.45, 1.3, -0.5] },
+  coil: { pitch: -6, twist: 44, sink: 0.12, r: [0.45, 1.65, 0], l: [0.45, 1.4, -0.5] },
+  hit: { pitch: 14, twist: -10, sink: 0.16, r: [0, 1.2, 1.05], l: [0.5, 1, -0.6] },
+  end: { pitch: 16, twist: -34, sink: 0.16, r: [-0.5, 1, 0.8], l: [0.5, 1, -0.6] },
+};
+/** Una carta sale de la muñeca, con el brazo estirado. */
+const DEAL: Act = {
+  wind: { pitch: -4, twist: 24, r: [0.25, 1.25, 0.25], l: [0.35, 0.95, 0.4] },
+  coil: { pitch: -8, twist: 42, r: [0.38, 1.35, 0.05], l: [0.35, 0.95, 0.4] },
+  hit: { pitch: 8, twist: -16, r: [-0.35, 1.25, 0.98], l: [0.35, 1, 0.3] },
+  end: { pitch: 8, twist: -26, r: [-0.55, 1.2, 0.85], l: [0.35, 1, 0.3] },
+};
+const SPREAD: Act = {
+  wind: { pitch: -8, r: [-0.2, 1.1, 0.35], l: [0.2, 1.1, 0.35] },
+  coil: { pitch: -16, sink: -0.05, r: [-0.06, 1.35, 0.3], l: [0.06, 1.35, 0.3] },
+  hit: { pitch: 12, r: [-0.75, 1.3, 0.65], l: [0.75, 1.3, 0.65] },
+  end: { pitch: 14, r: [-0.95, 1.2, 0.35], l: [0.95, 1.2, 0.35] },
+};
+/** Dos hojas: una entra, la otra ya viene. */
+const SLIT: Act = {
+  wind: { pitch: 10, twist: -40, sink: 0.14, r: [-0.7, 1.3, -0.3], l: [0.3, 1, 0.45] },
+  coil: { pitch: 16, twist: -64, sink: 0.24, r: [-0.62, 1.45, -0.5], l: [0.25, 1, 0.5] },
+  hit: { pitch: 26, twist: 16, sink: 0.18, r: [-0.05, 1.05, 0.95], l: [0.6, 0.9, -0.2] },
+  end: { pitch: 28, twist: 50, sink: 0.18, r: [0.5, 0.9, 0.7], l: [0.6, 0.9, -0.4] },
+};
+const SLIT2: Act = {
+  wind: { pitch: 10, twist: 40, sink: 0.14, r: [-0.3, 1, 0.45], l: [0.7, 1.3, -0.3] },
+  coil: { pitch: 16, twist: 66, sink: 0.24, r: [-0.25, 1, 0.5], l: [0.62, 1.45, -0.5] },
+  hit: { pitch: 28, twist: -16, sink: 0.2, r: [-0.6, 0.9, -0.2], l: [0.05, 1.05, 0.95] },
+  end: { pitch: 30, twist: -54, sink: 0.2, r: [-0.6, 0.9, -0.4], l: [-0.5, 0.9, 0.7] },
+};
+/** El amago lo enseña todo de golpe: demasiado. */
+const LIE: Act = {
+  wind: { pitch: -20, twist: -60, sink: -0.06, r: [-0.7, 2, -0.3], l: [0.7, 1.9, -0.2] },
+  coil: { pitch: -24, twist: -70, sink: -0.06, r: [-0.7, 2.05, -0.4], l: [0.7, 1.95, -0.3] },
+  hit: SLIT.hit, end: SLIT.end,
+};
 /** Golpes de la pértiga. El de arriba siempre cierra la frase: es el que se hace esperar. */
 const CROSS: Act = {
   wind: { pitch: -6, twist: -58, r: [-0.75, 1.2, -0.3], l: [0, 1, 0] },
@@ -206,6 +257,11 @@ const CALL: Act = {
   end: { pitch: -10, r: [-0.4, 1.8, 0.3], l: [0, 1, 0] },
 };
 const DUEL: Record<string, readonly Act[]> = {
+  pertiga: [ACTS['mazazo']!], ronda: [CROSS, BACK], chuzo: [THRUST],
+  estocada: [LUNGE], doblete: [FLICK, LUNGE], triplete: [FLICK, LUNGE, FLICK], fondo: [LUNGE],
+  reparto: [DEAL, DEAL, DEAL], color: [SPREAD], corte: [SLIT], farol: [ACTS['hundir']!],
+  portazo: [ACTS['hundir']!], placaje: [ACTS['carga']!], nombre: [ACTS['mazo']!, ACTS['empellon']!],
+  amago: [LIE], tajo: [SLIT], verdades: [SLIT, SLIT2], espalda: [SLIT2],
   pirueta: [CROSS, BACK], sacos: [CROSS, BACK], bajada: [STOMP],
   cucharon: [CROSS, BACK], hervor: [CROSS, BACK, CROSS, FALL], goteo: [FLING, FLING, FLING], abanico: [FLING, FLING], vertido: [FALL], derrame: [STOMP], abrazo: [EMBRACE], lluvia: [CALL],
   maitines: [FALL], vaiven: [CROSS, BACK, FALL], cuerda: [THRUST], rebato: [STOMP], ras: [STOMP],
@@ -287,6 +343,7 @@ export class EnemyRigs {
   private cat: MarquesaRig | null = null;
   private rubble: DerrumbeRig | null = null;
   private maestro: DirectorRig | null = null;
+  private spirit: OniRig | null = null;
 
   constructor(private readonly scene: Object3D) {
     this.parts = new Batches(scene, cached('enemigos', buildParts), wornMaterial({ rim: 0.8, veil: true, dissolve: true }), 72, true, dissolveShadow());
@@ -411,6 +468,7 @@ export class EnemyRigs {
     this.cat?.flush();
     this.rubble?.flush();
     this.maestro?.flush();
+    this.spirit?.flush();
   }
 
   /** Hasta qué distancia de quien juega caen con peso: la del último que cabe en el cupo. */
@@ -450,6 +508,7 @@ export class EnemyRigs {
     if (e.def.id === 'marquesa') (this.cat ??= new MarquesaRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
     else if (e.def.id === 'derrumbe') (this.rubble ??= new DerrumbeRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
     else if (e.def.id === 'director') (this.maestro ??= new DirectorRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
+    else if (e.def.id === 'oni') (this.spirit ??= new OniRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
     else if (e.def.id === 'polilla') this.moth(e, l, p, yaw, dt, now);
     else if (e.def.brain === 'acoso' || e.def.brain === 'duelo') this.humanoid(e, l, p, yaw, dt, now);
     else if (e.def.brain === 'metronomo') this.metronome(e, l, p, yaw, alpha);
@@ -794,10 +853,10 @@ export class EnemyRigs {
       // El escudo va con la mano izquierda, siempre de cara.
       const reach = e.state === 'ataque' ? hL.z : 0.5;
       this.m2.compose(this.v[3]!.set(hL.x * 0.3, 0.92 + (hL.y - 0.8) * 0.4, 0.2 + reach * 0.62), this.rot(l.pitch * 0.35, l.twist * 0.25, l.roll * 0.5), this.one);
-      this.push('shield', this.m2);
+      this.push(e.def.id === 'portero' ? 'hoja' : 'shield', this.m2);
     }
     // La gota crece en la mano hasta que sale: el anuncio dice qué viene.
-    const shot = e.state === 'ataque' && e.attack?.shot && !body.both ? ticks(e.attack.strikes[0]!.from) : 0;
+    const shot = e.state === 'ataque' && e.attack?.shot && !body.both && !body.tool ? ticks(e.attack.strikes[0]!.from) : 0;
     if (shot && t <= shot) {
       const k = clamp(t / shot, 0, 1);
       this.m.compose(this.v[3]!.copy(hR).setY(hR.y + 0.24), this.q.identity(), this.v[4]!.setScalar(0.3 + k * 0.95));
@@ -911,6 +970,14 @@ export class EnemyRigs {
       f.b = d.friendly ? 1.1 : 0.02;
       f.boost = 1.4;
       this.v[0]!.set(lerp(d.prev.x, d.pos.x, alpha), lerp(d.prev.y, d.pos.y, alpha), lerp(d.prev.z, d.pos.z, alpha));
+      const of = d.owner.def.id;
+      if (of === 'crupier' || of === 'oni') {
+        // Naipe que gira de plano, o bala con su cola.
+        const heading = Math.atan2(d.vel.x, d.vel.z) / RAD;
+        f.boost = 0.7;
+        this.parts.push(of === 'oni' ? 'balin' : 'naipe', this.m.compose(this.v[0]!, of === 'oni' ? this.rot(0, heading, 0) : this.rot(90, now * 900 + d.id * 40, 0), this.v[1]!.setScalar(1.15)), f);
+        continue;
+      }
       const k = 1.1 + Math.sin(now * 30 + d.id) * 0.1;
       this.parts.push('drop', this.m.compose(this.v[0]!, this.rot(now * 500, now * 300, 0), this.v[1]!.set(k, k, k)), f);
     }

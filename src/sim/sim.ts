@@ -216,6 +216,7 @@ export class Simulation {
 
   toggleRepique(): void {
     const p = this.player;
+    if (this.region?.own?.burst?.()) return;
     if (this.character.bear) return this.bear.start();
     if (this.character.oni) return this.oni.start();
     if (this.character.rain) return this.rain.start();

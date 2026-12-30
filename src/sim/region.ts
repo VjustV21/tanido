@@ -374,7 +374,7 @@ export class RegionRun {
     const { sim } = this;
     if (f.asleep) {
       if (!this.within(f.def.zone, f.def.zone.r)) return;
-      sim.summon(f.asleep, f.def.zone);
+      this.call(f.asleep, f.def);
       f.asleep = null;
       f.away = 0;
       return;
@@ -382,7 +382,7 @@ export class RegionRun {
     f.away = this.within(f.def.zone, f.def.zone.r + 14) ? 0 : f.away + 1;
     if (f.away > GIVE_UP) return this.lull(f);
     if (f.wait > 0) {
-      if (--f.wait === 0) sim.summon(f.def.waves[++f.wave]!, f.def.zone);
+      if (--f.wait === 0) this.call(f.def.waves[++f.wave]!, f.def);
       return;
     }
     if (sim.hostiles > 0) return;
@@ -396,6 +396,14 @@ export class RegionRun {
     sim.emit({ type: 'progress' });
   }
 
+  /** Salen los de la tanda: alrededor o, en un duelo, en su sitio. */
+  private call(squad: Squad, { at, zone }: Encounter): void {
+    const { sim } = this;
+    if (!at) return sim.summon(squad, zone);
+    const p = v3(at.x, at.y, at.z);
+    sim.spawn(Object.keys(squad)[0] as HostileId, p, at.yaw, null, false, zone);
+    sim.emit({ type: 'spawn', pos: p });
+  }
   /** Se aleja: los que quedan se apagan sin contar como vencidos. */
   private lull(f: Fight): void {
     const left: Squad = {};

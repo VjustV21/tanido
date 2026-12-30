@@ -4,6 +4,7 @@ import type { LevelDef, RegionDef } from '../../sim/level/types';
 import type { Simulation } from '../../sim/sim';
 import type { Stage } from '../scenery';
 import { MinaScenery } from './mina';
+import { RondaScenery } from './ronda';
 import { TeatroScenery } from './teatro';
 import { TejadosScenery } from './tejados';
 
@@ -12,5 +13,6 @@ const STAGES: Readonly<Record<ChapterId, new (scene: Scene, level: LevelDef, reg
   tejados: TejadosScenery,
   mina: MinaScenery,
   teatro: TeatroScenery,
+  ronda: RondaScenery,
 };
 export const chapterStage = (id: ChapterId, scene: Scene, sim: Simulation): Stage => new STAGES[id](scene, sim.level, sim.region!.def, sim);

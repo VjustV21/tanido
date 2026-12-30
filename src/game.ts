@@ -911,6 +911,7 @@ export class Game {
     focus.value.copy(rig.root).setY(rig.root.y + 1.2);
     this.audio.setCombat(rank, sim.hostiles > 0, ringing);
     const boss = sim.region?.boss;
+    this.audio.dry = !!sim.region?.progress.done;
     if (sim.region) this.audio.setScene(boss?.active && boss.stage !== 'remate' ? 'jefe' : 'paseo', sim.region.def.id);
     this.performer.update(p, { alpha, dt, sdt, rank, ringing, enemies: sim.enemies, drawn: this.enemies.drawn });
     const { clock } = this.performer;

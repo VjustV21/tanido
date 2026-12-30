@@ -39,7 +39,7 @@ export interface Zone extends Vec3 {
   r: number;
 }
 
-export type MoverLook = 'puerta' | 'escombro' | 'tablon' | 'toldo' | 'portillo' | 'roca' | 'losa' | 'tarima' | 'nube' | 'ola' | 'luz' | 'telon';
+export type MoverLook = 'puerta' | 'escombro' | 'tablon' | 'toldo' | 'portillo' | 'roca' | 'losa' | 'tarima' | 'nube' | 'ola' | 'luz' | 'telon' | 'verja' | 'persiana' | 'niebla';
 /** Sólido que se mueve entre dos sitios: puerta, escalón detenido en el aire, puente. */
 export interface Mover {
   id: string;
@@ -58,6 +58,8 @@ export interface Encounter {
   zone: Zone;
   /** Tandas: la siguiente llega al caer la anterior. */
   waves: readonly Squad[];
+  /** Dónde sale, si es uno solo. */
+  at?: Spot;
   /** Radio al que se despierta. Sin él, lo despierta su campana. */
   wake?: number;
   /** Puertas que se cierran mientras dura. */
@@ -165,6 +167,8 @@ export interface BossDef {
   entries: readonly Spot[];
   /** Puertas que se cierran mientras dura y, si hay `seals`, hasta que suenen esas campanas. */
   gates: readonly string[];
+  /** No aparece hasta haber vencido estos encuentros. */
+  after?: readonly string[];
   seals?: readonly string[];
   /** Se mueven al vencerlo. */
   moves: readonly string[];

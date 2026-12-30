@@ -67,6 +67,7 @@ export class BossRun {
     switch (this.stage) {
       case 'dormido': {
         const z = this.zone;
+        if (this.def.after?.some((id) => !this.run.progress.cleared.includes(id))) break;
         if (p.alive && p.grounded && Math.abs(p.pos.y - z.y) < 2 && distXZ(p.pos, z) < z.r - 1) this.go('entrada');
         break;
       }

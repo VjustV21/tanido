@@ -28,7 +28,7 @@ const GLASS = `varying vec4 vC; varying vec2 vUv; void main(){ gl_FragColor = ve
 const CAP = { cuts: 72, shots: 28, shells: 36, marks: 160 } as const;
 /** Tajos que van más lejos que la hoja: cuánto y en qué plano (0 tumbado, 1 de pie). */
 const FAR: Readonly<Record<string, readonly (readonly [length: number, plane: number] | null)[]>> = {
-  kh1: [[5.6, 0]], klh: [null, [4.6, 1]], kplunge_land: [[4.6, 1]], kcontra: [[4.4, 0]], kraf: [null, null, null, null, [3.6, 1]],
+  kh1: [[5.6, 0]], kcuatro: [[6, 0], null, null], klh: [null, [4.6, 1]], kplunge_land: [[4.6, 1]], kcontra: [[4.4, 0]], kraf: [null, null, null, null, [3.6, 1]],
 };
 
 /** Un tajo de luz: una aguja que se abre y se apaga. */
@@ -284,7 +284,7 @@ export class InaFlair implements Flair {
     if (p.attackSerial !== this.serial) (this.serial = p.attackSerial), (this.fired = 0);
     const next = def.hits[this.fired];
     if (!next || p.fsm.t <= ticks(next.from ?? def.startup)) return;
-    if (def.weapon === 'penultima' && p.sim.oni.on) this.oni?.swing();
+    if (def.weapon === 'penultima' && (p.sim.oni.on || (def.id === 'kcuatro' && this.fired))) this.oni?.swing();
     const far = FAR[def.id]?.[this.fired];
     this.fired++;
     if (!far) return;
@@ -312,7 +312,10 @@ export class InaFlair implements Flair {
         this.fx.particles.add('ring', this.a, { color: VIOLET, size: 5 * (1.1 - this.rising), grow: -0.7, max: 0.3, alpha: 0.45 });
       }
     }
-    const on = p.sim.oni.out || this.rising > 0.22;
+    // Tras el pacto, también asoma lo que dura un golpe.
+    const lent = p.state === 'ataque' && p.attack?.id === 'kcuatro';
+    if (lent && this.oni && this.oni.k < 0.5) this.oni.k = 0.5;
+    const on = p.sim.oni.out || this.rising > 0.22 || lent;
     // En la partida se modela al entrar, para que la aparición no dé un tirón; en los menús, solo si se enseña.
     if ((on || f.enemies !== undefined) && !this.oni) this.oni = new SpiritOni(this.scene);
     this.oni?.update(p, rig, on, f, this.arcs, { edge: SILVER, glow: DEEP });

@@ -175,6 +175,8 @@ export type SimEvent =
   | { type: 'lair'; pos: Vec3; what: 'esconde' | 'gruñe' | 'foco' | 'brota' }
   /** Algo del teatro oye su nota, o una que no es la suya (`sordo`); se enciende un foco; un contrapeso se suelta y cae. */
   | { type: 'cue'; id: string; voice: 'clara' | 'grave' | 'larga'; what: 'toca' | 'despierta' | 'duerme' | 'sordo' | 'foco' | 'suelta' | 'cae'; pos: Vec3 }
+  /** Ina en un duelo: temple lleno, el rival falla, responde, pega con prisa, le amagan, llama a quien no viene; o da la hora (`n`, cuántas). */
+  | { type: 'temple'; what: 'lleno' | 'hueco' | 'respuesta' | 'prisa' | 'amago' | 'nadie' | 'hora'; pos: Vec3; n: number }
   /** El Director se lleva el sonido de la sala, o se le escapa. */
   | { type: 'hush'; on: boolean; pos: Vec3 }
   /** Hay algo nuevo que guardar. */

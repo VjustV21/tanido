@@ -229,6 +229,7 @@ export class AudioEngine {
     this.scene = scene;
     if (place !== 'teatro') this.mute(false);
     this.place = place;
+    if (place === 'ronda' && this.ctx && !this.pouring) this.pour();
     // La música de un capítulo se prepara al entrar en él.
     const own = CHAPTER_SCORES[place];
     if (own && this.ctx && !this.places.has(place)) this.places.set(place, { walk: this.score(own.walk), duel: this.score(own.duel), ...(own.fight && { fight: this.score(own.fight) }) });
@@ -293,6 +294,18 @@ export class AudioEngine {
   }
 
   /** Fondo: quinta grave que respira y campanas lejanas. La música de combate va encima. */
+  /** Si ya ha dejado de llover en la ronda. Lo dice el juego al entrar. */
+  dry = false;
+  private pouring = false;
+  /** La lluvia de la ronda: tramos que se solapan. Bajo techo suena lejos. */
+  private pour(): void {
+    this.pouring = this.place === 'ronda';
+    if (!this.pouring) return;
+    const { x, z } = this.listener;
+    const roof = x > 25.4 || (x > 5 && z < -117.4);
+    if (this.ctx?.state === 'running' && !this.dry) this.playRaw('lluvia', roof ? 0.16 : 0.5, roof ? 0.55 : 0.95 + Math.random() * 0.1, (Math.random() - 0.5) * 0.8, this.ambientBus);
+    window.setTimeout(() => this.pour(), roof ? 3300 : 1750);
+  }
   private drone(ctx: AudioContext): void {
     const out = ctx.createGain();
     out.gain.value = 0.11;
@@ -1104,6 +1117,37 @@ export class AudioEngine {
           if (Math.random() < 0.4) this.play('cruje', { at: e.pos, gain: 1.2 });
         }
         break;
+      case 'temple':
+        switch (e.what) {
+          case 'lleno':
+            this.play('temple', { gain: 0.9 });
+            break;
+          case 'hueco':
+            this.play('falla', { at: e.pos, gain: 1.4 });
+            this.play('mClave', { gain: 1.3, rate: 0.8, delay: 0.05 });
+            break;
+          case 'respuesta':
+            this.play('mShami', { gain: 1.8, rate: 0.6675 });
+            this.play('mShami', { gain: 1.3, rate: 1, delay: 0.02 });
+            this.play('filo', { at: e.pos, gain: 1.3, rate: 0.9 });
+            this.play('mTimbal', { gain: 0.9, rate: 0.8 });
+            break;
+          case 'prisa':
+            this.play('mClave', { gain: 0.8, rate: 0.5 });
+            break;
+          case 'amago':
+            this.play('mClave', { at: e.pos, gain: 0.9, rate: 1.5 });
+            break;
+          case 'nadie':
+            // La campanilla de llamar, y nadie al otro lado.
+            for (let i = 0; i < 3; i++) this.play('glass', { gain: 0.5 - i * 0.12, rate: 0.8, delay: i * 0.22 });
+            this.play('falla', { gain: 0.9, rate: 0.6, delay: 0.7 });
+            break;
+          case 'hora':
+            this.duck('definitiva', 0.4);
+            for (let i = 0; i < Math.min(3, e.n); i++) this.play('hora', { gain: 1, rate: 1, delay: 0.5 + i * 1.15 });
+        }
+        break;
       case 'cue': {
         const { voice, what } = e;
         if (what === 'despierta') {
@@ -1185,6 +1229,13 @@ export class AudioEngine {
           this.play('mTimbal', { gain: 1.5, delay: 0.95, rate: 0.8 });
           break;
         }
+        if (this.place === 'ronda') {
+          // Las doce, deprisa, y una sola cuerda.
+          for (let i = 0; i < 4; i++) this.play('hora', { gain: 1.1 - i * 0.1, delay: i * 0.55 });
+          this.play('mShami', { gain: 2, rate: 0.6675, delay: 2.3 });
+          this.play('horn', { rate: 0.5, gain: 0.7, delay: 0.4 });
+          break;
+        }
         if (this.place === 'mina') {
           this.play('entrañas', { gain: 1.8, rate: 0.75 });
           this.play('collapse', { delay: 0.5 });
@@ -1213,6 +1264,13 @@ export class AudioEngine {
           for (const [i, r] of [0.5, 0.594, 0.667, 0.5].entries()) this.play('mPiano', { gain: 0.6, rate: r, delay: 0.7 + i * 1.3 });
           for (const r of [0.75, 0.944]) this.play('mPiano', { gain: 0.45, rate: r, delay: 4.7 });
           this.play('mClave', { gain: 0.5, delay: 7.4, rate: 0.5 });
+          break;
+        }
+        if (e.tender && this.place === 'ronda') {
+          // Cuatro notas muy separadas; el resto lo pone la vaina. Después, la una.
+          for (const [i, r] of [1, 1.06, 1, 0.75].entries()) this.play('mShami', { gain: 1.1, rate: r * 0.75, delay: 0.5 + i * 1.05 });
+          this.play('temple', { gain: 1, delay: 5.15 });
+          this.play('hora', { gain: 1.2, delay: 6.6 });
           break;
         }
         if (e.tender && this.place === 'mina') {

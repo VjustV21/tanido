@@ -190,6 +190,7 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('krelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
     { name: nm('kplunge'), ...keys(['heavy'], { air: true }), note: 'Cae en vertical y parte el suelo en línea.' },
     { name: nm('kdodge'), ...keys(['dodge', 'light']), note: 'Corte largo al salir de la esquiva.' },
+    { name: nm('kcuatro'), ...keys(['dodge', 'heavy']), won: 'ronda', note: 'Al salir de una esquiva. Una línea de Ina y dos tajos más que pone el Oni, a todo el corro.' },
     { name: nm('kcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
   ],
   ultima: [

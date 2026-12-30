@@ -779,6 +779,31 @@ export const SOUNDS = {
       return s * k ** 2.4 * (t < 0.7 ? 1 : Math.exp(-(t - 0.7) * 70));
     };
   }),
+  // --- La ronda.
+  /** El temple se cierra: el borde de una copa, y silencio. */
+  temple: def(0.7, 0.4, 0.01, 0.3, () => (t) => (Math.sin(TAU * 988 * t) + Math.sin(TAU * 1481 * t) * 0.4) * Math.min(1, t * 22) * Math.exp(-t * 7)),
+  /** Falla, y se nota: el aire que deja. */
+  falla: def(0.5, 0.6, 0.05, 0.12, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.14 + t * 0.3, n()) * Math.sin(Math.min(1, t / 0.4) * Math.PI) * 2 + Math.sin(TAU * 494 * t) * env(Math.max(0, t - 0.06), 0.004, 0.14) * 0.35;
+  }),
+  /** Una campanada de torre, vieja y lejana. */
+  hora: def(4.5, 0.8, 0.01, 0.7, () => {
+    const b = bell(131, 1.5);
+    return (t, n) => b(t) + n() * env(t, 0.0006, 0.02) * 0.4;
+  }),
+  /** Dos segundos de lluvia en la calle; se encadenan. */
+  lluvia: def(2.4, 0.5, 0.05, 0.2, () => {
+    const [lo, hi] = [lowNoise(), lowNoise()];
+    let drop = 0;
+    let pitch = 0;
+    return (t, n) => {
+      const x = n();
+      if (n() > 0.9992) (drop = 1), (pitch = 700 + 900 * Math.abs(n()));
+      drop *= 0.996;
+      return (hi(0.55, x) * 0.5 + lo(0.06, x) * 1.6 + Math.sin(TAU * pitch * t) * drop * 0.22) * Math.min(1, t * 2.4, (2.4 - t) * 2.4);
+    };
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

@@ -4,7 +4,7 @@ import type { AttackDef, HitWindow } from './types';
  * Movimientos que no trae el arma: se ganan en los capítulos de personaje, o solo salen en ellos.
  * Van aparte para que las armas, su ficha y su equilibrio sigan siendo los de siempre.
  */
-export type SkillId = 'ovillo' | 'barreno' | 'coda';
+export type SkillId = 'ovillo' | 'barreno' | 'coda' | 'cuatro';
 
 /** Lo que hace el ovillo a cada Mudo que arrolla. */
 export const OVILLO: HitWindow = {
@@ -70,6 +70,30 @@ const list: readonly AttackDef[] = [
     cancel: { attack: 7000, jump: 7000, parry: 7000, move: 7000 },
     next: {},
     armor: true,
+  },
+  {
+    // Una línea con la katana; las otras dos las ponen los brazos de él.
+    id: 'kcuatro', name: 'A cuatro manos', weapon: 'penultima', step: 2,
+    startup: 210, active: 420, recovery: 360,
+    hits: [
+      { shape: { kind: 'box', half: [0.7, 1.3, 3], offset: [0, 1.2, 3] }, damage: 42, guardDamage: 40, hitstop: 90, power: 'pesado', push: 1, lift: 0, stun: 800, from: 210, to: 280 },
+      { shape: { kind: 'arc', radius: 4.6, halfAngle: 100, y0: -0.6, y1: 3 }, damage: 40, guardDamage: 40, hitstop: 60, power: 'pesado', push: 1, lift: 0, stun: 800, from: 400, to: 460 },
+      { shape: { kind: 'arc', radius: 5, halfAngle: 120, y0: -0.6, y1: 3.2 }, damage: 48, guardDamage: 60, hitstop: 100, power: 'pesado', push: 9, lift: 7, from: 560, to: 630 },
+    ],
+    cancel: { attack: 720, jump: 660, parry: 0, move: 800 },
+    next: { light: 'k3' },
+    lunge: { from: 60, to: 210, dist: 2, magnet: 4.5 },
+    sheathe: 840,
+  },
+  {
+    // El remate del Oni: envainar a la vez.
+    id: 'kpacto', name: 'El pacto', weapon: 'penultima', step: 0,
+    startup: 1400, active: 4400, recovery: 700,
+    hits: [{ shape: { kind: 'sphere', radius: 0, offset: [0, 1, 1] }, damage: 0, guardDamage: 0, hitstop: 0, power: 'ligero', push: 0, lift: 0, from: 99_999, to: 99_999 }],
+    cancel: { attack: 7000, jump: 7000, parry: 7000, move: 7000 },
+    next: {},
+    armor: true,
+    sheathe: 5150,
   },
 ];
 export const PREMIOS: Readonly<Record<string, AttackDef>> = Object.fromEntries(list.map((a) => [a.id, a]));
