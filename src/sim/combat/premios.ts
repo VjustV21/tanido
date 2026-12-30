@@ -4,7 +4,7 @@ import type { AttackDef, HitWindow } from './types';
  * Movimientos que no trae el arma: se ganan en los capítulos de personaje, o solo salen en ellos.
  * Van aparte para que las armas, su ficha y su equilibrio sigan siendo los de siempre.
  */
-export type SkillId = 'ovillo';
+export type SkillId = 'ovillo' | 'barreno';
 
 /** Lo que hace el ovillo a cada Mudo que arrolla. */
 export const OVILLO: HitWindow = {
@@ -27,6 +27,27 @@ const list: readonly AttackDef[] = [
     cancel: { attack: 6000, jump: 6000, parry: 6000, move: 6000 },
     next: {},
     lunge: { from: 0, to: 520, dist: 1.5, magnet: 6 },
+    armor: true,
+  },
+  {
+    // Tres golpes en línea: la grieta corre por el suelo.
+    id: 'pbarreno', name: 'Barreno', weapon: 'pala', step: 2,
+    startup: 330, active: 420, recovery: 420,
+    hits: [2.2, 4.6, 7].map((z, i) => ({
+      shape: { kind: 'box', half: [1.3, 1.2, 1.4], offset: [0, 0.6, z] }, damage: 48 + i * 12, guardDamage: 60, hitstop: i ? 40 : 80, power: 'pesado', push: 4, lift: 7.5 + i, shock: 1.6,
+      from: 330 + i * 140, to: 330 + i * 140 + 90,
+    })),
+    cancel: { attack: 760, jump: 700, parry: 0, move: 900 },
+    next: { heavy: 'ph3', light: 'p3' },
+  },
+  {
+    // El remate del Derrumbe: un solo golpe, donde toca.
+    id: 'pcorazon', name: 'El corazón de la piedra', weapon: 'pala', step: 0,
+    startup: 2300, active: 2000, recovery: 800,
+    hits: [{ shape: { kind: 'sphere', radius: 0, offset: [0, 1, 1] }, damage: 0, guardDamage: 0, hitstop: 0, power: 'ligero', push: 0, lift: 0, from: 99_999, to: 99_999 }],
+    cancel: { attack: 6000, jump: 6000, parry: 6000, move: 6000 },
+    next: {},
+    lunge: { from: 0, to: 620, dist: 1.6, magnet: 6 },
     armor: true,
   },
 ];

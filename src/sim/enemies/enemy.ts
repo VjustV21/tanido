@@ -539,6 +539,11 @@ export class Enemy implements Hurtbox {
     this.stunFor(ticks(this.def.opening ?? 2500));
   }
 
+  /** Deslumbrado, o con todo abierto: se queda sin hacer nada este rato. */
+  daze(n: number): void {
+    if (!this.immune && this.alive && this.state !== 'rendido') this.stunFor(n);
+  }
+
   private stunFor(n: number): void {
     this.interrupt();
     this.stun = n;

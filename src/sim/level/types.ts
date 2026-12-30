@@ -2,6 +2,8 @@ import type { CharacterId } from '../characters';
 import type { Vec3 } from '../../core/math';
 import type { EnemyId, Squad } from '../enemies/defs';
 import type { SimEvent } from '../events';
+import type { Own } from '../chapters/own';
+import type { RegionRun } from '../region';
 
 export type Surface = 'losa' | 'muro' | 'columna' | 'bronce' | 'roca' | 'madera' | 'teja';
 
@@ -37,7 +39,7 @@ export interface Zone extends Vec3 {
   r: number;
 }
 
-export type MoverLook = 'puerta' | 'escombro' | 'tablon' | 'toldo' | 'portillo';
+export type MoverLook = 'puerta' | 'escombro' | 'tablon' | 'toldo' | 'portillo' | 'roca' | 'losa';
 /** Sólido que se mueve entre dos sitios: puerta, escalón detenido en el aire, puente. */
 export interface Mover {
   id: string;
@@ -171,7 +173,7 @@ export interface BossDef {
   /** Vida con la que acaba cada fase menos la última, en parte de la total. Sin decir nada, tres fases: 0,66 y 0,32. */
   floors?: readonly number[];
   /** No se le da un golpe de gracia: se le hace otra cosa, que dura estos ms, y se queda ahí tan tranquilo. `attack`, el gesto. */
-  tender?: { ms: number; attack: string };
+  tender?: { ms: number; attack: string; /** Pero este sí cae, al acabar la escena. */ falls?: boolean };
   /** Conversaciones al entrar, al cambiar de fase, de rodillas y al acabar. */
   talks?: { enter: string; rite: string; kneel: string; end: string };
   /** Consejo con él de rodillas. */
@@ -200,6 +202,9 @@ export interface RegionDef {
   gateras?: readonly Gatera[];
   trail?: Trail;
   talks?: readonly Talk[];
+  /** La mecánica propia, y las conversaciones que empieza ella. */
+  own?: (run: RegionRun) => Own;
+  says?: readonly string[];
   /** Líneas de luz en el suelo: x, y, z de salida; x, z de llegada. */
   clues: readonly (readonly [number, number, number, number, number])[];
   boss: BossDef;

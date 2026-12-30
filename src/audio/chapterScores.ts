@@ -73,4 +73,31 @@ const TEJADOS: PlaceScores = {
   }),
 };
 
-export const CHAPTER_SCORES: Record<string, PlaceScores> = { tejados: TEJADOS };
+// ─── La mina: canto de trabajo ─────────────────────────────────────────────────
+// Re dórico, a compás de pico: uno golpea y los demás tararean. El jefe trae el mismo canto, a hombros.
+const TURNO = [[5, 8, 12], [5, 8, 12], [3, 7, 10], [5, 8, 12], [1, 5, 8], [3, 7, 10], [0, 3, 7], [5, 8, 12]] as const;
+const MINA: PlaceScores = {
+  walk: compose({
+    bpm: 58, bar: 8, beat: 2, chords: TURNO,
+    parts: [[0, 'pico', 'x.....x. x.......', 0.3], [0, 'tarareo', '0.......', 0.32, -1], [0, 'bajo', '0.......', 0.3], [0, 'bombo', 'x.......', 0.34]],
+    tune: { layer: 0, voice: 'tarareo', notes: [[0, 2, 12, 0.3], [0, 6, 15, 0.26], [1, 0, 17, 0.32], [2, 2, 15, 0.3], [2, 6, 10, 0.24], [3, 0, 12, 0.32], [4, 2, 13, 0.3], [4, 6, 17, 0.24], [5, 0, 15, 0.32], [6, 2, 12, 0.28], [6, 6, 10, 0.24], [7, 0, 5, 0.34]] },
+  }),
+  fight: compose({
+    bpm: 112, bar: 12, beat: 3, chords: TURNO,
+    parts: [
+      [0, 'bombo', 'x.....x.....', 0.9], [0, 'pico', '...x.....x..', 0.6], [1, 'bajo', '0..0.00..2.0', 0.85], [2, 'parche', '...x..x.xx.x', 0.6], [2, 'chapa', 'x.xx.xx.xx.x', 0.4],
+      [3, 'cuerda', '0.12.10.12.a', 0.55], [4, 'tarareo', '0.....2.....', 0.6], [4, 'tarareo', '1...........', 0.5], [6, 'campana', '0.....a.....', 0.6], [6, 'pico', 'x.xx.xx.xx.x', 0.5],
+    ],
+    tune: { layer: 5, voice: 'metal', notes: [[0, 0, 17], [0, 6, 20], [1, 0, 24], [1, 9, 22], [2, 0, 22], [2, 6, 19], [3, 0, 17], [4, 0, 20], [4, 6, 17], [5, 0, 19], [5, 6, 22], [6, 0, 24], [6, 6, 19], [7, 0, 17]] },
+  }),
+  duel: compose({
+    bpm: 92, bar: 16, beat: 4, chords: [[5, 8, 12], [5, 8, 12], [1, 5, 8], [3, 7, 10], [5, 8, 12], [-2, 1, 5], [0, 4, 7], [0, 4, 7]],
+    parts: [
+      [0, 'timbal', '0.....0...0.....', 0.9, -1], [0, 'pico', '....x.......x...', 0.8], [1, 'bajo', '0.0...0...0.0...', 1], [2, 'bombo', 'x..x..x.x..x..x.', 0.7], [2, 'parche', '....x.......x.xx', 0.7],
+      [3, 'cuerda', '0.0.1.0.2.0.1.a.', 0.6, -1], [4, 'tarareo', '0.......2.......', 0.8, -1], [4, 'coro', '1...............', 0.7], [6, 'toque', '0...............', 0.9], [6, 'timbal', '..0...0...0.0.00', 0.5],
+    ],
+    tune: { layer: 5, voice: 'metal', notes: [[0, 0, 12], [0, 6, 17], [0, 8, 20], [1, 0, 19], [1, 8, 17], [2, 0, 13], [2, 6, 17], [2, 8, 20], [3, 0, 22], [3, 8, 19], [4, 0, 24], [4, 6, 20], [4, 8, 17], [5, 0, 22], [5, 8, 17], [6, 0, 19], [6, 8, 16], [7, 0, 24], [7, 8, 23]] },
+  }),
+};
+
+export const CHAPTER_SCORES: Record<string, PlaceScores> = { tejados: TEJADOS, mina: MINA };

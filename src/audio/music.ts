@@ -15,6 +15,14 @@ const VOICES: Record<Voice, { sound: SoundName; gain: number }> = {
   fuelle: { sound: 'mFuelle', gain: 0.26 },
   silbo: { sound: 'mSilbo', gain: 0.2 },
   palma: { sound: 'mPalma', gain: 0.3 },
+  pico: { sound: 'mPico', gain: 0.26 },
+  tarareo: { sound: 'mTarareo', gain: 0.3 },
+  piano: { sound: 'mPiano', gain: 0.42 },
+  arco: { sound: 'mArco', gain: 0.2 },
+  shami: { sound: 'mShami', gain: 0.4 },
+  clave: { sound: 'mClave', gain: 0.26 },
+  metal: { sound: 'mMetal', gain: 0.24 },
+  timbal: { sound: 'mTimbal', gain: 0.6 },
 };
 /** Se programa con esta antelación: el reloj del audio no depende de los cuadros. */
 const AHEAD = 0.14;

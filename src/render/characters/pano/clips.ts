@@ -62,6 +62,32 @@ export const PALA_CLIPS: Record<string, Clip> = {
     [2.6, 'io', { az: 60, el: 66, cp: 0, hp: 4, hw: 20, cw: 24, hy: -0.12, hz: 0, kw: -10 }],
     [3, 'io', { az: 80, el: 34, cp: 8, hp: 8, hw: 12, cw: 16, hy: -0.12, ...DONE }],
   ),
+  // Barreno: tres pasos hundiendo la hoja a pisotones; la grieta corre por delante.
+  pbarreno: clip(
+    [0, 'lin', { az: -14, el: 70, hy: -0.12, ...DUG }],
+    [0.4, 'out', { az: -6, el: 128, hy: -0.2, cp: -16, hp: -6, hz: -0.1, reach: 0.5, kp: -4 }],
+    [0.72, 'io', { az: 0, el: 162, cp: -32, hp: -10, hy: 0.14, ry: 0.2, rz: -0.36, fy: 0.3, fz: 0.4, reach: 0.56 }],
+    [1, 'in', { az: 0, el: -40, cp: 38, hp: 28, hy: -0.44, hz: 0.16, ry: 0, fy: 0, fz: 0.62, rz: -0.48, gy: -0.38, kp: -26 }],
+    [1.3, 'lin', { el: -46, cp: 44, hy: -0.5, hz: 0.2 }],
+    [1.45, 'out', { el: -38, cp: 38, hy: -0.44, rz: -0.3, ry: 0.22, hz: 0.26 }],
+    [1.6, 'in', { el: -50, cp: 48, hy: -0.54, rz: -0.1, ry: 0, hz: 0.3 }],
+    [2, 'lin', { el: -50, cp: 46, hy: -0.52 }],
+    [2.5, 'io', { el: -30, cp: 26, hp: 16, hy: -0.32, hz: 0, gy: -0.2, kp: -12 }],
+    [3, 'io', { el: -18, az: -70, cp: 11, hp: 8, hy: -0.14, cw: -16, hw: -12, gy: -0.12, kp: -8, ...DONE }],
+  ),
+  // El corazón de la piedra: respira, levanta despacio y deja caer todo el peso una sola vez.
+  pcorazon: clip(
+    [0, 'lin', { az: -30, el: -10, hy: -0.1, cp: 10, ...DUG }],
+    [0.3, 'io', { az: -8, el: -24, hy: -0.16, cp: 24, hp: 10, gy: -0.1, kp: 14 }],
+    [0.55, 'io', { az: -4, el: 88, hy: -0.08, cp: 0, hp: 0, gy: 0, reach: 0.46, kp: -6 }],
+    [0.86, 'io', { az: 0, el: 160, hy: 0.08, cp: -30, hp: -10, hz: -0.06, reach: 0.56, fz: 0.4, fy: 0.12, kp: -10 }],
+    [0.96, 'lin', { el: 168, cp: -34, hy: 0.1 }],
+    [1, 'in', { az: 0, el: -24, cp: 40, hp: 30, hy: -0.42, hz: 0.18, fy: 0, fz: 0.62, rz: -0.5, gy: -0.36, kp: -30 }],
+    [1.1, 'lin', { el: -32, cp: 48, hp: 34, hy: -0.52, gy: -0.4 }],
+    [1.7, 'out', { el: -30, cp: 44, hy: -0.48, kp: 10 }],
+    [2, 'io', { el: -30, cp: 40, hy: -0.44 }],
+    [3, 'io', { el: -18, az: -40, cp: 12, hp: 8, hy: -0.14, hz: 0, gy: -0.12, kp: 0, ...DONE }],
+  ),
   // Zanja: una vuelta entera con la hoja a media altura.
   plh: clip(
     [0, 'lin', { az: -70, el: -14, hy: -0.22, cp: 18, ...DUG }],

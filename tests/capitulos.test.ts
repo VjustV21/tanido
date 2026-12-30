@@ -19,7 +19,7 @@ describe.each(CHAPTER_IDS)('capítulo %s', (id) => {
     expect(CHAPTER_IDS.filter((o) => CHAPTERS[o] === CHAPTERS[id])).toEqual([id]);
   });
   it('todo lo que pide de texto está escrito, y todo lo escrito se usa', () => {
-    const asked = new Set<string>([...(def.talks ?? []).map((t) => t.id), ...Object.values(def.boss.talks ?? {})]);
+    const asked = new Set<string>([...(def.talks ?? []).map((t) => t.id), ...(def.says ?? []), ...Object.values(def.boss.talks ?? {})]);
     for (const t of asked) expect(text.talks[t]?.length, `falta la conversación «${t}»`).toBeGreaterThan(0);
     for (const t of Object.keys(text.talks)) expect(asked.has(t), `nadie usa la conversación «${t}»`).toBe(true);
     for (const lines of Object.values(text.talks)) {

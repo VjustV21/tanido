@@ -102,18 +102,14 @@ export class BossRun {
         if (e && this.def.tender) {
           e.face(yawTo(e.pos, p.pos), 2, 1);
           if (this.t < ticks(this.def.tender.ms)) break;
-          e.tame = true;
+          if (this.def.tender.falls) this.fall(e);
+          else e.tame = true;
           this.go('vencido');
           this.talk('end');
           break;
         }
         if (e && this.t === DYING) {
-          this.enemy = null;
-          sim.rings.items.length = 0;
-          e.die(yawTo(p.pos, e.pos));
-          for (let i = 0; i < 4; i++) sim.debris.burst(e.pos, (i * Math.PI) / 2, 9, ['bronce', 'bronce', 'tela', 'bronce', 'cera']);
-          sim.slow(0.2, 26);
-          sim.emit({ type: 'crash', pos: v3(e.pos.x, e.pos.y, e.pos.z) });
+          this.fall(e);
           this.go('vencido');
         }
         break;
@@ -126,6 +122,16 @@ export class BossRun {
         sim.emit({ type: 'progress' });
         break;
     }
+  }
+
+  private fall(e: Enemy): void {
+    const { sim } = this.run;
+    this.enemy = null;
+    sim.rings.items.length = 0;
+    e.die(yawTo(sim.player.pos, e.pos));
+    for (let i = 0; i < 4; i++) sim.debris.burst(e.pos, (i * Math.PI) / 2, 9, ['bronce', 'bronce', 'tela', 'bronce', 'cera']);
+    sim.slow(0.2, 26);
+    sim.emit({ type: 'crash', pos: v3(e.pos.x, e.pos.y, e.pos.z) });
   }
 
   /** Cae desde lo alto en el centro. */

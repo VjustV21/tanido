@@ -1,5 +1,5 @@
 import { MARIO_TEXT } from '../../textos/capitulos';
-import { W, N, E, box, deck, has, pt, spot, wall, zone, type V } from './build';
+import { W, N, E, box, deck, front, has, pt, spot, wall, zone, type V } from './build';
 import type { BoxSolid, LevelDef, Mover, Progress, Prop, Solid } from './types';
 
 /**
@@ -15,15 +15,6 @@ const plank = (id: string, x: number, top: number, z: number, hx: number, hz: nu
 const awning = (id: string, x: number, top: number, z: number): Mover => ({ id, solid: box([x, top - 0.12, z], [1.7, 0.12, 1.7], 'madera'), away: [3.9, 0, 0], ms: 520, look: 'toldo' });
 /** Hoja de madera azul que se abre hacia abajo. */
 const hatch = (id: string, c: V, h: V, placed: boolean): Mover => ({ id, solid: box(c, h, 'madera'), away: [0, -h[1] * 2 - 0.4, 0], ms: placed ? 700 : 320, placed, look: 'portillo' });
-/** Fachada que cruza el camino con un hueco de `gap` metros de medio ancho en medio. */
-const front = (y: number, z: number, wide: number, gap: number, height: number, lintel: number): BoxSolid[] => {
-  const side = (wide - gap) / 2;
-  return [
-    ...[-1, 1].map((s) => wall(s * (gap + side), y, z, side, height, 0.8)),
-    box([0, y + lintel + (height - lintel) / 2, z], [gap, (height - lintel) / 2, 0.8], 'muro'),
-  ];
-};
-
 /** Puestos del mercado: x, z y hacia dónde dan la espalda. */
 export const STALLS = [[-12.7, -177.5, -1], [-12.7, -182.4, -1], [12.7, -168.6, 1], [12.7, -174.6, 1]] as const;
 

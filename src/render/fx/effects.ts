@@ -17,7 +17,7 @@ const STRAW = new Color(0.62, 0.47, 0.26);
 const WAX = new Color(1.15, 0.82, 0.42);
 /** De qué está hecho quien recibe: salta bronce, cera o paja. */
 const MATTER: Partial<Record<EnemyId, Matter>> = {
-  pabilo: 'cera', goteron: 'cera', madre: 'cera', celador: 'bronce', sacristan: 'bronce', campanero: 'bronce', campanilla: 'bronce', marquesa: 'bronce', gatera: 'bronce', metronomo: 'bronce', muneco: 'paja', muneco_blindado: 'bronce', polilla: 'tela',
+  pabilo: 'cera', goteron: 'cera', madre: 'cera', celador: 'bronce', sacristan: 'bronce', campanero: 'bronce', campanilla: 'bronce', marquesa: 'bronce', tiznado: 'tela', cascajo: 'bronce', derrumbe: 'bronce', diana: 'bronce', gatera: 'bronce', metronomo: 'bronce', muneco: 'paja', muneco_blindado: 'bronce', polilla: 'tela',
 };
 /** Qué salta con este golpe: de una guardia, siempre bronce. */
 export const matterOf = (e: Extract<SimEvent, { type: 'hit' }>): Matter => (e.reaction === 'guardia' ? 'bronce' : (MATTER[e.kind ?? 'pabilo'] ?? 'cera'));

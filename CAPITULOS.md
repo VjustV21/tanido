@@ -52,12 +52,14 @@ mecánicas.
 - Escenario propio en `src/render/chapters/` (`Stage`), elegido en `render/chapters/index.ts`. Jefe, en su propio archivo.
 - Música en `src/audio/chapterScores.ts`, que se prepara al entrar. Sonidos nuevos, al final de `SOUNDS`.
 - Movimiento ganado en `src/sim/combat/premios.ts`; aspecto en `CHAPTER_ITEMS` y, si lleva bulto, en `render/chapters/dress.ts`.
+- La mecánica propia, en `src/sim/chapters/` (`Own`): la región solo le pregunta. Las «dianas» son lo golpeable del escenario.
+- Luz, niebla y piezas móviles comunes en `render/chapters/stage.ts`; la gente, en `folk.ts`.
 - Pruebas: `tests/capitulos.test.ts` (lo común), `tests/capituloX.test.ts` con su piloto y `npm run e2e -- capituloX`.
 
 ## Estado
 
 - [x] 1. Mario — hecho y publicado
-- [ ] 2. Pano
+- [x] 2. Pano — hecho y publicado
 - [ ] 3. Yugen
 - [ ] 4. Ina
 - [ ] 5. La Tañedora
@@ -66,3 +68,5 @@ mecánicas.
 
 - No hay un nodo central en el juego: a los capítulos se entra desde «Viajar» (en el inicio y en la pausa) y desde la
   pantalla final de La Caída.
+- El recorrido con mando de cada capítulo se puede correr en dos mitades a la vez: `capituloXA` y `capituloXB`.
+- Pano: los compañeros no pelean ni se mueven solos; ayudan desde los balcones (foco, barriles y losas).

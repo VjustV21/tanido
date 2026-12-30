@@ -1,10 +1,12 @@
 import type { Rank } from '../combat/eructo';
 import type { HitShape } from '../combat/types';
 
-export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero' | 'madre' | 'marquesa';
+/** Los que solo salen en un capítulo de personaje. */
+export type ChapterFoe = 'marquesa' | 'tiznado' | 'cascajo' | 'derrumbe';
+export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero' | 'madre' | ChapterFoe;
 /** Cuántos de cada. */
 export type Squad = Partial<Record<HostileId, number>>;
-export type EnemyId = HostileId | 'muneco' | 'muneco_blindado' | 'metronomo' | 'campanilla' | 'gatera';
+export type EnemyId = HostileId | 'muneco' | 'muneco_blindado' | 'metronomo' | 'campanilla' | 'gatera' | 'diana';
 
 export interface EnemyAttackDef {
   id: string;
@@ -78,6 +80,8 @@ export interface EnemyDef {
   rooted?: boolean;
   /** Es de un capítulo: ni «Sin Campana» ni su contrarreloj cuentan con él. */
   chapter?: boolean;
+  /** Sin luz encima no se le ve. */
+  lurks?: boolean;
   /** Un ovillo la distrae: se tumba a jugar con él. */
   feline?: boolean;
   /** Altura de vuelo. */
@@ -374,6 +378,105 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   gatera: {
     id: 'gatera', name: 'Gatera', brain: 'campana', hp: 999, radius: 0.55, height: 1.1,
     anchored: true, immortal: true, guard: 0, walk: 0, run: 0, attacks: [],
+  },
+  /** Algo del escenario a lo que se le pega: lo que pase, lo decide su capítulo. */
+  diana: {
+    id: 'diana', name: 'Diana', brain: 'campana', hp: 999, radius: 0.95, height: 2.2,
+    anchored: true, immortal: true, guard: 0, walk: 0, run: 0, attacks: [],
+  },
+  // --- La mina de Pano ---
+  /** Hollín con garras. Se acerca a oscuras; si la lámpara lo pilla de lleno, se queda deslumbrado. */
+  tiznado: {
+    id: 'tiznado', name: 'Tiznado', brain: 'acoso', hp: 150, radius: 0.5, height: 1.7, chapter: true, lurks: true,
+    anchored: false, immortal: false, guard: 0, ring: [4, 7], walk: 3, run: 7,
+    attacks: [
+      {
+        id: 'arañazo', name: 'Arañazo', windup: 620,
+        strikes: [{ from: 620, to: 720, shape: claw(2.3, 65), damage: 9, push: 5 }],
+        recovery: 640, range: 2.6, trackUntil: 500, lunge: { from: 560, to: 690, dist: 1.4 }, parryable: true,
+      },
+      {
+        id: 'asalto', name: 'De la nada', windup: 820, glint: 185,
+        strikes: [{ from: 840, to: 1080, shape: claw(1.7, 80), damage: 13, push: 9 }],
+        recovery: 860, range: 7, minRange: 3.4, trackUntil: 760, lunge: { from: 820, to: 1060, dist: 6.4, timed: true }, parryable: true,
+      },
+    ],
+  },
+  /** Un montón de piedra que anda. A palazos se tarda; con el grisú, se abre solo. */
+  cascajo: {
+    id: 'cascajo', name: 'Cascajo', brain: 'acoso', rank: 'élite', hp: 520, radius: 0.95, height: 2.5, chapter: true,
+    anchored: false, immortal: false, guard: 180, stubborn: 0.45, mass: 3.4, steady: 3000, opening: 3400, ring: [3.4, 5], walk: 2.1, run: 4.8,
+    attacks: [
+      {
+        id: 'mazo', name: 'Puño de cantera', windup: 860,
+        strikes: [{ from: 860, to: 980, shape: claw(3, 70), damage: 16, push: 11 }],
+        recovery: 900, range: 3.4, trackUntil: 740, lunge: { from: 780, to: 920, dist: 1.6 }, parryable: true,
+      },
+      {
+        id: 'piedra', name: 'Pedrada', windup: 980,
+        strikes: [{ from: 980, to: 1040, shape: claw(0, 0), damage: 12, push: 7 }],
+        recovery: 900, range: 15, minRange: 5, trackUntil: 940, shot: { speed: 14, radius: 0.5 }, parryable: true,
+      },
+      {
+        id: 'hundir', name: 'Pisotón', windup: 1050,
+        strikes: [{ from: 1050, to: 1130, shape: { kind: 'arc', radius: 4, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 17, push: 9 }],
+        recovery: 1000, range: 3.6, weight: 0.6, trackUntil: 760, shock: 4, parryable: false,
+      },
+    ],
+  },
+  /**
+   * Jefe de Pano. Pega despacio y muy fuerte, y cada tanto se apaga y cambia de sitio: hay que encontrarlo con la lámpara antes de
+   * que brote debajo. En la segunda fase se lleva la arena por delante, losa a losa.
+   */
+  derrumbe: {
+    id: 'derrumbe', name: 'El Derrumbe', brain: 'duelo', rank: 'jefe', hp: 4700, radius: 1.45, height: 3.4, chapter: true,
+    anchored: false, immortal: false, guard: 260, mass: 6, steady: 6500, rooted: true, stubborn: 0.3, opening: 3300, ring: [4, 6], walk: 2.3, run: 6.2,
+    attacks: [
+      {
+        id: 'zarpazo', name: 'Brazo de galería', windup: 780,
+        strikes: [{ from: 780, to: 920, shape: claw(4.4, 80), damage: 16, push: 10 }],
+        recovery: 760, range: 5, trackUntil: 660, lunge: { from: 700, to: 860, dist: 1.8 }, parryable: true,
+      },
+      {
+        // Los dos puños juntos se hacen esperar.
+        id: 'mazas', name: 'A dos puños', windup: 760,
+        strikes: [
+          { from: 760, to: 870, shape: claw(4.2, 65), damage: 11, push: 4 },
+          { from: 1380, to: 1490, shape: claw(4.2, 65), damage: 11, push: 4 },
+          { from: 2240, to: 2370, shape: claw(4.6, 60), damage: 20, push: 11 },
+        ],
+        recovery: 1000, range: 4.8, trackUntil: 2120, lunge: { from: 680, to: 2300, dist: 4.6 }, parryable: true,
+      },
+      {
+        id: 'arrollar', name: 'Vagoneta sin freno', windup: 1060, glint: 185,
+        strikes: [{ from: 1080, to: 1440, shape: claw(2.7, 70), damage: 19, push: 12 }],
+        recovery: 900, range: 14, minRange: 5.6, trackUntil: 980, lunge: { from: 1060, to: 1420, dist: 10.5, timed: true }, parryable: true,
+      },
+      {
+        id: 'aplastar', name: 'Techo abajo', windup: 1120,
+        strikes: [{ from: 1120, to: 1210, shape: { kind: 'arc', radius: 5.4, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 21, push: 11 }],
+        recovery: 1100, range: 5, weight: 0.7, trackUntil: 760, shock: 5.4, parryable: false,
+      },
+      {
+        id: 'cantos', name: 'Cantos rodados', windup: 1000,
+        strikes: [{ from: 1000, to: 1060, shape: claw(0, 0), damage: 13, push: 7 }],
+        recovery: 820, range: 18, minRange: 6, weight: 0.8, trackUntil: 960, shot: { speed: 14.5, radius: 0.55, fan: 3, spread: 18 }, parryable: true,
+      },
+      {
+        id: 'temblor', name: 'Temblor', windup: 1000,
+        strikes: [
+          { from: 1000, to: 1080, shape: { kind: 'arc', radius: 2.9, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 17, push: 9 },
+          { from: 1840, to: 1920, shape: { kind: 'arc', radius: 2.9, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 17, push: 9 },
+        ],
+        recovery: 1050, range: 14, weight: 0.8, trackUntil: 1680, shock: 2.9, parryable: false, ring: { speed: 10, max: 15, damage: 13 }, phase: [2, 2],
+      },
+      {
+        // Sale de debajo. No lo elige: es lo que pasa si no se le encuentra a tiempo.
+        id: 'brota', name: 'Desde abajo', windup: 1000,
+        strikes: [{ from: 1000, to: 1100, shape: { kind: 'arc', radius: 4.4, halfAngle: 180, y0: -0.5, y1: 1.4 }, damage: 22, push: 12 }],
+        recovery: 900, range: 0, trackUntil: 0, shock: 4.4, parryable: false, phase: [8, 9],
+      },
+    ],
   },
   /**
    * Jefa del capítulo de Mario. A cuatro patas: pega bajo y largo, salta desde lejos y barre con la cola. Un ovillo la tumba

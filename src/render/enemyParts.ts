@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, IcosahedronGeometry, TubeGeometry, Vector3, type Color } from 'three';
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, DodecahedronGeometry, IcosahedronGeometry, TubeGeometry, Vector3, type Color } from 'three';
 import { Rng } from '../core/rng';
 import { Geo, WROUGHT } from './geo';
 import { PAL } from './palette';
@@ -49,6 +49,11 @@ function crack(p: readonly P3[], w: number): BufferGeometry {
     v.push(a[0] - wa, a[1], a[2] + z, a[0] + wa, a[1], a[2] + z, b[0] + wb, b[1], b[2] + z, a[0] - wa, a[1], a[2] + z, b[0] + wb, b[1], b[2] + z, b[0] - wb, b[1], b[2] + z);
   }
   return raw(v);
+}
+/** Piedras encajadas unas en otras: x, y, z, radio. */
+function rubble(g: Geo, rng: Rng, list: readonly (readonly [number, number, number, number])[]): Geo {
+  for (const [i, [x, y, z, r]] of list.entries()) g.add(new DodecahedronGeometry(r, 0), i % 3 === 1 ? PAL.stoneDark : i % 3 ? PAL.stoneLight : PAL.stone, { at: [x, y, z], rot: [rng.range(0, 3), rng.range(0, 3), 0], scale: [rng.range(0.9, 1.15), rng.range(0.85, 1.1), rng.range(0.9, 1.15)], vary: 0.14 });
+  return g;
 }
 /** Corona de remaches. */
 function studs(n: number, r: number, y: number): BufferGeometry {
@@ -221,6 +226,32 @@ function recipes(batch: number) {
       .torus(0.285, 0.018, 16, PAL.bronzeDark, { at: [0, -1.33, 0], rot: [Math.PI / 2, 0, 0], vary: 0.1 })
       .shell([[0.03, 0.04], [0.052, 0.02], [0.052, -0.02], [0.03, -0.04]], 9, PAL.bronzeDark, { dent: 0.05 }, { at: [0, -0.8, 0], vary: 0.1 })
       .ico(0.09, 1, PAL.coral, { at: [0, -1.33, 0], glow: 2.6 }),
+    // --- Tiznado: lo que queda de un turno que no subió. Hollín, un casco de cuero y un pico.
+    tizRobe: () => rags(g(), [[0.15, 0.96], [0.21, 0.78], [0.25, 0.5], [0.3, 0.2], [0.26, 0.02]], PAL.abyss, 9)
+      .shell([[0.16, 0.98], [0.24, 0.84], [0.28, 0.66], [0.27, 0.54]], 15, PAL.cloth, { folds: 6, depth: 0.12, tear: 0.12 }, { vary: 0.16 })
+      .torus(0.215, 0.03, 12, PAL.wood, { at: [0, 0.8, 0], rot: [Math.PI / 2, 0, 0], vary: 0.14 }),
+    tizTorso: () => g()
+      .shell([[0.08, 0.4], [0.2, 0.33], [0.22, 0.16], [0.17, -0.04]], 13, PAL.abyss, { dent: 0.06, folds: 5, depth: 0.06 }, { scale: [1.15, 1, 0.8], vary: 0.14 })
+      .box(0.07, 0.42, 0.025, PAL.wood, { at: [0.1, 0.17, 0.165], rot: [-0.1, 0, 0.05], vary: 0.14 })
+      .box(0.07, 0.42, 0.025, PAL.wood, { at: [-0.1, 0.17, 0.165], rot: [-0.1, 0, -0.05], vary: 0.14 })
+      .add(crack([[0, 0.3, 0.17], [0.05, 0.2, 0.19], [-0.03, 0.12, 0.19], [0.03, 0.02, 0.17]], 0.03), PAL.coral, { glow: 1.6 }),
+    tizMask: () => g()
+      .shell([[0.03, 0.25], [0.11, 0.2], [0.13, 0.09], [0.1, -0.05], [0.04, -0.12]], 12, PAL.abyss, { dent: 0.06 }, { vary: 0.12 })
+      .shell([[0.02, 0.31], [0.1, 0.28], [0.155, 0.19], [0.165, 0.13], [0.23, 0.1]], 15, PAL.wood, { dent: 0.05 }, { at: [0, 0, -0.01], rot: [0.1, 0, 0.04], vary: 0.14 })
+      .cyl(0.045, 0.055, 0.05, 8, PAL.bronzeDark, { at: [0, 0.23, 0.15], rot: [1.4, 0, 0] })
+      .box(0.05, 0.05, 0.03, PAL.coral, { at: [0.05, 0.075, 0.12], rot: [0, 0.35, 0.78], glow: 3 })
+      .box(0.05, 0.05, 0.03, PAL.coral, { at: [-0.05, 0.075, 0.12], rot: [0, -0.35, 0.78], glow: 3 }),
+    pick: () => g()
+      .cyl(0.024, 0.03, 0.86, 7, PAL.wood, { at: [0, -0.34, 0], vary: 0.12 })
+      .shell([[0.005, 0.36], [0.03, 0.2], [0.045, 0], [0.03, -0.2], [0.005, -0.36]], 7, PAL.bronzeDark, { dent: 0.08 }, { at: [0, -0.76, 0], rot: [Math.PI / 2, 0, 0], scale: [0.8, 1, 1], vary: 0.14 }),
+    // --- Cascajo: escombro que se ha puesto de pie.
+    casRobe: () => rubble(g(), rng, [[0.2, 0.2, 0.04, 0.26], [-0.2, 0.2, 0.04, 0.26], [0.17, 0.52, 0, 0.27], [-0.17, 0.52, 0, 0.27], [0, 0.74, -0.03, 0.32], [0.25, 0.04, 0.12, 0.2], [-0.25, 0.04, 0.12, 0.2]]),
+    casTorso: () => rubble(g(), rng, [[0, 0.12, -0.04, 0.34], [0.26, 0.26, 0, 0.3], [-0.26, 0.26, 0, 0.3], [0, 0.36, -0.12, 0.3], [0.4, 0.36, 0, 0.22], [-0.4, 0.36, 0, 0.22], [0.1, 0.02, 0.16, 0.2]])
+      .add(crack([[0.02, 0.42, 0.24], [0.12, 0.28, 0.3], [-0.02, 0.16, 0.32], [0.08, 0, 0.3]], 0.06), PAL.coral, { glow: 1.8 })
+      .box(0.09, 0.8, 0.09, PAL.wood, { at: [0.2, 0.55, -0.26], rot: [-0.4, 0, -0.5], vary: 0.2 }),
+    casMask: () => rubble(g(), rng, [[0, 0.08, 0, 0.2], [0.08, 0.2, 0, 0.13], [-0.09, 0.18, -0.02, 0.14]])
+      .box(0.2, 0.034, 0.04, PAL.coral, { at: [0, 0.1, 0.17], glow: 3 }),
+    casFist: () => rubble(g(), rng, [[0, -0.12, 0, 0.13], [0, -0.32, 0.01, 0.16], [0.03, -0.54, 0.03, 0.23], [-0.08, -0.6, 0.12, 0.13], [0.1, -0.62, 0.12, 0.13]]),
     // --- El Campanero Hueco: ropa de campanero sobre aros de bronce, y dentro nadie. Por cabeza, una campana vacía.
     camRobe: () => {
       const q = rags(g(), [[0.235, 1.05], [0.3, 0.86], [0.345, 0.7], [0.39, 0.5], [0.47, 0.28], [0.52, 0.06]], PAL.coat, 13);

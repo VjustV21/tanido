@@ -4,6 +4,7 @@ import type { Game } from '../src/game';
 import { Driver } from '../tests/helpers';
 import { LEGS, Pilot, leave } from '../tests/pilot';
 import { LEGS as HIVE } from '../tests/pilotColmena';
+import { LEGS as MINA } from '../tests/pilotMina';
 import { LEGS as TEJADOS } from '../tests/pilotTejados';
 
 class GameDriver extends Driver {
@@ -25,6 +26,8 @@ class GameDriver extends Driver {
 const ACTIONS = Object.keys(Act) as ActionName[];
 /** Lo mismo con el mando simulado de la página: botones y palancas, como lo leería el juego. Se salta lo que se hable. */
 class PadDriver extends Driver {
+  /** Pulsado en el tick anterior: dos toques seguidos necesitan soltar en medio, como en un mando. */
+  private last = 0;
   constructor(private readonly game: Game) {
     super(game.sim);
   }
@@ -32,6 +35,8 @@ class PadDriver extends Driver {
     const { game, sim } = this;
     const { pad, stick } = window as unknown as { pad: (b: number, on: boolean) => void; stick: (axis: number, v: number) => void };
     const { tick } = sim;
+    const lift = f.pressed & this.last;
+    this.last = f.pressed & ~lift;
     for (let i = 0; sim.tick === tick; i++) {
       if (game.menu.open || i > 400) throw new Error('la partida no avanza');
       if (game.talk.open) {
@@ -51,7 +56,7 @@ class PadDriver extends Driver {
       game.camera.yaw = f.camYaw;
       for (const a of ACTIONS) {
         const b = game.settings.bindings[a].pad;
-        if (b >= 0) pad(b, ((i === 0 ? f.held : f.held & ~f.pressed) & Act[a]) !== 0);
+        if (b >= 0) pad(b, ((i === 0 ? f.held : f.held & ~f.pressed) & ~lift & Act[a]) !== 0);
       }
       game.frame(1 / 60 + 1e-9);
     }
@@ -59,7 +64,7 @@ class PadDriver extends Driver {
     for (const a of ACTIONS) if (f.pressed & Act[a]) pad(game.settings.bindings[a].pad, false);
   }
 }
-const CHAPTERS: Record<string, Record<string, (b: Pilot) => void>> = { tejados: TEJADOS };
+const CHAPTERS: Record<string, Record<string, (b: Pilot) => void>> = { tejados: TEJADOS, mina: MINA };
 
 let pilot: Pilot;
 /** Juega un tramo de la región con la partida que esté en marcha. */

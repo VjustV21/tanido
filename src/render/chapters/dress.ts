@@ -20,6 +20,8 @@ const FUR = c('#d8702f');
 const STRIPE = c('#8f3d1a');
 const CREAM = c('#ffe8c8');
 madeOf('fabric', FUR, STRIPE, CREAM);
+const HIDE = c('#6b4a30');
+madeOf('leather', HIDE);
 const fine = { bevel: 0.004, crease: 1.2, worn: true };
 
 const WARDROBE: Record<Dress, readonly Piece[]> = {
@@ -48,6 +50,40 @@ const WARDROBE: Record<Dress, readonly Piece[]> = {
     {
       bone: 'pelvis', at: [0, 0.03, -0.13], rot: [-2.2, 0, 0], sway: 1, links: { n: 6, step: 0.105, curl: 0.24 },
       geo: () => new Geo(fine).cyl(0.026, 0.028, 0.12, 9, FUR, { at: [0, 0.052, 0] }).cyl(0.0285, 0.0285, 0.03, 9, STRIPE, { at: [0, 0.07, 0] }).build(true),
+    },
+  ],
+  /** Casco de cuero con su candil, peto de tablas, cuerda y un farol a la cadera. */
+  capataz: [
+    {
+      bone: 'head', at: [0, 0.112, -0.012],
+      geo: () => {
+        const g = new Geo(fine).lathe([[0, 0.15], [0.055, 0.143], [0.1, 0.112], [0.127, 0.06], [0.131, 0.02], [0.176, -0.004], [0.178, -0.012], [0.128, 0.004]], 24, HIDE);
+        for (const a of [0, 1.05, 2.1]) g.torus(0.131, 0.008, 22, PAL.bronzeDark, { at: [0, 0.018, 0], rot: [0, a, 0], scale: [1, 1.02, 1] });
+        g.torus(0.133, 0.011, 24, PAL.bronzeDark, { at: [0, 0.03, 0], rot: [Math.PI / 2, 0, 0] });
+        g.cyl(0.03, 0.034, 0.03, 12, PAL.bronze, { at: [0, 0.085, 0.118], rot: [1.25, 0, 0] }).cyl(0.03, 0.03, 0.012, 12, PAL.gold, { at: [0, 0.09, 0.136], rot: [1.25, 0, 0], glow: 1.7 });
+        return g.build(true);
+      },
+    },
+    {
+      bone: 'chest', at: [0, 0.16, 0],
+      geo: () => {
+        const g = new Geo(fine);
+        for (const s of [-1, 1]) g.torus(0.2, 0.02, 26, HIDE, { at: [s * 0.03, 0.03, 0.005], rot: [0.1, 0.2 * s, s * 0.75], scale: [0.92, 1.12, 0.86] });
+        g.torus(0.045, 0.012, 14, PAL.bronze, { at: [0, 0.035, 0.168], rot: [0.1, 0, 0] });
+        return g.build(true);
+      },
+    },
+    {
+      bone: 'pelvis', at: [0.2, 0.02, 0.06], sway: 0.5,
+      geo: () => new Geo(fine).torus(0.026, 0.005, 12, PAL.bronzeDark, { at: [0, -0.02, 0] }).cyl(0.012, 0.04, 0.03, 10, PAL.bronze, { at: [0, -0.06, 0] }).cyl(0.036, 0.036, 0.085, 10, PAL.gold, { at: [0, -0.115, 0], glow: 1.3 }).cyl(0.044, 0.046, 0.022, 10, PAL.bronze, { at: [0, -0.168, 0] }).build(true),
+    },
+    {
+      bone: 'pelvis', at: [-0.17, 0.03, 0.02], rot: [0.1, 0.4, 0.2], sway: 0.25,
+      geo: () => {
+        const g = new Geo(fine);
+        for (let i = 0; i < 4; i++) g.torus(0.075 + (i % 2) * 0.008, 0.011, 18, PAL.straw, { at: [(i - 1.5) * 0.014, -0.08, 0], rot: [0, Math.PI / 2, 0], vary: 0.2 });
+        return g.build(true);
+      },
     },
   ],
 };

@@ -38,7 +38,7 @@ export interface Item {
   won?: string;
 }
 /** Lo que se le puede poner encima a alguien. */
-export type Dress = 'gato';
+export type Dress = 'gato' | 'capataz';
 const dye = (id: string, name: string, price: number, color: string): Item => ({ id: `ropa-${id}`, kind: 'ropa', name, price, color });
 const metal = (id: string, name: string, price: number, color: string): Item => ({ id: `arma-${id}`, kind: 'arma', name, price, color });
 const trail = (id: string, name: string, price: number, color: string, to: string): Item => ({ id: `estela-${id}`, kind: 'estela', name, price, color, to });
@@ -140,6 +140,7 @@ export const KIND_NAME: Record<Kind, string> = { ropa: 'Tinte', arma: 'Metal', e
 /** Los aspectos de los capítulos de personaje: ni se venden ni dependen de la maestría. */
 export const CHAPTER_ITEMS: readonly Item[] = [
   { id: 'mario-tejados', kind: 'gala', name: 'Marqués de los tejados', who: 'mario', won: 'tejados', gala: ['#c9562e', '#c8913f', '#000000'], dress: 'gato' },
+  { id: 'pano-mina', kind: 'gala', name: 'Capataz del último turno', who: 'pano', won: 'mina', gala: ['#5b5348', '#c98a3e', '#000000'], dress: 'capataz' },
 ];
 export const CATALOG: readonly Item[] = [...SHOP, ...Object.values(MASTERY).flat(), ...CHAPTER_ITEMS];
 const BY_ID = new Map(CATALOG.map((i) => [i.id, i]));

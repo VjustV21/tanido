@@ -2,6 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { distXZ, v3, type Vec3 } from '../core/math';
 import { ticks } from '../core/time';
 import { BossRun } from './boss';
+import type { Own } from './chapters/own';
 import { WEAPONS, attackById } from './combat/arsenal';
 import type { HitModifiers } from './combat/damage';
 import type { HostileId, Squad } from './enemies/defs';
@@ -105,6 +106,8 @@ export class RegionRun {
   goal: { text: string; at: Vec3 } | null = null;
   readonly gateras: readonly GateraState[];
   readonly cat: Wanderer | null;
+  /** La mecánica del capítulo, si la tiene. */
+  readonly own: Own | null;
   /** El suelo del jefe sigue ahí. */
   floor: RAPIER.Collider[];
   private leg = 0;
@@ -133,6 +136,7 @@ export class RegionRun {
     const spots = def.trail?.spots;
     const first = spots ? Math.max(0, spots.findIndex((s) => def.checkpoints.findIndex((c) => c.id === s.from) >= from)) : 0;
     this.cat = spots ? { i: first, k: 1, heard: 0, at: spots[first]!, other: false } : null;
+    this.own = def.own?.(this) ?? null;
     const at = this.checkpoint;
     sim.player.respawnAt(at.x, at.y, at.z, at.yaw);
     this.safe = { x: at.x, y: at.y, z: at.z, yaw: at.yaw };
@@ -162,6 +166,7 @@ export class RegionRun {
     }
     this.tickFight();
     this.boss.tick();
+    this.own?.tick();
     this.tendGateras();
     this.follow();
     this.learn();
@@ -328,6 +333,8 @@ export class RegionRun {
       this.sim.emit({ type: 'progress' });
     }
     if (this.boss.active) return this.boss.entry;
+    const own = this.own?.respawn?.(died);
+    if (own) return own;
     if (!died) return this.safe;
     return this.fight?.def.entry ?? this.checkpoint;
   }
@@ -423,6 +430,7 @@ export class RegionRun {
       (progress.done && def.boss.moves.includes(m.id)) ||
       def.encounters.some((e) => e.moves.includes(m.id) && progress.cleared.includes(e.id)) ||
       def.chimes.some((c) => c.moves.includes(m.id) && progress.rung.includes(c.id)) ||
+      (this.own?.moved?.(m.id) ?? false) ||
       (def.gateras?.some((g) => g.moves.includes(m.id) && (progress.rung.includes(g.id) || (this.gateras !== undefined && this.full(g.id)))) ?? false);
     return (m.placed ?? false) !== moved ? 1 : 0;
   }

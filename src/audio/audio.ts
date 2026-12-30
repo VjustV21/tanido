@@ -1056,6 +1056,52 @@ export class AudioEngine {
         this.play('miauMarquesa', { at: e.pos, gain: 0.8, rate: 1.9 });
         this.play('ronroneo', { at: e.pos, gain: 1.1, delay: 0.4 });
         break;
+      case 'vein':
+        if (e.what === 'asoma') this.play('veta', { at: e.pos, gain: 1.3, rate: e.gas ? 0.7 : 1 });
+        else if (e.what === 'golpe') this.play('hueco', { at: e.pos, gain: 1.2 });
+        else if (e.what === 'mecha') this.play('mecha', { at: e.pos, gain: 1.5 });
+        else if (e.what === 'estalla') {
+          this.play('grisu', { at: e.pos, gain: 1.5 });
+          this.play('stones', { at: e.pos, delay: 0.25 });
+        } else {
+          this.play('collapse', { at: e.pos, gain: 0.8, rate: 1.3 });
+          this.play('stones', { at: e.pos, delay: 0.12 });
+        }
+        break;
+      case 'freed':
+        this.play('perfect', { gain: 0.8, rate: 0.75, delay: 0.3 });
+        this.play('toll', { rate: 0.75, gain: 0.6, delay: 0.5 });
+        break;
+      case 'spotted':
+        this.play(e.big ? 'entrañas' : 'tiznado', { at: e.pos, gain: e.big ? 1.6 : 1.2, rate: e.big ? 1.5 : 1.25 });
+        if (e.big) this.play('perfect', { gain: 0.7, rate: 0.9 });
+        break;
+      case 'flight':
+        if (e.what === 'empieza') {
+          this.play('entrañas', { gain: 1.4, rate: 0.8 });
+          this.play('collapse', { at: e.pos, delay: 0.3 });
+        } else if (e.what === 'acaba') this.play('collapse', { at: e.pos, rate: 0.7, gain: 1.3 });
+        else {
+          this.play('stones', { at: e.pos, gain: 1.4, rate: 0.7 + Math.random() * 0.3 });
+          if (Math.random() < 0.4) this.play('cruje', { at: e.pos, gain: 1.2 });
+        }
+        break;
+      case 'keg':
+        this.play('torno', { at: e.pos, gain: 1.3 });
+        break;
+      case 'slab':
+        this.play('cruje', { at: e.pos, gain: 1.5, rate: 0.7 });
+        this.play('grind', { at: e.pos, gain: 1.1, rate: 0.7, delay: 0.5 });
+        break;
+      case 'lair':
+        if (e.what === 'esconde') this.play('stones', { at: e.pos, gain: 1.5, rate: 0.6 });
+        else if (e.what === 'gruñe') this.play('entrañas', { at: e.pos, gain: 1.7, rate: 1.15 });
+        else if (e.what === 'foco') this.play('torno', { gain: 0.9, rate: 1.4 });
+        else {
+          this.play('entrañas', { at: e.pos, gain: 1.6, rate: 1.7 });
+          this.play('quake', { at: e.pos, gain: 0.9 });
+        }
+        break;
       case 'checkpoint':
         this.play('toll', { rate: 1.5, gain: 0.6 });
         if (e.first) this.play('perfect', { gain: 0.5, rate: 0.75, delay: 0.1 });
@@ -1076,11 +1122,17 @@ export class AudioEngine {
           this.play('miauMarquesa');
           break;
         }
+        if (this.place === 'mina') {
+          this.play('entrañas', { gain: 1.8, rate: 0.75 });
+          this.play('collapse', { delay: 0.5 });
+          break;
+        }
         this.play('bigToll', { rate: 0.8 });
         this.play('horn', { rate: 0.6, delay: 0.25 });
         break;
       case 'bossPhase':
         if (this.place === 'tejados') this.play('bufido', { rate: 0.7, gain: 1.3 });
+        if (this.place === 'mina') this.play('entrañas', { rate: 0.9, gain: 1.6 });
         this.play('burst', { rate: 0.7 });
         this.play('quake', { delay: 0.1 });
         break;
@@ -1092,6 +1144,15 @@ export class AudioEngine {
         this.play('bigToll', { rate: 0.6, delay: 0.2 });
         break;
       case 'finale':
+        if (e.tender && this.place === 'mina') {
+          // Un solo golpe, y todo lo que estaba sujeto se suelta.
+          this.play('entrañas', { rate: 0.6, gain: 0.8 });
+          this.play('mPico', { delay: 2.3, gain: 1.6, rate: 0.6 });
+          this.play('shatter', { delay: 2.32, rate: 0.6, gain: 1.2 });
+          this.play('collapse', { delay: 2.6, rate: 0.7, gain: 1.2 });
+          this.play('toll', { delay: 3.6, rate: 0.75, gain: 0.8 });
+          break;
+        }
         if (e.tender) {
           for (const [i, r] of [0.9, 1, 0.94].entries()) this.play('ronroneo', { gain: 0.9 + i * 0.2, rate: r, delay: 0.7 + i * 1.7 });
           break;

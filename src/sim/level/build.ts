@@ -21,6 +21,15 @@ export const door = (id: string, c: V, h: V, placed: boolean): Mover => ({ id, s
 /** Trozo de barrio detenido en el aire. */
 export const chunk = (id: string, x: number, top: number, z: number, hx: number, hz: number, away: V, ms = 1500): Mover => ({ id, solid: deck(x, top, z, hx, hz, 'losa', 0.45), away, ms, look: 'escombro' });
 
+/** Fachada que cruza el camino con un hueco de `gap` metros de medio ancho en medio. */
+export const front = (y: number, z: number, wide: number, gap: number, height: number, lintel: number): BoxSolid[] => {
+  const side = (wide - gap) / 2;
+  return [
+    ...[-1, 1].map((s) => wall(s * (gap + side), y, z, side, height, 0.8)),
+    box([0, y + lintel + (height - lintel) / 2, z], [gap, (height - lintel) / 2, 0.8], 'muro'),
+  ];
+};
+
 export const has = (list: keyof Pick<Progress, 'cleared' | 'rung'>, ...ids: string[]) => (p: Progress): boolean => ids.every((i) => p[list].includes(i));
 
 // Los adornos con los que se puede chocar son sólidos; el dibujo es suyo.

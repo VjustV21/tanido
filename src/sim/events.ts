@@ -161,6 +161,18 @@ export type SimEvent =
   | { type: 'yarn'; pos: Vec3; what: 'suelta' | 'bota' | 'fin' }
   /** La jefa se tumba a jugar. */
   | { type: 'belly'; pos: Vec3 }
+  /** La lámpara descubre una pared floja o una bolsa de grisú (`gas`), le dan, se abre, prende la mecha o estalla. */
+  | { type: 'vein'; id: string; pos: Vec3; what: 'asoma' | 'golpe' | 'abre' | 'mecha' | 'estalla'; gas: boolean }
+  /** Un compañero, libre. */
+  | { type: 'freed'; id: string; pos: Vec3 }
+  /** La luz pilla a uno que se escondía. `big`: al jefe. */
+  | { type: 'spotted'; pos: Vec3; big: boolean }
+  /** El techo se viene abajo por detrás. */
+  | { type: 'flight'; what: 'empieza' | 'sigue' | 'acaba'; pos: Vec3 }
+  /** Baja un barril; una losa tiembla antes de hundirse; el Derrumbe se esconde, gruñe, lo señalan o brota. */
+  | { type: 'keg'; pos: Vec3 }
+  | { type: 'slab'; id: string; pos: Vec3 }
+  | { type: 'lair'; pos: Vec3; what: 'esconde' | 'gruñe' | 'foco' | 'brota' }
   /** Hay algo nuevo que guardar. */
   | { type: 'progress' }
   // --- «Sin Campana» ---

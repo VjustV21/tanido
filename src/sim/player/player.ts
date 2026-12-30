@@ -483,6 +483,7 @@ export class Player implements Hurtbox {
     const current = this.state === 'ataque' ? this.attack : (this.memory?.def ?? null);
     const fromDodge = this.state === 'esquiva' || this.dodgeAge < ticks(130);
     if (button === 'heavy' && fromDodge && this.grounded && this.counter === 0 && this.weapon === 'trigo' && this.sim.learned.has('ovillo')) return 'tovillo';
+    if (button === 'heavy' && fromDodge && this.grounded && this.counter === 0 && this.weapon === 'pala' && this.sim.learned.has('barreno')) return 'pbarreno';
     return nextAttackId(button, {
       airborne: !this.grounded,
       weapon: this.weapon,

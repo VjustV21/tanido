@@ -157,6 +157,7 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: 'Arrancar', input: (n) => `${n('swap')}  ›  ${n('heavy')} junto a un enterrado`, note: 'Las manos lo sacan del suelo y lo lanzan con daño extra.' },
     { name: nm('ph1'), ...keys(['heavy']), note: 'Arranca un trozo de suelo y lo lanza. Se rompe contra el primero que encuentra.' },
     { name: nm('plh'), ...keys(['light', 'heavy']), note: 'Una vuelta entera que abre hueco. También tras dos golpes ligeros.' },
+    { name: nm('pbarreno'), ...keys(['dodge', 'heavy']), won: 'mina', note: 'Al salir de una esquiva. Abre una grieta recta de siete metros que levanta a todo el que pilla.' },
     { name: nm('ph3'), ...keys(['heavy', 'heavy']), note: 'Salto y golpe al suelo: entierra a todo el corro.' },
     { name: nm('plaunch'), ...keys(['launcher']), note: 'Lanza al aire. Mantén el botón para subir, o salta al conectar.' },
     { name: 'Cadena aérea', ...keys(['light', 'light'], { air: true }), note: `${nm('pa1')} y ${nm('pa2')}, que estrella contra el suelo.` },

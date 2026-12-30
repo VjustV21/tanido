@@ -647,6 +647,111 @@ export const SOUNDS = {
   }),
   /** Se están durmiendo. */
   bostezo: def(0.9, 0.42, 0.06, 0.2, meow(0.86, [620, 540, 300], [900, 1500], 0.3)),
+  // --- Voces de los demás capítulos. La = 220, salvo los golpes.
+  /** Pico contra piedra. */
+  mPico: def(0.3, 1, 0, 0, () => {
+    const b = bell(1650, 0.045);
+    return (t, n) => b(t) * 0.9 + n() * env(t, 0.0004, 0.007) * 0.9 + sweep(t, 420, 190, 60) * env(t, 0.001, 0.02) * 0.6;
+  }),
+  /** Hombres tarareando con la boca cerrada. */
+  mTarareo: def(2.6, 1, 0, 0, () => (t) => {
+    let s = 0;
+    for (const [d, p] of [[0.994, 0], [1.003, 1.7], [1.008, 3.1]] as const) {
+      const w = 220 * d * t + 0.3 * Math.sin(TAU * 4.6 * t + p) * Math.min(1, t * 1.5) + p;
+      for (const [h, a] of [[1, 1], [2, 0.62], [3, 0.2], [4, 0.09], [6, 0.03]] as const) s += Math.sin(TAU * w * h) * a;
+    }
+    return s * Math.min(1, t * 6) * Math.min(1, Math.max(0, 2.6 - t) * 1.6);
+  }),
+  mPiano: def(2.4, 1, 0, 0, () => (t, n) => {
+    let s = 0;
+    for (let h = 1; h <= 9; h++) for (const d of [0.9994, 1.0006]) s += (Math.sin(TAU * 220 * d * h * Math.sqrt(1 + 0.0004 * h * h) * t) / h ** 1.25) * Math.exp(-t * (1.1 + h * 0.75)) * (h % 7 ? 1 : 0.2);
+    return s * Math.min(1, t * 480) + n() * env(t, 0.0006, 0.008) * 0.16;
+  }),
+  mArco: def(1.6, 1, 0, 0, () => {
+    const lp = lowNoise();
+    return (t, n) => {
+      const w = 220 * t + 0.42 * Math.sin(TAU * 5.6 * t) * Math.min(1, t * 2.4);
+      let s = lp(0.3, n()) * 0.22;
+      for (let h = 1; h <= 12; h++) s += Math.sin(TAU * w * h + h) / h ** (h < 5 ? 0.85 : 1.4);
+      return s * Math.min(1, t * 12) * Math.min(1, Math.max(0, 1.6 - t) * 2.2);
+    };
+  }),
+  /** Tres cuerdas y un parche: la púa se oye tanto como la nota. */
+  mShami: def(0.8, 1, 0, 0, () => (t, n) => {
+    let s = 0;
+    for (let h = 1; h <= 14; h++) s += Math.sin(TAU * 220 * h * 1.0004 ** (h * h) * t + h * 0.6) * Math.exp(-t * (6 + h * 2.2)) * (h % 3 ? 0.5 : 0.9) / h ** 0.7;
+    return s * Math.min(1, t * 1400) + (n() * env(t, 0.0004, 0.006) + sweep(t, 340, 170, 50) * env(t, 0.001, 0.035)) * 0.8;
+  }),
+  mClave: def(0.2, 1, 0, 0, () => (t) => (Math.sin(TAU * 1240 * t) + Math.sin(TAU * 1985 * t) * 0.5) * env(t, 0.0005, 0.028)),
+  mMetal: def(1.5, 1, 0, 0, () => (t) => {
+    const w = 220 * t + 0.16 * Math.sin(TAU * 5 * t) * Math.max(0, t - 0.25);
+    const open = Math.min(1, t * 9) * (0.65 + 0.35 * Math.exp(-t * 4));
+    let s = 0;
+    for (let h = 1; h <= 14; h++) s += (Math.sin(TAU * w * h + h * 0.3) / h ** 0.75) * Math.exp(-((1 - open) * h * 0.5)) * Math.exp(-h * 0.11);
+    return s * Math.min(1, t * 30) * Math.min(1, Math.max(0, 1.5 - t) * 3);
+  }),
+  mTimbal: def(1.4, 1, 0, 0, () => (t, n) => (sweep(t, 124, 110, 18) + Math.sin(TAU * 165 * t) * 0.45 + Math.sin(TAU * 219 * t) * 0.25) * env(t, 0.003, 0.36) + n() * env(t, 0.001, 0.02) * 0.24),
+  // --- La mina.
+  /** Un palazo que suena a hueco. */
+  hueco: def(0.5, 0.7, 0.06, 0.2, () => {
+    const lp = lowNoise();
+    return (t, n) => sweep(t, 190, 96, 24) * env(t, 0.001, 0.09) + Math.sin(TAU * 310 * t) * env(t, 0.001, 0.05) * 0.4 + lp(0.35, n()) * env(t, 0.0006, 0.03) * 1.6;
+  }),
+  /** La luz encuentra algo: cristal y piedra que se quejan. */
+  veta: def(0.9, 0.34, 0.03, 0.35, () => {
+    const [a, b] = [bell(1320, 0.3), bell(1980, 0.2)];
+    return (t) => (a(t) + (t > 0.09 ? b(t - 0.09) * 0.7 : 0)) * Math.min(1, t * 30);
+  }),
+  /** Mecha: chisporroteo que se acelera. */
+  mecha: def(0.9, 0.5, 0.05, 0.08, () => {
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last;
+      last = x;
+      return hp * (0.35 + 0.65 * Math.max(0, Math.sin(TAU * (14 + t * 30) * t))) * Math.min(1, t * 20) * (0.5 + t * 0.7);
+    };
+  }),
+  grisu: def(1.7, 1, 0.05, 0.4, () => {
+    const [lo, hi] = [lowNoise(), lowNoise()];
+    return (t, n) => {
+      const x = n();
+      return sweep(t, 130, 30, 9) * env(t, 0.002, 0.34) * 1.5 + lo(0.05, x) * 5 * env(t, 0.004, 0.42) + hi(0.5, x) * env(t, 0.001, 0.07);
+    };
+  }),
+  /** Alguien que lleva un turno entero sin ver la luz. */
+  tiznado: def(0.7, 0.55, 0.12, 0.2, () => {
+    const lp = lowNoise();
+    return (t, n) => {
+      const f = 190 - 70 * t + 18 * Math.sin(TAU * 34 * t);
+      return (Math.sin(TAU * f * t) * 0.5 + lp(0.3, n()) * 1.5) * Math.sin(Math.min(1, t / 0.7) * Math.PI) ** 1.5;
+    };
+  }),
+  /** Gruñe algo muy grande, y muy abajo. */
+  entrañas: def(2.2, 0.95, 0.04, 0.4, () => {
+    const [lp, slow] = [lowNoise(), lowNoise()];
+    return (t, n) => {
+      const x = n();
+      const f = 46 + 16 * Math.sin(TAU * 0.4 * t) + slow(0.002, x) * 240;
+      let s = 0;
+      for (let h = 1; h <= 7; h++) s += Math.sin(TAU * f * h * t) / h ** 0.8;
+      return (s * (0.5 + 0.5 * Math.sin(TAU * 17 * t) ** 2) + lp(0.05, x) * 5) * Math.sin(Math.min(1, t / 2.2) * Math.PI) ** 0.8;
+    };
+  }),
+  /** Crujen los puntales. */
+  cruje: def(0.9, 0.7, 0.1, 0.25, () => {
+    let p = 0;
+    return (t, n) => {
+      const k = 16 + 50 * Math.abs(Math.sin(t * 5.1));
+      p += k / 44100;
+      const tick = (p % 1) < 0.12 ? 1 : 0;
+      return (tick * Math.sin(TAU * 240 * t) + tick * n() * 0.5) * Math.min(1, t * 9) * Math.min(1, (0.9 - t) * 4);
+    };
+  }),
+  torno: def(1.1, 0.5, 0.06, 0.2, () => (t) => {
+    const k = (t * 11) % 1;
+    return (Math.sin(TAU * 720 * t) * Math.exp(-k * 26) + Math.sin(TAU * 1130 * t) * Math.exp(-k * 40) * 0.5) * Math.min(1, (1.1 - t) * 4);
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

@@ -393,11 +393,12 @@ const pilotCode = build({ configFile: false, logLevel: 'error', build: { write: 
  * Un capítulo de personaje entero, con mando: sale en «Viajar» al vencer al primer jefe, se saltan los diálogos,
  * se muere, se sale a mitad, se vuelve, se termina, se cobra el premio y se repite. La historia no se toca.
  */
-const fullChapter = (id, who, first, rest, fight, again) => async ({ page, shot, errors }) => {
+/** `half`: 1, hasta la puerta del jefe; un objeto, desde ahí con ese progreso. Las dos mitades se pueden correr a la vez. */
+const fullChapter = (id, who, first, rest, fight, again, half = 0) => async ({ page, shot, errors }) => {
   const caida = { checkpoint: 'cima', cleared: ['patio', 'plaza', 'cera', 'telas', 'atrio'], rung: ['gradas', 'oeste', 'este'], echoes: [], learned: [], boss: 3, done: true, time: 700, deaths: 0 };
   const weapon = { tanedora: 'badajo', yugen: 'meridiana', mario: 'barra', pano: 'pala', ina: 'penultima' }[who];
   const story = { caida, colmena: { ...caida, checkpoint: 'postigo', cleared: [], rung: [], boss: 0, done: false, time: 40 } };
-  await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), { chosen: who, games: { [who]: { weapon, last: 'caida', regions: story } } });
+  await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), { chosen: who, games: { [who]: { weapon, last: 'caida', regions: story, ...(half && half !== 1 && { chapters: { [id]: { echoes: [], learned: [], boss: 0, done: false, time: 300, deaths: 0, ...half } } }) } } });
   let press;
   const load = async () => {
     await page.reload();
@@ -434,6 +435,7 @@ const fullChapter = (id, who, first, rest, fight, again) => async ({ page, shot,
   };
   await load();
   await travel();
+  if (!half || half === 1) {
   assert.deepEqual(await st(page, '[g.level, g.talk.open]'), [id, true], 'entra hablando');
   // Un renglón con A y lo demás de golpe con B.
   const said = await page.locator('.charla p').textContent();
@@ -456,13 +458,18 @@ const fullChapter = (id, who, first, rest, fight, again) => async ({ page, shot,
   await travel();
   assert.deepEqual(await st(page, '[...g.sim.region.progress.cleared].sort()'), [...before.chapters[id].cleared].sort(), 'lo vencido no vuelve');
   assert.equal(await st(page, 'g.sim.region.checkpoint.id'), before.chapters[id].checkpoint);
+  await play(rest.slice(0, rest.indexOf(fight)));
+  }
+  if (half === 1) {
+    console.log(`    ${id}, primera mitad: ${seconds} s de juego, caídas: ${fell.join(', ') || 'ninguna'}`);
+    return assert.deepEqual(errors, []);
+  }
   const i = rest.indexOf(fight);
-  await play(rest.slice(0, i));
   // Morir: se vuelve al último punto con todo lo hecho.
   const deaths = await st(page, 'g.sim.region.progress.deaths');
   await page.evaluate(() => { const { sim } = window.tanido; const { player: p } = sim; const e = sim.spawn('pabilo', { ...p.pos }, 0); p.hp = 1; p.receive(e, 50, 3, false); e.hp = 0; e.die(0); });
-  await until(page, `g.sim.region.progress.deaths === ${deaths + 1}`, 400);
-  await until(page, 'g.sim.player.alive && g.sim.player.grounded', 400);
+  await until(page, `(g.talk.open && (g.talk.age = 1, g.talk.skip())), g.sim.region.progress.deaths === ${deaths + 1}`, 700);
+  await until(page, '(g.talk.open && (g.talk.age = 1, g.talk.skip())), g.sim.player.alive && g.sim.player.grounded', 700);
   await play(rest.slice(i));
   await until(page, '(g.talk.open && (g.talk.age = 1, g.talk.skip())), g.menu.open || g.summary.open', 1500);
   await advance(page, 5);
@@ -776,6 +783,9 @@ const cases = {
   regionIna: fullRegion('ina'),
 
   capituloMario: fullChapter('tejados', 'mario', ['gateras', 'palomar', 'tejados'], ['contrapesos', 'toldos', 'mercado', 'palacio', 'jefa'], 'jefa', /^Volver a buscar/),
+  capituloPanoA: fullChapter('mina', 'pano', ['entrada', 'pozo'], ['vias', 'lago', 'huida', 'jefe'], 'jefe', null, 1),
+  capituloPanoB: fullChapter('mina', 'pano', ['entrada'], ['jefe'], 'jefe', /^Volver a bajar/, { checkpoint: 'refugio', cleared: ['entrada', 'pozo', 'vias', 'lago'], rung: ['primera', 'telmo', 'vias', 'bruna', 'huida', 'carrera', 'nico'] }),
+  capituloPano: fullChapter('mina', 'pano', ['entrada', 'pozo'], ['vias', 'lago', 'huida', 'jefe'], 'jefe', /^Volver a bajar/),
   colmenaTanedora: fullHive('tanedora', 0),
   colmenaYugen: fullHive('yugen', 1),
   colmenaMario: fullHive('mario', 0),

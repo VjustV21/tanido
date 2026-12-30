@@ -10,7 +10,8 @@ export const STEP_SECONDS = 60 / BPM / 4;
 
 /** 0 fondo de combate · 1..5 un rango cada una · 6 solo en Repique. */
 export const LAYERS = 7;
-export type Voice = 'bombo' | 'parche' | 'bajo' | 'chapa' | 'cuerda' | 'coro' | 'campana' | 'toque' | 'pizz' | 'fuelle' | 'silbo' | 'palma';
+export type Voice = 'bombo' | 'parche' | 'bajo' | 'chapa' | 'cuerda' | 'coro' | 'campana' | 'toque' | 'pizz' | 'fuelle' | 'silbo' | 'palma'
+  | 'pico' | 'tarareo' | 'piano' | 'arco' | 'shami' | 'clave' | 'metal' | 'timbal';
 export interface Note {
   layer: number;
   voice: Voice;

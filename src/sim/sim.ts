@@ -251,6 +251,7 @@ export class Simulation {
   hitEnemy(e: Enemy, hit: HitWindow, yaw: number, mod: HitModifiers): void {
     if (e.immune) return;
     if (e.def.id === 'gatera') return this.region?.paw(e, mod);
+    if (e.def.id === 'diana') return this.region?.own?.struck?.(e, hit, mod);
     const mine = mod.source === 'ataque';
     const bell = e.def.brain === 'campana';
     if (mine && !bell && e.seals > 0) hit = this.collect(e, hit, yaw, mod);
@@ -454,7 +455,7 @@ export class Simulation {
   // --- Población ------------------------------------------------------------
 
   spawn(id: EnemyId, p: Vec3, yaw: number, squad: Squad | null = null, waves = false, zone: Zone = this.home, chime: string | null = null): Enemy | null {
-    if (this.enemies.length >= MAX_ENEMIES + this.level.residents.length + (this.level.region?.chimes.length ?? 0) + (this.level.region?.gateras?.length ?? 0)) return null;
+    if (id !== 'diana' && this.enemies.filter((e) => e.def.id !== 'diana').length >= MAX_ENEMIES + this.level.residents.length + (this.level.region?.chimes.length ?? 0) + (this.level.region?.gateras?.length ?? 0)) return null;
     const { radius, height } = ENEMIES[id];
     const enemy = new Enemy(this, this.nextId++, id, p, yaw, this.physics.addCharacter(radius, height), squad, waves, zone, chime);
     enemy.body.teleport(p);

@@ -33,9 +33,10 @@ export interface BlowVoice {
 const part = (layer: LayerName, gain = 1, rate = 1): Part => ({ layer, gain, rate });
 
 /** De qué está hecho cada uno. Con la guardia puesta, lo que suena es el escudo. */
-const MADE_OF: Record<EnemyId, 'cera' | 'bronce' | 'tela'> = {
+const MADE_OF: Record<EnemyId, Exclude<Material, 'escudo'>> = {
   pabilo: 'cera', goteron: 'cera', madre: 'cera', celador: 'bronce', campanero: 'bronce', sacristan: 'tela', polilla: 'tela',
   muneco: 'tela', muneco_blindado: 'bronce', metronomo: 'bronce', campanilla: 'bronce', gatera: 'bronce', marquesa: 'bronce',
+  diana: 'piedra', tiznado: 'tela', cascajo: 'piedra', derrumbe: 'piedra',
 };
 /** Estos llevan la piedra puesta: suenan a ella den a quien den. */
 const OWN: Readonly<Record<string, Material>> = { ph1: 'piedra' };
@@ -150,7 +151,7 @@ export const STEPS = {
 } satisfies Record<Surface | 'cera', Part>;
 export type Floor = keyof typeof STEPS;
 /** Cómo se va cada uno: como lo que es. */
-export const DEATHS: Record<Exclude<Material, 'piedra' | 'escudo'>, Part> = { cera: part('muerteCera'), bronce: part('muerteBronce'), tela: part('muerteTela') };
+export const DEATHS: Record<Exclude<Material, 'escudo'>, Part> = { piedra: part('muerteBronce', 0.8, 0.6), cera: part('muerteCera'), bronce: part('muerteBronce'), tela: part('muerteTela') };
 export const madeOf = (kind: EnemyId): keyof typeof DEATHS => MADE_OF[kind];
 
 const layersIn = (v: BlowVoice): LayerName[] => [...Object.values(v.air), ...Object.values(v.body), ...Object.values(v.tail)].map((p) => p.layer);
