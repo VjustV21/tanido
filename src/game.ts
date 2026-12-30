@@ -3,7 +3,7 @@ import { AudioEngine } from './audio/audio';
 import type { Floor } from './audio/blows';
 import { CAST, type Character } from './characters';
 import { clamp, distXZ } from './core/math';
-import { loadSave, writeSave, type SaveGame } from './core/save';
+import { bestTime, chapterOpen, loadSave, record, writeSave, type SaveGame } from './core/save';
 import { loadSettings, saveSettings } from './core/settings';
 import { DT } from './core/time';
 import { InputManager } from './input/input';
@@ -29,7 +29,7 @@ import type { WeaponId } from './sim/combat/types';
 import type { BoonId } from './sim/endless/boons';
 import { arenaOf } from './sim/endless/data';
 import { newRun, type EndlessMode, type EndlessState } from './sim/endless/run';
-import { CHAPTERS, CHAPTER_SKILL, LEVELS, REGION_IDS, chapterOf, isArena, isChapter, isOpen, isRegion, regionOf, type ChapterId, type LevelId, type RegionId } from './sim/level';
+import { CHAPTERS, CHAPTER_IDS, CHAPTER_SKILL, LEVELS, REGION_IDS, chapterOf, isArena, isChapter, isOpen, isRegion, regionOf, type ChapterId, type LevelId, type RegionId } from './sim/level';
 import { opensUltimate, type SimEvent } from './sim/events';
 import { floorAt } from './sim/level/floor';
 import type { Progress, RegionDef } from './sim/level/types';
@@ -125,6 +125,8 @@ export class Game {
   private perf = { fps: 60, simMs: 0, frameMs: 16, draws: 0, tris: 0, ratio: 1 };
   /** Personaje elegido y una partida por personaje. */
   readonly saves = loadSave();
+  /** Quién estaba elegido antes de entrar en el capítulo de otro. Al salir se le devuelve el sitio, y en lo guardado nunca lo pierde. */
+  private owner: CharacterId | null = null;
   /** Personajes tras el menú de inicio. Se desmonta al entrar a jugar. */
   foyer: Foyer | null = null;
   readonly selector: Selector;
@@ -194,7 +196,11 @@ export class Game {
     host.append(this.curtain);
     this.menu.onEnter = (where) => (this.ready = this.go(where));
     this.menu.onRetreat = () => this.sim.region?.retreat();
-    this.menu.onAgain = (id) => this.store(newProgress(regionOf(id)), id);
+    this.menu.onAgain = (id) => this.again(id);
+    this.menu.onTale = (id) => this.openTale(id);
+    this.menu.onHome = () => this.handBack();
+    this.menu.onSpot = (id) => this.spot(id);
+    this.menu.onPage = () => this.frameFigure();
     this.menu.onRematch = () => {
       const here = this.sim.region?.def.id as RegionId | ChapterId | undefined ?? this.here;
       const p = this.sim.region?.progress ?? this.progress;
@@ -235,6 +241,7 @@ export class Game {
     this.input.onDevice = (d) => {
       this.hud.drawHints(d);
       if (this.selector.open) this.selector.redraw();
+      this.menu.retool();
     };
     this.input.onKey = (code, e) => this.onKey(code, e);
     document.addEventListener('pointerlockchange', () => {
@@ -353,6 +360,11 @@ export class Game {
     if (!this.save && !isArena(where)) this.keep(this.who.def.weapons[0]);
     this.sim.player.weapon = this.save?.weapon ?? this.who.def.weapons[0];
     this.menu.level = where;
+    // Seguir con otra cosa desde un capítulo es quedarse con ese personaje.
+    if (this.owner && !isChapter(where)) {
+      this.owner = null;
+      this.persist();
+    }
     this.dress();
     // El sonido y el puntero solo se conceden dentro del gesto: van antes de montar nada.
     this.menu.onPlay();
@@ -369,6 +381,9 @@ export class Game {
     if (isChapter(where)) {
       this.keep(this.save!.weapon);
       if (!this.save!.chapters?.[where]) this.store(newProgress(regionOf(where)), where);
+      // Los puntos de un capítulo dan su nota, no Ecos: no es una sesión que se cobre.
+      this.session = '';
+      this.tally = new Tally(structuredClone((this.save!.chapters![where]!.time > 0 && this.save!.marks?.[where]?.sheet) || newSheet()), () => this.sim.style.rank, SCORE.difficulty[this.settings.difficulty]);
     }
     if (where !== this.level || this.sim.tick > 0 || this.performer.look !== this.who.look) {
       this.curtain.classList.add('puesta');
@@ -576,9 +591,11 @@ export class Game {
     this.menu.settle();
     if (receipt) this.curtain.classList.add('puesta');
     // La última campana de una región se deja sonar.
-    const tale = won && isChapter(this.level);
+    const from = isChapter(this.level) ? this.level : undefined;
+    // Al terminarlo, su última página aún es de quien lo ha jugado.
+    if (!won) this.handBack();
     this.home(!won);
-    this.menu.show(tale ? 'capitulo' : 'inicio');
+    this.menu.show(from && won ? 'capitulo' : 'inicio', from);
     if (receipt) {
       this.menu.aside();
       this.ready = this.ready.then(() => {
@@ -640,10 +657,13 @@ export class Game {
   private keep(weapon: WeaponId, last = this.save?.last): void {
     this.write({ ...this.save, weapon, ...(last === undefined ? {} : { last }) });
   }
-  private write(game: SaveGame): void {
-    this.saves.games[this.saves.chosen] = game;
-    writeSave(this.saves);
+  private write(game: SaveGame, who = this.saves.chosen): void {
+    this.saves.games[who] = game;
+    this.persist();
     this.chart();
+  }
+  private persist(): void {
+    writeSave(this.owner ? { ...this.saves, chosen: this.owner } : this.saves);
   }
   /** La región que cuenta ahora: la última en la que ha jugado quien está elegido, si sigue abierta. */
   private get here(): RegionId {
@@ -655,7 +675,13 @@ export class Game {
   }
   private store(p: Progress, id: string = this.sim.region!.def.id): void {
     // Los capítulos van en su cajón: la historia ni se entera.
-    if (id in CHAPTERS) return this.write({ ...this.save!, chapters: { ...this.save!.chapters, [id]: structuredClone(p) } });
+    if (id in CHAPTERS) {
+      const who = CHAPTERS[id as ChapterId];
+      const save = this.saves.games[who]!;
+      const { sheet: _, ...mark } = save.marks?.[id] ?? {};
+      const live = p === this.sim.region?.progress && this.tally ? { sheet: structuredClone(this.tally.sheet) } : {};
+      return this.write({ ...save, chapters: { ...save.chapters, [id]: structuredClone(p) }, marks: { ...save.marks, [id]: { ...mark, ...live } } }, who);
+    }
     this.write({ ...this.save!, regions: { ...this.save!.regions, [id]: structuredClone(p) } });
   }
   /** Le cuenta al menú qué regiones hay abiertas y cómo van. */
@@ -663,23 +689,59 @@ export class Game {
     const done = this.save?.regions ?? {};
     this.menu.travel(this.here, REGION_IDS.filter((id) => isOpen(id, done)).map((id) => ({ id, def: regionOf(id), journey: journeyOf(regionOf(id), done[id]) })), this.tale());
     learnt.won = this.save?.won ?? [];
+    this.menu.shelve(CHAPTER_IDS.map((id) => {
+      const save = this.saves.games[CHAPTERS[id]];
+      return { id, who: CAST[CHAPTERS[id]], def: regionOf(id), open: chapterOpen(save, id), won: save?.won?.includes(id) ?? false, journey: journeyOf(regionOf(id), save?.chapters?.[id]), best: bestTime(save, id), grade: save?.marks?.[id]?.grade ?? null };
+    }));
   }
 
   /** El capítulo de quien está elegido. Se abre al vencer al primer jefe con él. */
   private tale(): Tale | null {
     const id = chapterOf(this.saves.chosen);
     const { save } = this;
-    if (!id || !save || !(save.chapters?.[id] || save.won?.includes(id) || save.regions?.[REGION_IDS[0]!]?.done || save.regions?.[REGION_IDS[1]!])) return null;
+    if (!id || !save || !chapterOpen(save, id)) return null;
     return { id, def: regionOf(id), journey: journeyOf(regionOf(id), save.chapters?.[id]), won: save.won?.includes(id) ?? false };
   }
   /** Se ha terminado un capítulo: el movimiento y el aspecto se quedan para siempre. */
   private reward(id: ChapterId): void {
     const save = this.save!;
-    if (!save.won?.includes(id)) this.write({ ...save, won: [...(save.won ?? []), id] });
+    const { progress } = this.sim.region!;
+    const marks = { ...save.marks, [id]: record(save.marks?.[id], progress.time, this.tally?.sheet ?? null) };
+    this.write({ ...save, marks, won: save.won?.includes(id) ? save.won : [...(save.won ?? []), id] });
     const fresh = CHAPTER_ITEMS.filter((i) => i.won === id && !this.ledger.owned.includes(i.id)).map((i) => i.id);
     if (!fresh.length) return;
     this.ledger.owned = [...this.ledger.owned, ...fresh];
     writeLedger(this.ledger);
+  }
+
+  /** De cero, sin perder la mejor vuelta. */
+  private again(id: ChapterId): void {
+    const who = CHAPTERS[id];
+    const save = this.saves.games[who]!;
+    const best = bestTime(save, id);
+    if (best !== null) this.saves.games[who] = { ...save, marks: { ...save.marks, [id]: { ...save.marks?.[id], best } } };
+    this.store(newProgress(regionOf(id)), id);
+  }
+  /** Del menú a un capítulo, con su personaje. Quien estuviera elegido sigue siéndolo: solo presta el sitio. */
+  private openTale(id: ChapterId): void {
+    const who = CHAPTERS[id];
+    if (!chapterOpen(this.saves.games[who], id)) return;
+    if (who !== this.saves.chosen) {
+      this.owner ??= this.saves.chosen;
+      this.saves.chosen = who;
+      this.menu.character = this.who;
+      this.chart();
+    }
+    if (this.save!.chapters?.[id]?.done) this.again(id);
+    this.menu.enter(id);
+  }
+  /** Devuelve el sitio a quien estaba elegido. */
+  private handBack(): void {
+    if (!this.owner) return;
+    this.saves.chosen = this.owner;
+    this.owner = null;
+    this.menu.character = this.who;
+    this.chart();
   }
 
   // --- Inicio y selector ----------------------------------------------------
@@ -688,9 +750,12 @@ export class Game {
     const f = await Foyer.create(this.settings, CHARACTER_IDS.map((id) => CAST[id]), this.saves.chosen, this.audio);
     // Se ha entrado a jugar antes de terminar de montarse.
     if (this.foyer || !this.menu.open || this.menu.home !== 'inicio') return f.dispose();
-    this.selector.setFaces(facesOf(CHARACTER_IDS, (id) => f.shoot(id, this.view)));
+    const faces = facesOf(CHARACTER_IDS, (id) => f.shoot(id, this.view));
+    this.selector.setFaces(faces);
+    this.menu.faces = faces;
     this.foyer = f;
     for (const id of CHARACTER_IDS) f.dress(id, wornOf(this.ledger.worn[id]));
+    this.spot(this.menu.spotted);
     this.resize();
   }
 
@@ -747,9 +812,21 @@ export class Game {
     this.foyer?.greet(CAST[id].greet(this.audio));
     if (id === this.saves.chosen) return;
     this.saves.chosen = id;
-    writeSave(this.saves);
+    this.persist();
     this.menu.character = this.who;
     this.chart();
+  }
+
+  /** El capítulo señalado en el menú: su personaje, sobre su color. Con `null`, quien esté elegido y la campana. */
+  private spot(id: ChapterId | null): void {
+    this.foyer?.pick(id ? CHAPTERS[id] : this.saves.chosen);
+    this.foyer?.flood(id !== null);
+  }
+  /** Pone a la figura en el hueco que dejan los paneles. */
+  private frameFigure(): void {
+    const [w, h] = [this.host.clientWidth || innerWidth, this.host.clientHeight || innerHeight];
+    const x = this.summary.open ? 0.79 : this.menu.front && w > 900 ? 0.465 : 0.7;
+    this.foyer?.frameTo(this.selector.open ? this.selector.stage() : { x: w * x, y: h * 0.5 });
   }
 
   private applySettings(): void {
@@ -772,7 +849,7 @@ export class Game {
     this.view.resize(w, h);
     this.hud.resize(w, h);
     this.foyer?.resize(w, h);
-    this.foyer?.frameTo(this.selector.open ? this.selector.stage() : { x: w * (this.summary.open ? 0.79 : 0.7), y: h * 0.5 });
+    this.frameFigure();
   }
 
   start(): void {

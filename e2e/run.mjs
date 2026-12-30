@@ -94,8 +94,10 @@ const playAll = (page) => page.evaluate(() => {
     }
     for (let k = 0; k < 30; k++) g.frame(1 / 60 + 1e-9);
     const rest = p.state === 'suelo' && Math.hypot(p.pos.x, p.pos.z) < 0.5 && !document.querySelector('.sonando');
+    // Lo que se gana en un capítulo está en la lista, pero sin ganarlo no se toca.
+    if (row.classList.contains('cerrado')) return ids.length ? `${row.textContent}: bloqueado y suena` : null;
     return `${row.querySelector('.nombre').textContent}: ${ids.join(' ')}${rest ? '' : ' (no vuelve al reposo)'}`;
-  });
+  }).filter((x) => x !== null);
 });
 const BADAJO = ['Cadena de cuatro: l1 l2 l3 l4', 'Embate: l1 lh', 'Vuelta de campana: l1 l2 llh', 'Toque de ánimas: l1 l2 l3 lllh', 'Cadena pesada: h1 h2 h3', 'Golpe mayor cargado: h1', 'Alzada: launcher', 'Cadena aérea: a1 a2 a3 a4', 'Repunte: relift', 'Caída a plomo: plunge plunge_land', 'Estela: estela', 'Contracampana: contra'];
 const CUERDAS = ['Cadena de cuatro: c1 c2 c3 c4', 'Lazada: c1 clh', 'Molinillo: c1 c2 cllh', 'Cadena pesada: ch1 ch2 ch3', 'Izada: claunch', 'Cadena aérea: ca1 ca2 ca3 ca4', 'Pesca: pesca', 'Tirabuzón: crelift', 'Fleco: cestela', 'Réplica: ccontra'];
@@ -390,7 +392,7 @@ const fullHive = (id, tour) => async ({ page, shot, errors }) => {
 const pilotCode = build({ configFile: false, logLevel: 'error', build: { write: false, target: 'es2022', minify: false, lib: { entry: new URL('./pilot.ts', import.meta.url).pathname, formats: ['es'] } } }).then((r) => `${[r].flat()[0].output[0].code}\nwindow.leg = leg;`);
 
 /**
- * Un capítulo de personaje entero, con mando: sale en «Viajar» al vencer al primer jefe, se saltan los diálogos,
+ * Un capítulo de personaje entero, con mando: se entra desde su fila del menú, se saltan los diálogos,
  * se muere, se sale a mitad, se vuelve, se termina, se cobra el premio y se repite. La historia no se toca.
  */
 /** `half`: 1, hasta la puerta del jefe; un objeto, desde ahí con ese progreso. Las dos mitades se pueden correr a la vez. */
@@ -419,8 +421,13 @@ const fullChapter = (id, who, first, rest, fight, again, half = 0) => async ({ p
     await page.evaluate(() => window.tanido.ready);
   };
   const travel = async () => {
-    await choose(/^Viajar/);
-    await choose(/^Capítulo/);
+    await press('right');
+    for (let i = 0; (await st(page, 'g.menu.spotted')) !== id; i++) {
+      assert.ok(i < 5, `no está el capítulo ${id}`);
+      await press('down');
+    }
+    await press('ok');
+    await page.evaluate(() => window.tanido.ready);
     await advance(page, 2);
   };
   let seconds = 0;
@@ -454,6 +461,7 @@ const fullChapter = (id, who, first, rest, fight, again, half = 0) => async ({ p
   await advance(page, 2);
   await choose(/^Salir al inicio/);
   await advance(page, 5);
+  assert.deepEqual(await st(page, '[g.menu.page, g.menu.spotted]'), ['inicio', id], 'al salir, el foco se queda en él');
   await load();
   await travel();
   assert.deepEqual(await st(page, '[...g.sim.region.progress.cleared].sort()'), [...before.chapters[id].cleared].sort(), 'lo vencido no vuelve');
@@ -478,6 +486,8 @@ const fullChapter = (id, who, first, rest, fight, again, half = 0) => async ({ p
   let s = await saveOf(page, who);
   assert.deepEqual([s.chapters[id].done, s.won, s.regions], [true, [id], story]);
   assert.equal(await st(page, `g.ledger.owned.some((o) => o.endsWith('-${id}'))`), true, 'el aspecto es suyo');
+  assert.ok(s.marks[id].best > 60, 'queda el tiempo');
+  console.log(`    ${id}: marca ${JSON.stringify({ ...s.marks[id], sheet: undefined })}`);
   const { deaths: died } = s.chapters[id];
   // Repetirlo: de cero, sin perder el premio.
   await choose(again);
@@ -1823,7 +1833,7 @@ const cases = {
     await page.keyboard.press('Escape');
     assert.deepEqual([await st(page, 'g.selector.phase'), await name()], ['elegir', 'La Tañedora'], 'vuelve a las caras, con la misma');
     await page.keyboard.press('Escape');
-    assert.deepEqual([await st(page, 'g.selector.open'), await page.locator('.fila.activa').textContent()].map(String), ['false', 'PersonajesSu equipo, sus movimientos y su partida.La Tañedora']);
+    assert.deepEqual([await st(page, 'g.selector.open'), await page.locator('.fila.activa').textContent()].map(String), ['false', 'PersonajesEquipo, movimientos y partida.La Tañedora']);
     assert.equal(await page.getByRole('button', { name: /^Equipo/ }).count(), 0, 'ya no hay pantalla de Equipo');
     await pick(page, /Sala de pruebas/);
     await advance(page, 3);
@@ -2375,7 +2385,185 @@ const cases = {
     assert.ok(d.heap - c.heap < 3, `la memoria sube ${(d.heap - c.heap).toFixed(1)} MB`);
   },
 
+  async capitulosMenu({ page, shot, errors }) {
+    // Los cinco, desde el inicio, con teclado, mando y ratón: ni quien juega la historia ni nada guardado cambia.
+    const IDS = { tejados: 'mario', mina: 'pano', teatro: 'yugen', ronda: 'ina', grieta: 'tanedora' };
+    const weapon = { tanedora: 'cuerdas', yugen: 'vigilia', mario: 'trigo', pano: 'manos', ina: 'ultima' };
+    const base = { rung: [], echoes: [], learned: [], deaths: 2 };
+    const caida = { ...base, checkpoint: 'cima', cleared: ['patio', 'plaza', 'cera', 'telas', 'atrio'], boss: 3, done: true, time: 700 };
+    const load = async (games) => {
+      await page.evaluate((v) => (localStorage.removeItem('tanido.sincampana.v1'), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), { chosen: 'yugen', games });
+      await page.reload();
+      await page.waitForFunction(() => window.tanido?.foyer);
+      await manual(page);
+      await advance(page, 5);
+    };
+    const line = () => page.locator('.fila.activa').textContent();
+    const spotted = () => st(page, 'g.menu.spotted');
+    const seen = async (what) => {
+      const r = await page.evaluate(() => [...document.querySelectorAll('.panel .fila.activa')].map((n) => { const b = n.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth && b.width > 0; }));
+      assert.deepEqual(r, [true], `un foco y a la vista: ${what}`);
+    };
+    // Sin haber terminado La Caída con nadie: se ven, se explican y no se abren.
+    await load({ yugen: { weapon: 'vigilia', regions: { caida: { ...caida, done: false, boss: 0 } } } });
+    const labels = await page.locator('.doble > .lista .fila').allTextContents();
+    assert.ok(!labels.some((l) => /Controles|golpes/.test(l)), 'ni controles ni movimientos');
+    for (const must of [/Continuar/, /Personajes/, /Sin Campana/, /Sala de pruebas/, /Opciones/, /Créditos/]) assert.ok(labels.some((l) => must.test(l)), String(must));
+    assert.deepEqual(await page.locator('.tomo .titulo small').allTextContents(), ['Mario', 'Pano', 'Yugen', 'Ina', 'La Tañedora']);
+    assert.deepEqual(await page.locator('.pie .mandato').allTextContents(), ['↑↓←→Elegir', 'IntroConfirmar', 'EscVolver']);
+    await page.keyboard.press('ArrowRight');
+    for (const id of Object.keys(IDS)) {
+      assert.equal(await spotted(), id);
+      await advance(page, 30);
+      await seen(id);
+      assert.deepEqual(await st(page, '[g.foyer.shown, g.foyer.backdrop.full]'), [IDS[id], true], 'detrás, su dueño sobre su color');
+      const said = await page.locator('.frase').textContent();
+      assert.match(said, /Bloqueado\. Termina La Caída con /);
+      assert.doesNotMatch(said, /Marquesa|Derrumbe|Director|Oni ya|Mano|Campanero/);
+      await page.keyboard.press('Enter');
+      assert.deepEqual(await st(page, '[g.menu.front, g.level]'), [true, 'sala'], 'bloqueado: no entra');
+      await page.keyboard.press('ArrowDown');
+    }
+    assert.equal(await spotted(), 'tejados', 'la lista da la vuelta');
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await spotted(), 'grieta');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await spotted(), 'grieta', 'más a la derecha no hay nada');
+    await page.keyboard.press('Escape');
+    assert.match(await line(), /Continuar/);
+    await advance(page, 30);
+    assert.deepEqual(await st(page, '[g.foyer.shown, g.foyer.backdrop.full]'), ['yugen', false]);
+    // Cada lista recuerda por dónde iba.
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await spotted(), 'grieta');
+    await page.keyboard.press('ArrowLeft');
+    assert.match(await line(), /Personajes/);
+
+    // Abiertos los cinco.
+    const games = Object.fromEntries(Object.entries(weapon).map(([who, w]) => [who, { weapon: w, last: 'caida', regions: { caida, colmena: { ...base, checkpoint: 'postigo', cleared: [], boss: 0, done: false, time: 41 } }, regalo: who }]));
+    await load(games);
+    const file = () => page.evaluate(() => JSON.parse(localStorage.getItem('tanido.partidas.v2')));
+    const kept = async (when) => {
+      const f = await file();
+      assert.equal(f.chosen, 'yugen', `${when}: la historia sigue siendo de quien era`);
+      for (const [who, g] of Object.entries(games)) {
+        const { chapters: _, marks: __, won: ___, ...rest } = f.games[who];
+        assert.deepEqual(rest, g, `${when}: ${who}`);
+      }
+      return f;
+    };
+    const tap = await fakePad(page);
+    const ways = ['teclado', 'mando', 'raton', 'teclado', 'mando'];
+    for (const [i, [id, who]] of Object.entries(IDS).entries()) {
+      const way = ways[i];
+      const row = page.locator('.tomo').nth(i);
+      if (way === 'raton') {
+        const b = await row.boundingBox();
+        await page.mouse.move(b.x + 40, b.y + 10);
+        await page.mouse.move(b.x + 90, b.y + 30, { steps: 3 });
+        assert.equal(await spotted(), id, 'el ratón señala');
+        await advance(page, 2);
+        await seen('raton');
+        await page.mouse.down();
+        await page.mouse.up();
+      } else {
+        const go = way === 'mando' ? { right: () => tap(15), down: () => tap(13), ok: () => tap(0) } : Object.fromEntries([['right', 'ArrowRight'], ['down', 'ArrowDown'], ['ok', 'Enter']].map(([k, c]) => [k, () => page.keyboard.press(c)]));
+        await go.right();
+        if (way === 'mando') assert.deepEqual(await page.locator('.pie .mandato').allTextContents().then((l) => l.map((t) => t.replace(/^[AB]/, ''))), ['Elegir', 'Confirmar', 'Volver']);
+        for (let n = 0; (await spotted()) !== id; n++) (assert.ok(n < 5), await go.down());
+        await go.ok();
+      }
+      await page.evaluate(() => window.tanido.ready);
+      await advance(page, 3);
+      assert.deepEqual(await st(page, '[g.level, g.sim.player.def?.id ?? g.saves.chosen, g.sim.player.weapon, g.menu.open, g.performer.look === g.who.look]'), [id, who, weapon[who], false, true]);
+      await until(page, '(g.talk.open && (g.talk.age = 1, g.talk.skip())), !g.talk.open', 60);
+      await advance(page, 40);
+      await kept(`dentro de ${id}`);
+      await pause(page);
+      await advance(page, 1);
+      const paused = await page.locator('.panel .fila').allTextContents();
+      assert.ok(['Lista de golpes', 'Controles'].every((l) => paused.includes(l)), 'siguen en la pausa');
+      await page.getByRole('button', { name: /^Salir al inicio/ }).click();
+      await page.evaluate(() => window.tanido.ready);
+      await advance(page, 20);
+      assert.deepEqual(await st(page, '[g.menu.page, g.menu.spotted, g.saves.chosen, g.foyer.shown]'), ['inicio', id, 'yugen', who], 'vuelve, señalado, y el sitio es de quien era');
+      await seen(`vuelta de ${id}`);
+      const f = await kept(`fuera de ${id}`);
+      assert.ok(f.games[who].chapters[id].time > 0.3);
+      assert.match(await page.locator('.frase').textContent(), /Sigue donde lo dejaste|\w/);
+      await page.keyboard.press('ArrowLeft');
+    }
+    // Terminarlo con otro elegido: el premio es de su dueño y se vuelve al menú con él señalado.
+    await page.keyboard.press('ArrowRight');
+    for (let n = 0; (await spotted()) !== 'mina'; n++) (assert.ok(n < 5), await page.keyboard.press('ArrowDown'));
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 60);
+    await page.evaluate(() => { const g = window.tanido; g.talk.hide(); const p = g.sim.region.progress; p.done = true; g.dispatch({ type: 'regionDone' }); return g.ready; });
+    await advance(page, 20);
+    assert.deepEqual(await st(page, '[g.menu.page, g.who.def.id]'), ['capitulo', 'pano']);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    assert.equal(await st(page, 'g.menu.page'), 'golpes');
+    await page.keyboard.press('Escape');
+    assert.equal(await st(page, 'g.menu.page'), 'capitulo');
+    await page.keyboard.press('Enter');
+    await advance(page, 20);
+    assert.deepEqual(await st(page, '[g.menu.page, g.menu.spotted, g.saves.chosen]'), ['inicio', 'mina', 'yugen']);
+    assert.match(await page.locator('.tomo.activa .estado').textContent(), /^Completado\S+ · 0:0\d$/);
+    const f = await kept('terminado');
+    assert.deepEqual([f.games.pano.won, f.games.yugen.won], [['mina'], undefined]);
+    await shot('menu-capitulos');
+    // Y la historia arranca con quien era.
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('ArrowUp');
+    while (!/^Continuar/.test(await line())) await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await page.evaluate(() => window.tanido.ready);
+    await advance(page, 5);
+    assert.deepEqual(await st(page, '[g.level, g.who.def.id, g.sim.player.weapon]'), ['caida', 'yugen', 'vigilia']);
+    assert.deepEqual(errors, []);
+  },
+
+  async menuMedidas({ page, errors }) {
+    // Nada se corta ni se pisa, en el peor caso: todas las filas, notas largas y horas de más.
+    const caida = { checkpoint: 'cima', cleared: [], rung: [], echoes: [], learned: [], boss: 3, done: true, time: 5000, deaths: 0 };
+    const games = Object.fromEntries(Object.entries({ mario: 'tejados', pano: 'mina', yugen: 'teatro', ina: 'ronda', tanedora: 'grieta' }).map(([who, id]) => [who, { weapon: { mario: 'barra', pano: 'pala', yugen: 'meridiana', ina: 'penultima', tanedora: 'badajo' }[who], regions: { caida, colmena: { ...caida, checkpoint: 'postigo', done: false, boss: 0 } }, last: 'colmena', won: [id], marks: { [id]: { best: 3599, grade: 5 } } }]));
+    await page.evaluate((v) => localStorage.setItem('tanido.partidas.v2', JSON.stringify(v)), { chosen: 'tanedora', games });
+    await page.reload();
+    await page.waitForFunction(() => window.tanido?.foyer);
+    await manual(page);
+    await page.evaluate(() => { window.escritorio = { salir() {} }; window.tanido.menu.show('inicio'); });
+    for (const [width, height] of [[1280, 720], [1920, 1080], [1366, 768], [1600, 900], [2560, 1440]]) {
+      await page.setViewportSize({ width, height });
+      for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']) {
+        await page.keyboard.press(k);
+        const bad = await page.evaluate(() => {
+          const out = [];
+          const box = (n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()].filter((b) => b.width > 1); };
+          // Cada trozo de texto, con su sitio: dos no pueden pisarse ni salirse de la pantalla.
+          const walk = document.createTreeWalker(document.querySelector('.panel'), NodeFilter.SHOW_TEXT);
+          const all = [];
+          for (let t = walk.nextNode(); t; t = walk.nextNode()) if (t.data.trim() && !t.parentElement.closest('svg')) for (const b of box(t)) all.push([t.data.slice(0, 24), b]);
+          for (const [i, [a, p]] of all.entries()) {
+            if (p.left < 0 || p.top < 0 || p.right > innerWidth || p.bottom > innerHeight) out.push(`fuera: ${a}`);
+            for (const [b, q] of all.slice(i + 1)) if (a !== b && Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 6) out.push(`${a} pisa ${b}`);
+          }
+          for (const l of document.querySelectorAll('.doble .lista')) if (l.scrollHeight > l.clientHeight + 1) out.push(`no cabe: ${l.className} ${l.scrollHeight}/${l.clientHeight}`);
+          return out;
+        });
+        assert.deepEqual(bad, [], `${width}×${height}`);
+      }
+      await page.keyboard.press('ArrowLeft');
+    }
+    assert.deepEqual(errors, []);
+  },
+
   async menus({ page, shot }) {
+    // Controles y movimientos se consultan en la pausa.
+    await enter(page);
+    await pause(page);
     await pick(page, /Controles/);
     await shot('13-controles');
     // Reasignar «Ataque ligero» a J con ratón y teclado de verdad.

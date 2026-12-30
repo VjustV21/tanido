@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadSave, writeSave } from '../src/core/save';
+import { bestTime, chapterOpen, loadSave, record, writeSave } from '../src/core/save';
 import { CAIDA } from '../src/sim/level/caida';
 import { newProgress } from '../src/sim/region';
+import { newSheet, type Sheet } from '../src/sim/score';
 import { CHARACTERS, MAIN, type CharacterId } from '../src/sim/characters';
 
 const ALL = Object.keys(CHARACTERS) as CharacterId[];
@@ -88,5 +89,45 @@ describe('guardado por personaje', () => {
   it.each(['', '{', 'null', '3', '"x"', '{"games":null}', '{"games":{"yugen":7}}'])('un guardado estropeado (%s) no impide jugar', (raw) => {
     store['tanido.partidas.v2'] = raw;
     expect(loadSave()).toEqual({ chosen: 'tanedora', games: {} });
+  });
+});
+
+describe('marcas de los capítulos', () => {
+  const caida = { checkpoint: 'cima', cleared: [], rung: [], echoes: [], learned: [], boss: 3, done: true, time: 700, deaths: 0 };
+  const sheet = (seconds: number, points: number, deaths = 0): Sheet => {
+    const s = newSheet();
+    s.stats.time = seconds * 60;
+    s.stats.deaths = deaths;
+    s.points.estilo = points;
+    return s;
+  };
+  it('se abre al terminar La Caída con su personaje, y no se cierra', () => {
+    expect(chapterOpen(undefined, 'mina')).toBe(false);
+    expect(chapterOpen({ weapon: 'pala' }, 'mina')).toBe(false);
+    expect(chapterOpen({ weapon: 'pala', regions: { caida: { ...caida, done: false } } }, 'mina')).toBe(false);
+    expect(chapterOpen({ weapon: 'pala', regions: { caida } }, 'mina')).toBe(true);
+    expect(chapterOpen({ weapon: 'pala', won: ['mina'] }, 'mina')).toBe(true);
+  });
+  it('queda lo mejor de cada cosa', () => {
+    const a = record(undefined, 600, sheet(600, 45000));
+    expect(a).toEqual({ best: 600, grade: 3 });
+    expect(record(a, 500, sheet(500, 1000))).toEqual({ best: 500, grade: 3 });
+    expect(record(a, 900, sheet(900, 200000))).toEqual({ best: 600, grade: 5 });
+    expect(record(undefined, 600, sheet(600, 45000, 1)).grade).toBe(2);
+  });
+  it('sin los puntos de toda la vuelta no hay nota, pero sí tiempo', () => {
+    expect(record(undefined, 600, sheet(120, 45000))).toEqual({ best: 600 });
+    expect(record(undefined, 600, null)).toEqual({ best: 600 });
+  });
+  it('lo terminado antes de que hubiera marcas también cuenta', () => {
+    expect(bestTime({ weapon: 'pala', chapters: { mina: caida } }, 'mina')).toBe(700);
+    expect(bestTime({ weapon: 'pala', chapters: { mina: { ...caida, done: false } } }, 'mina')).toBe(null);
+    expect(bestTime({ weapon: 'pala', chapters: { mina: caida }, marks: { mina: { best: 650 } } }, 'mina')).toBe(650);
+  });
+  it('una marca rota no estropea la partida', () => {
+    const file = { chosen: 'pano', games: { pano: { weapon: 'pala', won: ['mina'], marks: { mina: { best: 'x', grade: 99, nuevo: 1 }, futuro: { best: 3 } } } } };
+    vi.stubGlobal('localStorage', { getItem: (k: string) => (k === 'tanido.partidas.v2' ? JSON.stringify(file) : null), setItem: () => {} });
+    expect(loadSave().games.pano!.marks).toEqual({ mina: { nuevo: 1 }, futuro: { best: 3 } });
+    vi.unstubAllGlobals();
   });
 });

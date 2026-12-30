@@ -2,7 +2,11 @@ import { saveSettings, defaults, type Quality, type Settings } from '../core/set
 import { CONTROL_NAMES, keyName, padName, rebind, type Control } from '../input/bindings';
 import type { InputManager, MenuInput } from '../input/input';
 import { DIFFICULTY, type Difficulty } from '../sim/combat/damage';
+import { GRADES } from '../sim/score';
+import type { Faces } from '../render/showroom/portraits';
 import { el } from './dom';
+import { hintGlyphs, type Hint } from './glyphs';
+import { shard } from './shard';
 import type { Character } from '../characters';
 import { CHARACTERS, type CharacterId } from '../sim/characters';
 import { REGION_IDS, isArena, isChapter, regionOf, type ChapterId, type LevelId, type RegionId } from '../sim/level';
@@ -32,6 +36,8 @@ export interface Row {
   waiting?: () => boolean;
   /** Al llegar a ella: probarse lo que ofrece. */
   see?: () => void;
+  /** Fila de un capítulo. */
+  tome?: Tome;
 }
 export type Page = EndlessPage | 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes' | 'creditos' | 'borrar' | 'final' | 'viaje' | 'capitulo';
 /** Una región abierta, y cómo va; sin `journey`, por empezar. */
@@ -46,6 +52,18 @@ export interface Tale {
   def: RegionDef;
   journey: Journey | null;
   won: boolean;
+}
+/** Un capítulo en el menú de inicio, esté abierto o no. */
+export interface Tome {
+  id: ChapterId;
+  who: Character;
+  def: RegionDef;
+  open: boolean;
+  won: boolean;
+  journey: Journey | null;
+  /** La mejor vuelta: segundos y nota. */
+  best: number | null;
+  grade: number | null;
 }
 /** Lo que el menú cuenta de una región. */
 export interface Journey {
@@ -63,6 +81,18 @@ export const clock = (s: number): string => {
   const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)];
   return h ? `${h} h ${m} min` : m ? `${m} min` : 'menos de un minuto';
 };
+
+/** Minutos y segundos. */
+const lap = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** Pie del inicio. */
+const HANDS: readonly (readonly [string, Hint])[] = [
+  ['Elegir', { key: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], pad: ['dpad'] }],
+  ['Confirmar', { key: ['Enter'], pad: [0] }],
+  ['Volver', { key: ['Escape'], pad: [1] }],
+];
+const SHELF = 'Uno por personaje, aparte de la historia. Cada uno deja un movimiento y un aspecto.';
+/** Desde qué fila del inicio se entra en cada página: al volver, el foco se queda en ella. */
+const DOORS: Partial<Record<Page, string>> = { opciones: 'Opciones', viaje: 'Viajar', borrar: 'Empezar de nuevo', controles: 'Controles', golpes: 'Lista de golpes' };
 
 const CREDITS: readonly (readonly [string, string])[] = [
   ['El juego', 'Modelos, animaciones, textos, sonidos y música: originales, hechos con código para este juego.'],
@@ -104,6 +134,40 @@ export class Menu {
   onDepart: (to: RegionId | ChapterId | null) => void = () => {};
   /** Lo que el menú necesita de «Sin Campana». Lo pone el juego. */
   desk!: Desk;
+  /** Empezar un capítulo desde el inicio, con su personaje. */
+  onTale: (id: ChapterId) => void = () => {};
+  /** Se llega al inicio. */
+  onHome: () => void = () => {};
+  /** El capítulo señalado en el inicio, o ninguno. */
+  onSpot: (id: ChapterId | null) => void = () => {};
+  /** Ha cambiado la página: la figura de detrás puede tener que moverse. */
+  onPage: () => void = () => {};
+  private tomes: readonly Tome[] = [];
+  /** Filas de la primera lista: en el inicio, detrás van las de los capítulos. */
+  private split = 0;
+  /** Dónde se quedó el foco en la otra lista. */
+  private left = 0;
+  private portraits: Faces | null = null;
+  set faces(f: Faces) {
+    this.portraits = f;
+    if (this.front) this.render();
+  }
+  /** Los capítulos, en su orden y con lo que lleva hecho cada personaje. */
+  shelve(tomes: readonly Tome[]): void {
+    this.tomes = tomes;
+    if (this.front) this.render();
+  }
+  /** Está puesto el inicio, con sus dos listas. */
+  get front(): boolean {
+    return this.open && this.page === 'inicio';
+  }
+  get spotted(): ChapterId | null {
+    return this.front ? (this.rows[this.index]?.tome?.id ?? null) : null;
+  }
+  /** Ha cambiado el mando por el teclado, o al revés. */
+  retool(): void {
+    if (this.front) this.render();
+  }
   private who: Character;
   /** Quién juega: cambian el texto de la portada y la lista de golpes. */
   set character(c: Character) {
@@ -140,18 +204,31 @@ export class Menu {
   /** Se ha llegado a los créditos desde el final, no desde la pausa. */
   private ended = false;
 
-  /** `focus`: nombre de la fila donde dejar el foco. */
+  /** La última página de un capítulo sigue abierta detrás de esta: volver es volver a ella. */
+  private closing = false;
+
+  /** `focus`: nombre de la fila donde dejar el foco, o el capítulo. */
   show(page: Page, focus?: string): void {
     if (page !== 'creditos') this.ended = page === 'final';
+    if (page === 'capitulo') this.closing = true;
+    else if (page === 'inicio') {
+      this.closing = false;
+      this.onHome();
+    }
+    if (page !== 'inicio' && this.spotted) this.onSpot(null);
     this.page = page;
     this.open = true;
     this.index = 0;
+    this.left = 0;
+    this.rows = [];
     this.root.hidden = false;
     this.render();
-    const i = this.rows.findIndex((r) => r.label === focus);
+    const i = this.rows.findIndex((r) => focus !== undefined && (r.tome?.id === focus || r.label === focus));
     if (i > 0) this.focus(i);
+    this.onPage();
   }
   hide(): void {
+    this.closing = false;
     this.open = false;
     this.root.hidden = true;
     saveSettings(this.s);
@@ -159,7 +236,15 @@ export class Menu {
 
   private back(): void {
     if (this.page === 'pausa') this.play();
-    else if (this.page === 'final') this.show('inicio');
+    else if (this.page === 'inicio') {
+      // De los capítulos, a la lista de al lado.
+      if (this.index >= this.split) this.cross();
+    } else if (this.page === 'final') this.show('inicio');
+    else if (this.page === 'capitulo') this.show('inicio', this.tale?.id);
+    else if (this.closing && (this.page === 'golpes' || this.page.startsWith('maestria:'))) {
+      this.desk.bare();
+      this.show('capitulo');
+    }
     else if (this.page === 'creditos') this.accept();
     else if (this.page.startsWith('marcas:')) this.show('marcas');
     else if (this.page.startsWith('maestria:')) this.show('maestria', CHARACTERS[this.page.slice(9) as CharacterId].name);
@@ -172,7 +257,7 @@ export class Menu {
     }
     else if (this.page === 'modificadores' || this.page === 'marcas' || this.page === 'tienda') this.show('campana', PARENT[this.page]);
     else if (this.page === 'campana') this.show('inicio', 'Sin Campana');
-    else if (this.page !== 'inicio') this.show(this.home);
+    else this.show(this.home, DOORS[this.page]);
   }
   private started = false;
   private play(): void {
@@ -182,6 +267,7 @@ export class Menu {
   }
   /** Deja el sitio a otra pantalla. Sigue mandando el menú: vuelve con `show`. */
   aside(): void {
+    this.closing = false;
     this.root.hidden = true;
   }
   /** Se acabó la partida en curso: la página de inicio vuelve a ser la de casa. */
@@ -234,16 +320,16 @@ export class Menu {
             trip
               ? { label: 'Continuar', note: `${name}, ${status(trip)}`, ok: () => this.enter(here.id) }
               : { label: 'Empezar', note: `${name}, ${region.intro.split(',')[0]}`, ok: () => this.enter(here.id) },
-            ...(trips.length > 1 || tale ? [{ ...go('Viajar', 'viaje'), note: tale && !tale.won ? `Capítulo de ${this.who.def.name}: «${tale.def.title}»` : undefined }] : []),
-            away('Personajes', 'Su equipo, sus movimientos y su partida.', () => this.onCharacters(), () => this.who.def.name),
+            ...(trips.length > 1 ? [{ ...go('Viajar', 'viaje'), note: 'A otra región ya abierta.' }] : []),
+            away('Personajes', 'Equipo, movimientos y partida.', () => this.onCharacters(), () => this.who.def.name),
             { ...go('Sin Campana', 'campana'), note: this.desk?.note() ?? '' },
-            { label: 'Sala de pruebas', note: 'Muñecos, oleadas y todos los Mudos, sin historia.', ok: () => this.enter('sala') },
-            go('Controles', 'controles'), go('Lista de golpes', 'golpes'), go('Opciones', 'opciones'),
+            { label: 'Sala de pruebas', note: 'Muñecos y oleadas, sin historia.', ok: () => this.enter('sala') },
+            go('Opciones', 'opciones'),
             ...(trip ? [go('Empezar de nuevo', 'borrar')] : []),
             go('Créditos', 'creditos'),
             ...(window.escritorio ? [{ label: 'Salir', note: 'Cierra el juego. Todo queda guardado.', ok: () => window.escritorio?.salir() }] : []),
           ],
-          foot: nav,
+          foot: '',
         };
       case 'pausa':
         if (isArena(level)) {
@@ -294,10 +380,10 @@ export class Menu {
       case 'viaje':
         return {
           title: 'Viajar',
-          text: tale ? `Cada sitio guarda por su cuenta lo que llevas hecho. El capítulo es solo de ${this.who.def.name}.` : 'Cada región guarda por su cuenta lo que llevas hecho.',
+          text: tale && this.started ? `Cada sitio guarda por su cuenta lo que llevas hecho. El capítulo es solo de ${this.who.def.name}.` : 'Cada región guarda por su cuenta lo que llevas hecho.',
           rows: [
             ...trips.map((t): Row => ({ label: t.def.title, note: t.journey ? status(t.journey) : t.def.intro, ok: () => (!this.started ? this.enter(t.id) : t.id === level ? this.play() : this.onDepart(t.id)) })),
-            ...(tale ? [this.taleRow(tale)] : []),
+            ...(tale && this.started ? [this.taleRow(tale)] : []),
             { label: 'Volver', ok: () => this.back() },
           ],
           foot: nav,
@@ -308,11 +394,11 @@ export class Menu {
           title: region.ending.title,
           text: `${region.ending.text} ${trip ? `${tally(trip)}.` : ''}`,
           rows: [
+            { label: 'Volver al menú', note: 'Todo queda guardado.', ok: () => this.back() },
             { label: text.prize.move.split(':')[0]!, note: text.prize.move.split(': ')[1], ok: () => this.show('golpes') },
             { label: text.prize.look.split(':')[0]!, note: text.prize.look.split(': ')[1], ok: () => this.show(`maestria:${this.who.def.id}`) },
             { label: region.ending.rest, note: trip && trip.echoes[0] < trip.echoes[1] ? 'Queda algo por encontrar.' : '', ok: () => this.enter(here.id) },
             { label: region.ending.rematch, note: 'El capítulo entero, desde el principio.', ok: () => { this.onAgain(here.id as ChapterId); this.enter(here.id); } },
-            { label: 'Salir al inicio', note: 'Todo queda guardado.', ok: () => this.show('inicio') },
           ],
           foot: nav,
         };
@@ -397,6 +483,52 @@ export class Menu {
     };
   }
 
+  private tomeRow(t: Tome): Row {
+    return { label: t.def.title, tome: t, ok: () => this.onTale(t.id) };
+  }
+  /** Bloqueado: la frase de abajo, que dice cómo abrirlo, da un respingo. */
+  private balk(): void {
+    this.phrase.classList.remove('respingo');
+    void this.phrase.offsetWidth;
+    this.phrase.classList.add('respingo');
+  }
+  private readonly phrase = el('div', 'frase');
+  /** Lo que se dice del capítulo señalado: de qué va, sin contarlo, y en qué punto está. */
+  private tell(t: Tome | undefined): void {
+    this.phrase.style.setProperty('--suyo', t?.who.accent.light ?? 'inherit');
+    if (!t) return this.phrase.replaceChildren(el('span', '', SHELF));
+    const name = t.who.def.name.replace(/^La /, 'la ');
+    const { journey: j } = t;
+    const how = !t.open ? `Bloqueado. Termina ${regionOf(REGION_IDS[0]!).title} con ${name} y se abre.`
+      : j?.done ? 'Terminado. Empieza otra vez desde el principio.'
+      : j && j.seconds > 1 ? `Sigue donde lo dejaste: ${j.place}.` : '';
+    this.phrase.replaceChildren(el('span', '', CHAPTER_TEXT[t.id].hook), ...(how ? [el('b', '', how)] : []));
+  }
+  /** La cara, el título y cómo va. */
+  private dressTome(b: HTMLElement, t: Tome): void {
+    b.classList.add('tomo');
+    b.classList.toggle('cerrado', !t.open);
+    b.style.setProperty('--suyo', t.who.accent.base);
+    b.style.setProperty('--claro', t.who.accent.light);
+    const face = el('span', 'rostro');
+    const { back, front } = shard();
+    face.append(back);
+    if (this.portraits) {
+      const img = el('img');
+      img.src = this.portraits[t.who.def.id];
+      img.alt = '';
+      img.draggable = false;
+      face.append(img);
+    }
+    face.append(front);
+    const title = el('span', 'titulo', t.def.title);
+    title.append(el('small', '', t.who.def.name));
+    const state = el('span', 'estado', !t.open ? 'Bloqueado' : t.won ? 'Completado' : 'Disponible');
+    const marks = [t.grade !== null && GRADES[t.grade], t.best !== null && lap(t.best)].filter(Boolean).join(' · ');
+    if (marks) state.append(el('small', '', marks));
+    b.append(face, title, state);
+  }
+
   private commit(): void {
     saveSettings(this.s);
     this.onChange();
@@ -405,14 +537,20 @@ export class Menu {
 
   private render(): void {
     const { title, text, rows, foot } = this.build();
-    this.rows = rows;
+    const spotted = this.spotted;
+    this.split = rows.length;
+    this.rows = this.page === 'inicio' ? [...rows, ...this.tomes.map((t) => this.tomeRow(t))] : rows;
+    // La primera lista puede haber cambiado de largo: el foco sigue en su capítulo.
+    if (spotted) this.index = this.rows.findIndex((r) => r.tome?.id === spotted);
     this.nodes = [];
-    this.index = Math.min(this.index, Math.max(0, rows.length - 1));
+    this.index = Math.min(this.index, Math.max(0, this.rows.length - 1));
     const scroll = this.root.querySelector('.lista')?.scrollTop ?? 0;
     this.root.replaceChildren(el(this.page === 'inicio' ? 'h1' : 'h2', '', title));
     this.root.classList.toggle('portada', !this.started);
+    this.root.classList.toggle('doble', this.page === 'inicio');
     if (text) this.root.append(el('p', '', text));
     const list = el('div', 'lista');
+    const shelf = el('div', 'lista tomos');
     if (this.page === 'golpes') {
       const name = (c: Control): string => (this.input.device === 'mando' ? padName(this.s.bindings[c].pad) : keyName(this.s.bindings[c].key));
       for (const group of moveList(this.who)) {
@@ -436,9 +574,12 @@ export class Menu {
     this.rows.forEach((r, i) => {
       const b = el('button', 'fila');
       b.type = 'button';
-      const left = el('span', '', r.label);
-      if (r.note) left.append(el('small', 'nota', r.note));
-      b.append(left);
+      if (r.tome) this.dressTome(b, r.tome);
+      else {
+        const left = el('span', '', r.label);
+        if (r.note) left.append(el('small', 'nota', r.note));
+        b.append(left);
+      }
       if (r.value) {
         const v = el('span', `valor${r.waiting?.() ? ' esperando' : ''}`);
         if (r.bar) {
@@ -465,26 +606,50 @@ export class Menu {
         }
       });
       this.nodes.push(b);
-      list.append(b);
+      (r.tome ? shelf : list).append(b);
     });
     const base = el('div', 'pie', foot);
-    if (this.page === 'inicio') base.append(el('span', 'version', `Versión ${__VERSION__}`));
-    this.root.append(list, base);
+    if (this.page === 'inicio') {
+      for (const [name, hint] of HANDS) {
+        const h = el('span', 'mandato');
+        h.append(...hintGlyphs(hint, this.input), name);
+        base.append(h);
+      }
+      base.append(el('span', 'version', `Versión ${__VERSION__}`));
+      const side = el('section', 'capitulos');
+      side.append(el('h2', '', 'Capítulos'), shelf, this.phrase);
+      this.root.append(list, side, base);
+    } else this.root.append(list, base);
     list.scrollTop = scroll;
     this.focus(this.index, false);
   }
 
   private focus(i: number, scroll = true): void {
+    // También al cruzar con el ratón.
+    if (this.page === 'inicio' && (i < this.split) !== (this.index < this.split)) this.left = this.index < this.split ? this.index : this.index - this.split;
     this.index = i;
     this.nodes.forEach((n, k) => n.classList.toggle('activa', k === i));
     if (scroll) this.nodes[i]?.scrollIntoView({ block: 'nearest' });
     this.rows[i]?.see?.();
+    if (this.page !== 'inicio') return;
+    this.phrase.classList.remove('respingo');
+    const tome = this.rows[i]?.tome;
+    this.tell(tome);
+    this.root.style.setProperty('--fondo', tome ? `color-mix(in srgb, ${tome.who.accent.base} 26%, #0a0b1f)` : '#0a0b1f');
+    // Detrás de otra pantalla, la figura es cosa suya.
+    if (!this.root.hidden) this.onSpot(this.spotted);
+  }
+  /** De una lista a la otra, cada una por donde se dejó. */
+  private cross(): void {
+    const aside = this.index < this.split;
+    this.focus(Math.min(aside ? this.split + this.left : this.left, (aside ? this.nodes.length : this.split) - 1));
   }
   private accept(): void {
     const r = this.rows[this.index];
     if (!r) return;
     this.onSound();
-    if (r.ok) {
+    if (r.tome && !r.tome.open) this.balk();
+    else if (r.ok) {
       const page = this.page;
       r.ok();
       if (this.open && this.page === page) this.commit();
@@ -505,8 +670,15 @@ export class Menu {
       this.root.querySelector('.lista')?.scrollBy({ top: code === 'ArrowDown' || code === 'KeyS' ? 120 : -120 });
       return;
     }
-    if (code === 'ArrowDown' || code === 'KeyS') this.focus((this.index + 1) % n);
-    else if (code === 'ArrowUp' || code === 'KeyW') this.focus((this.index + n - 1) % n);
+    // Cada lista da la vuelta por su cuenta.
+    const [from, len] = this.page !== 'inicio' ? [0, n] : this.index < this.split ? [0, this.split] : [this.split, n - this.split];
+    const step = (d: number): void => this.focus(from + ((this.index - from + d + len) % len));
+    if (code === 'ArrowDown' || code === 'KeyS') step(1);
+    else if (code === 'ArrowUp' || code === 'KeyW') step(-1);
+    else if (this.page === 'inicio' && /^(ArrowLeft|ArrowRight|KeyA|KeyD)$/.test(code)) {
+      // Izquierda lleva a las opciones y derecha, a los capítulos.
+      if ((this.index < this.split) === (code === 'ArrowRight' || code === 'KeyD')) this.cross();
+    }
     else if (code === 'ArrowLeft' || code === 'KeyA') this.shift(-1);
     else if (code === 'ArrowRight' || code === 'KeyD') this.shift(1);
     else if (code === 'Enter' || code === 'Space') this.accept();

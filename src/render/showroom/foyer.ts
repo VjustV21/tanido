@@ -94,6 +94,8 @@ export class Foyer {
   /** Tirón del plano al cambiar de personaje, hacia donde corren las caras. */
   private jerk = 0;
   inspecting = false;
+  /** En la portada, con el fondo del color de quien se ve en vez de la campana. */
+  private vivid = false;
 
   static async create(settings: Settings, cast: readonly Character[], chosen: CharacterId, audio: AudioEngine): Promise<Foyer> {
     const sims = await Promise.all(cast.map((c) => Simulation.create(BELL_FLOOR, 7, c.def.id)));
@@ -173,8 +175,13 @@ export class Foyer {
     if (mode === this.mode) return;
     this.mode = mode;
     if (mode !== 'equipo') this.plant(this.lead);
-    this.backdrop.show(mode !== 'portada');
+    this.backdrop.show(mode !== 'portada' || this.vivid);
     this.reset();
+  }
+  /** Portada: baña el fondo en el color de quien se ve, o devuelve la campana. */
+  flood(on: boolean): void {
+    this.vivid = on;
+    this.backdrop.show(this.mode !== 'portada' || on);
   }
   /** Sale de escena: lo que dejara a medias acaba sin verse. */
   private leave(a: Actor): void {
@@ -307,7 +314,7 @@ export class Foyer {
     const acting = this.acting;
     const first = dt === 0;
     const go = (a: number, b: number, k: number): number => (first ? b : damp(a, b, k, dt));
-    const front = mode === 'portada';
+    const front = mode === 'portada' && !this.vivid;
     this.bright = go(this.bright, front ? 0.3 : 1, 14);
     // En la portada lo saca de la penumbra un foco propio.
     lamp.intensity = go(lamp.intensity, front ? this.lead.who.look.lamp : 0, 14);

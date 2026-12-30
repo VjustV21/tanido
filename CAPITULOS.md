@@ -66,8 +66,8 @@ mecánicas.
 
 ## Apuntes y simplificaciones
 
-- No hay un nodo central en el juego: a los capítulos se entra desde «Viajar» (en el inicio y en la pausa) y desde la
-  pantalla final de La Caída.
+- A los capítulos se entra desde el menú principal, donde están los cinco con su estado, su mejor nota y su mejor tiempo. El de quien se
+  está jugando sale también en «Viajar» (en la pausa) y en la pantalla final de La Caída.
 - El recorrido con mando de cada capítulo se puede correr en dos mitades a la vez: `capituloXA` y `capituloXB`.
 - Pano: los compañeros no pelean ni se mueven solos; ayudan desde los balcones (foco, barriles y losas).
 - Yugen: el público no se mueve ni pelea; es atrezo. En el silencio se callan de verdad la música, la sala y los avisos de los

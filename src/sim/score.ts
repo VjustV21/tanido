@@ -79,12 +79,12 @@ export function repairSheet(raw: unknown): Sheet {
 /** Notas, de peor a mejor. */
 export const GRADES = ['Muda', 'Rajada', 'Clara', 'Limpia', 'Solemne', 'Magistral'] as const;
 /** Puntos por minuto que pide cada nota desde la segunda. Cada muerte baja un escalón, hasta dos. */
-export const GRADE = { mundo: [800, 2000, 4000, 7000, 11000], campana: [2500, 6500, 11000, 17000, 25000], deaths: 1, deathsMax: 2 } as const;
-export function gradeOf(s: Sheet, kind: 'mundo' | 'campana'): number {
+export const GRADE = { mundo: [800, 2000, 4000, 7000, 11000], campana: [2500, 6500, 11000, 17000, 25000], capitulo: [800, 2000, 4000, 7000, 11000], deaths: 1, deathsMax: 2 } as const;
+export function gradeOf(s: Sheet, kind: 'mundo' | 'campana' | 'capitulo'): number {
   const minutes = Math.max(0.5, s.stats.time / 3600);
   const pace = totalOf(s) / minutes;
   const base = GRADE[kind].filter((n) => pace >= n).length;
-  return Math.max(0, base - (kind === 'mundo' ? Math.min(GRADE.deathsMax, s.stats.deaths * GRADE.deaths) : 0));
+  return Math.max(0, base - (kind !== 'campana' ? Math.min(GRADE.deathsMax, s.stats.deaths * GRADE.deaths) : 0));
 }
 
 const COMBO = ticks(SCORE.combo);

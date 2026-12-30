@@ -50,7 +50,7 @@ La regla: si hay que recortar, se recorta contenido, nunca la sensación de comb
 
 - **La Caída**: el barrio de los campaneros, detenido a medio derrumbe. Calle, patio, plaza, ala oeste, ala este, corro, atrio, subida por fuera del campanario y cima. Seis encuentros (uno opcional, el Corro), cuatro campanas mudas, siete ecos y cinco puntos de reunión.
 - **El Campanero Hueco**: tres fases. Enseña a parar (su guardia apenas cede a golpes) y a esquivar o saltar (ondas por el suelo). Al 66 % rompe el suelo y el duelo sigue abajo; remate propio.
-- **Menús**: Empezar, Continuar, Empezar de nuevo, Créditos, pausa con recuento y final. La sala de pruebas sigue en el inicio.
+- **Menús**: Empezar, Continuar, Empezar de nuevo, Créditos, pausa con recuento y final. La sala de pruebas sigue en el inicio, junto a los cinco capítulos.
 - **Audio**: música de paseo, de combate y del duelo; sonidos de puertas, campanas, ecos y derrumbe.
 - **Guardado**: progreso de la región por personaje. Las partidas anteriores siguen valiendo.
 - Medido con un piloto automático, no con personas: la región son unos 5 min sabiendo el camino; el duelo, de 50 a 70 s sabiendo parar y de 65 a 110 s fallando casi la mitad.
