@@ -1,11 +1,12 @@
 import type { EndlessMode } from '../sim/endless/run';
 import type { BoonId } from '../sim/endless/boons';
 import { boonOf, boonText } from '../sim/endless/boons';
-import { KINDS, KIND_NAME, LEVELS_AT, MASTERY, SHOP, levelAt, type Item, type Kind } from '../extras/catalog';
+import { CHAPTER_ITEMS, KINDS, KIND_NAME, LEVELS_AT, MASTERY, SHOP, levelAt, type Item, type Kind } from '../extras/catalog';
 import { ENCORE } from '../sim/endless/data';
 import { MODIFIERS, MODIFIER_IDS, worthOf, type ModifierId } from '../sim/endless/modifiers';
 import { general, owns, type Entry, type Ledger } from '../extras/ledger';
 import { CHARACTERS, CHARACTER_IDS, type CharacterId } from '../sim/characters';
+import { LEVELS, type ChapterId } from '../sim/level';
 import { DIFFICULTY } from '../sim/combat/damage';
 import { stopwatch } from './endlessHud';
 import type { Page, Row } from './menu';
@@ -155,6 +156,16 @@ export function endlessPage(page: EndlessPage, desk: Desk, k: Kit): { title: str
                 label: `${item.level}. ${KIND_NAME[item.kind]}: ${item.name}`,
                 note: item.kind === 'gala' ? `Y «${ENCORE[pupil].name}» en «Sin Campana»: ${ENCORE[pupil].text}` : undefined,
                 value: () => (!mine ? 'Por llegar' : worn[item.kind as keyof typeof worn] === item.id ? 'Puesto' : 'Tuyo'),
+                see: () => desk.try(item, pupil),
+                ok: () => mine && desk.wear(item, pupil),
+              };
+            }),
+            ...CHAPTER_ITEMS.filter((item) => item.who === pupil).map((item): Row => {
+              const mine = owns(l, item);
+              return {
+                label: `Capítulo. Aspecto: ${item.name}`,
+                note: mine ? undefined : `Se gana en «${LEVELS[item.won as ChapterId].name}».`,
+                value: () => (!mine ? 'Por llegar' : worn.gala === item.id ? 'Puesto' : 'Tuyo'),
                 see: () => desk.try(item, pupil),
                 ok: () => mine && desk.wear(item, pupil),
               };

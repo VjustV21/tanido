@@ -389,6 +389,101 @@ const fullHive = (id, tour) => async ({ page, shot, errors }) => {
 };
 const pilotCode = build({ configFile: false, logLevel: 'error', build: { write: false, target: 'es2022', minify: false, lib: { entry: new URL('./pilot.ts', import.meta.url).pathname, formats: ['es'] } } }).then((r) => `${[r].flat()[0].output[0].code}\nwindow.leg = leg;`);
 
+/**
+ * Un capítulo de personaje entero, con mando: sale en «Viajar» al vencer al primer jefe, se saltan los diálogos,
+ * se muere, se sale a mitad, se vuelve, se termina, se cobra el premio y se repite. La historia no se toca.
+ */
+const fullChapter = (id, who, first, rest, fight, again) => async ({ page, shot, errors }) => {
+  const caida = { checkpoint: 'cima', cleared: ['patio', 'plaza', 'cera', 'telas', 'atrio'], rung: ['gradas', 'oeste', 'este'], echoes: [], learned: [], boss: 3, done: true, time: 700, deaths: 0 };
+  const weapon = { tanedora: 'badajo', yugen: 'meridiana', mario: 'barra', pano: 'pala', ina: 'penultima' }[who];
+  const story = { caida, colmena: { ...caida, checkpoint: 'postigo', cleared: [], rung: [], boss: 0, done: false, time: 40 } };
+  await page.evaluate((v) => (localStorage.clear(), localStorage.setItem('tanido.partidas.v2', JSON.stringify(v))), { chosen: who, games: { [who]: { weapon, last: 'caida', regions: story } } });
+  let press;
+  const load = async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.tanido?.foyer);
+    await manual(page);
+    press = await hands(page, true);
+    if (await st(page, 'g.summary.open')) await summed(page, 'Resumen de la partida', 'inicio');
+    await page.addScriptTag({ content: await pilotCode, type: 'module' });
+    await page.waitForFunction(() => window.leg);
+  };
+  const line = () => page.locator('.fila.activa').textContent();
+  const choose = async (name) => {
+    for (let i = 0; !name.test(await line()); i++) {
+      assert.ok(i < 16, `no está en el menú: ${name}`);
+      await press('down');
+    }
+    await press('ok');
+    await page.evaluate(() => window.tanido.ready);
+  };
+  const travel = async () => {
+    await choose(/^Viajar/);
+    await choose(/^Capítulo/);
+    await advance(page, 2);
+  };
+  let seconds = 0;
+  const fell = [];
+  const play = async (legs) => {
+    for (const name of legs) {
+      const r = await page.evaluate((n) => { const r = window.leg(window.tanido, n); window.tanido.draw(); return r; }, name);
+      seconds += r.seconds;
+      fell.push(...r.fell);
+      await shot(`capitulo-${id}-${name}`);
+    }
+  };
+  await load();
+  await travel();
+  assert.deepEqual(await st(page, '[g.level, g.talk.open]'), [id, true], 'entra hablando');
+  // Un renglón con A y lo demás de golpe con B.
+  const said = await page.locator('.charla p').textContent();
+  await advance(page, 25);
+  await press('ok');
+  assert.notEqual(await page.locator('.charla p').textContent(), said);
+  await advance(page, 25);
+  await press('back');
+  await advance(page, 2);
+  assert.equal(await st(page, 'g.talk.open'), false);
+  await play(first);
+  const before = await saveOf(page, who);
+  assert.deepEqual(before.regions, story, 'la historia queda como estaba');
+  // Salir a mitad, recargar y volver: sigue donde estaba.
+  await pause(page);
+  await advance(page, 2);
+  await choose(/^Salir al inicio/);
+  await advance(page, 5);
+  await load();
+  await travel();
+  assert.deepEqual(await st(page, '[...g.sim.region.progress.cleared].sort()'), [...before.chapters[id].cleared].sort(), 'lo vencido no vuelve');
+  assert.equal(await st(page, 'g.sim.region.checkpoint.id'), before.chapters[id].checkpoint);
+  const i = rest.indexOf(fight);
+  await play(rest.slice(0, i));
+  // Morir: se vuelve al último punto con todo lo hecho.
+  const deaths = await st(page, 'g.sim.region.progress.deaths');
+  await page.evaluate(() => { const { sim } = window.tanido; const { player: p } = sim; const e = sim.spawn('pabilo', { ...p.pos }, 0); p.hp = 1; p.receive(e, 50, 3, false); e.hp = 0; e.die(0); });
+  await until(page, `g.sim.region.progress.deaths === ${deaths + 1}`, 400);
+  await until(page, 'g.sim.player.alive && g.sim.player.grounded', 400);
+  await play(rest.slice(i));
+  await until(page, '(g.talk.open && (g.talk.age = 1, g.talk.skip())), g.menu.open || g.summary.open', 1500);
+  await advance(page, 5);
+  assert.equal(await st(page, 'g.menu.page'), 'capitulo');
+  await shot(`capitulo-${id}-final`);
+  let s = await saveOf(page, who);
+  assert.deepEqual([s.chapters[id].done, s.won, s.regions], [true, [id], story]);
+  assert.equal(await st(page, `g.ledger.owned.some((o) => o.endsWith('-${id}'))`), true, 'el aspecto es suyo');
+  const { deaths: died } = s.chapters[id];
+  // Repetirlo: de cero, sin perder el premio.
+  await choose(again);
+  await advance(page, 3);
+  s = await saveOf(page, who);
+  assert.deepEqual([s.chapters[id].done, s.chapters[id].cleared, s.won], [false, [], [id]]);
+  assert.equal(await st(page, 'g.talk.open'), true, 'y vuelve a contarse');
+  assert.equal(await st(page, 'g.sim.learned.size'), 1, 'lo aprendido vale desde el principio');
+  await play(first.slice(0, 1));
+  console.log(`    ${id}: ${seconds} s de juego, ${died} muertes, caídas: ${fell.join(', ') || 'ninguna'}`);
+  assert.deepEqual(errors, []);
+};
+
 /** La lista de caras, entera: bajar hasta la última, elegirla, jugar, volver y subir hasta la primera. */
 const roster = (usePad) => async ({ page, shot, errors }) => {
   await page.evaluate(() => localStorage.clear());
@@ -680,6 +775,7 @@ const cases = {
   regionPano: fullRegion('pano'),
   regionIna: fullRegion('ina'),
 
+  capituloMario: fullChapter('tejados', 'mario', ['gateras', 'palomar', 'tejados'], ['contrapesos', 'toldos', 'mercado', 'palacio', 'jefa'], 'jefa', /^Volver a buscar/),
   colmenaTanedora: fullHive('tanedora', 0),
   colmenaYugen: fullHive('yugen', 1),
   colmenaMario: fullHive('mario', 0),

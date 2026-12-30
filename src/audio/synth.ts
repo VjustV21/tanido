@@ -579,6 +579,74 @@ export const SOUNDS = {
       return (throat * 0.9 + air(0.2, x) * 1.1 + choir * 0.14) * open;
     };
   }),
+  // --- Capítulos de personaje. Lo nuevo, siempre al final: el ruido de cada sonido depende de su puesto.
+  /** Cuerda pellizcada con el dedo, sin arco. La = 220. */
+  mPizz: def(0.7, 1, 0, 0, () => (t) => {
+    let s = 0;
+    for (let h = 1; h <= 7; h++) s += (Math.sin(TAU * 220 * h * 1.0006 ** (h * h) * t) / h ** 1.3) * Math.exp(-t * (5 + h * 5));
+    return s * Math.min(1, t * 700);
+  }),
+  /** Fuelle: dos lengüetas mal hermanadas. */
+  mFuelle: def(0.62, 1, 0, 0, () => (t) => {
+    let s = 0;
+    for (const d of [1, 1.009]) for (let h = 1; h <= 9; h++) s += (Math.sin(TAU * 220 * d * h * t + h) * (h % 2 ? 1 : 0.55)) / h;
+    return s * Math.min(1, t * 26) * Math.min(1, Math.max(0, 0.6 - t) * 7);
+  }),
+  /** Quien silba tendiendo la ropa. */
+  mSilbo: def(0.6, 1, 0, 0, () => {
+    const air = lowNoise();
+    return (t, n) => {
+      const f = 220 * (1 - 0.05 * Math.exp(-t * 40)) * t + 0.35 * Math.sin(TAU * 5.4 * t) * Math.min(1, t * 3);
+      return (Math.sin(TAU * f) + Math.sin(TAU * 2 * f) * 0.12 + air(0.5, n()) * 0.12) * Math.min(1, t * 38) * Math.exp(-Math.max(0, t - 0.22) * 6.5);
+    };
+  }),
+  mPalma: def(0.16, 1, 0, 0, () => {
+    const lp = lowNoise();
+    let last = 0;
+    return (t, n) => {
+      const x = lp(0.55, n());
+      const hp = x - last * 0.7;
+      last = x;
+      return hp * (env(t, 0.0006, 0.007) + (t > 0.011 ? env(t - 0.011, 0.0006, 0.03) : 0));
+    };
+  }),
+  // Chupito: nasal, insistente y convencido de tener razón.
+  chupito: def(0.75, 0.62, 0.02, 0.3, meow(0.72, [520, 880, 430], [1150, 2050], 0.06)),
+  /** Una gata de tres metros. */
+  miauMarquesa: def(1.9, 0.95, 0.04, 0.45, meow(1.85, [118, 205, 92], [620, 1250], 0.5)),
+  bufido: def(0.8, 0.7, 0.08, 0.2, () => {
+    let last = 0;
+    return (t, n) => {
+      const x = n();
+      const hp = x - last * 0.86;
+      last = x;
+      return hp * Math.min(1, t * 22) * Math.exp(-Math.max(0, t - 0.3) * 6) * (0.75 + 0.25 * Math.sin(TAU * 31 * t));
+    };
+  }),
+  ronroneo: def(3.2, 0.8, 0.02, 0.12, () => {
+    const lp = lowNoise();
+    return (t, n) => {
+      const breath = 0.55 + 0.45 * Math.sin(TAU * 0.62 * t - 0.8);
+      const beat = Math.max(0, Math.sin(TAU * 23 * t)) ** 3;
+      return (lp(0.09, n()) * 4 * beat + Math.sin(TAU * 46 * t) * beat * 0.7) * breath * Math.min(1, t * 2) * Math.min(1, (3.2 - t) * 2);
+    };
+  }),
+  /** Trampilla de chapa que da dos vueltas. */
+  trampilla: def(0.42, 0.45, 0.08, 0.16, () => {
+    const b = bell(980, 0.03);
+    return (t, n) => {
+      let s = 0;
+      for (const [at, g] of [[0, 1], [0.13, 0.55], [0.23, 0.3]] as const) if (t > at) s += (b(t - at) + n() * env(t - at, 0.0006, 0.012) * 0.6) * g;
+      return s;
+    };
+  }),
+  /** Lana: un golpe blando y ancho. */
+  lana: def(0.4, 0.7, 0.12, 0.08, () => {
+    const lp = lowNoise();
+    return (t, n) => lp(0.1, n()) * env(t, 0.008, 0.1) * 3 + sweep(t, 120, 60, 14) * env(t, 0.004, 0.08) * 0.8;
+  }),
+  /** Se están durmiendo. */
+  bostezo: def(0.9, 0.42, 0.06, 0.2, meow(0.86, [620, 540, 300], [900, 1500], 0.3)),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

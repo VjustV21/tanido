@@ -10,7 +10,7 @@ export const STEP_SECONDS = 60 / BPM / 4;
 
 /** 0 fondo de combate · 1..5 un rango cada una · 6 solo en Repique. */
 export const LAYERS = 7;
-export type Voice = 'bombo' | 'parche' | 'bajo' | 'chapa' | 'cuerda' | 'coro' | 'campana' | 'toque';
+export type Voice = 'bombo' | 'parche' | 'bajo' | 'chapa' | 'cuerda' | 'coro' | 'campana' | 'toque' | 'pizz' | 'fuelle' | 'silbo' | 'palma';
 export interface Note {
   layer: number;
   voice: Voice;
@@ -210,4 +210,4 @@ export const MOTHER: Score = {
 };
 
 /** Lo que suena en cada región al pasear y en su duelo. */
-export const REGION_SCORES: Record<string, { walk: Score; duel: Score }> = { caida: { walk: WALK, duel: BOSS }, colmena: { walk: HIVE, duel: MOTHER } };
+export const REGION_SCORES: Record<string, { walk: Score; duel: Score; fight?: Score }> = { caida: { walk: WALK, duel: BOSS }, colmena: { walk: HIVE, duel: MOTHER } };

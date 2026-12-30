@@ -258,6 +258,10 @@ export abstract class BodyRig {
     this.drawTime = drawTime;
   }
 
+  /** Un hueso del tronco en el mundo: de ahí cuelgan las prendas de los capítulos. */
+  boneTo(bone: 'head' | 'chest' | 'pelvis', out: Matrix4): Matrix4 {
+    return out.multiplyMatrices(this.mRoot, bone === 'head' ? this.mHead : bone === 'chest' ? this.mChest : this.mHip);
+  }
   /** La cabeza en el mundo; en su propio espacio, +Z es hacia donde mira. */
   headTo(out: Matrix4): Matrix4 {
     return out.multiplyMatrices(this.mRoot, this.mHead);

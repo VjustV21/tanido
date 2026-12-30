@@ -1,5 +1,6 @@
 import type { Control } from '../input/bindings';
 import type { Character } from '../characters';
+import { LEVELS, type ChapterId } from '../sim/level';
 import { WEAPONS, attackById } from '../sim/combat/arsenal';
 import type { WeaponId } from '../sim/combat/types';
 
@@ -22,6 +23,8 @@ export interface Move {
   from?: WeaponId;
   /** Presente solo si aún no se tiene: dice cómo conseguirlo. */
   locked?: string;
+  /** Se gana en este capítulo. */
+  won?: ChapterId;
 }
 export interface MoveGroup {
   title: string;
@@ -147,6 +150,7 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('tllueve'), ...keys(['heavy'], { air: true }), note: 'Seis gatos a la vez sobre lo que haya debajo.' },
     { name: nm('tdodge'), ...keys(['dodge', 'light']), note: 'Dos gatos cubren la retirada.' },
     { name: nm('tcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia, en todo el corro.' },
+    { name: nm('tovillo'), ...keys(['dodge', 'heavy']), won: 'tejados', note: 'Al salir de una esquiva. Echa a rodar un ovillo que arrolla y levanta a todo el que pilla.' },
   ],
   pala: [
     { name: 'Cadena de cuatro', ...keys(['light', 'light', 'light', 'light']), note: `${nm('p1')}, ${nm('p2')}, ${nm('p3')} y ${nm('p4')}. El último entierra tres segundos a ligeros y medianos.` },
@@ -206,7 +210,10 @@ const RESONANCE: readonly Move[] = [
 ];
 
 /** Los movimientos propios de un arma. Los nombres salen de los datos de combate. */
-export const movesOf = (w: WeaponId): readonly Move[] => WEAPON_MOVES[w];
+/** Los capítulos que ha terminado quien se está mirando. Lo dice el juego. */
+export const learnt = { won: [] as readonly string[] };
+const earned = (m: Move): Move => (m.won && !learnt.won.includes(m.won) ? { ...m, locked: `Se gana en su capítulo, «${LEVELS[m.won].name}».` } : m);
+export const movesOf = (w: WeaponId): readonly Move[] => WEAPON_MOVES[w].map(earned);
 
 /** Lista de golpes de la pausa, por apartados. */
 export const moveList = (c: Character): readonly MoveGroup[] => [

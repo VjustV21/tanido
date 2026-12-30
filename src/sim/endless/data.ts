@@ -24,7 +24,7 @@ export const RUN = {
 } as const;
 
 /** Lo que cuesta cada Mudo del presupuesto de la oleada, y desde cuál aparece. */
-export const COST: Record<Exclude<HostileId, 'campanero' | 'madre'>, { cost: number; from: number }> = {
+export const COST: Record<Exclude<HostileId, 'campanero' | 'madre' | 'marquesa'>, { cost: number; from: number }> = {
   pabilo: { cost: 1, from: 1 },
   goteron: { cost: 1.5, from: 2 },
   polilla: { cost: 1.3, from: 3 },

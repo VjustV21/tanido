@@ -5,7 +5,8 @@ import { DIFFICULTY, type Difficulty } from '../sim/combat/damage';
 import { el } from './dom';
 import type { Character } from '../characters';
 import { CHARACTERS, type CharacterId } from '../sim/characters';
-import { REGION_IDS, isArena, regionOf, type LevelId, type RegionId } from '../sim/level';
+import { REGION_IDS, isArena, isChapter, regionOf, type ChapterId, type LevelId, type RegionId } from '../sim/level';
+import { CHAPTER_TEXT } from '../textos';
 import type { RegionDef } from '../sim/level/types';
 import { KINDS } from '../extras/catalog';
 import { moveList } from './moves';
@@ -32,12 +33,19 @@ export interface Row {
   /** Al llegar a ella: probarse lo que ofrece. */
   see?: () => void;
 }
-export type Page = EndlessPage | 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes' | 'creditos' | 'borrar' | 'final' | 'viaje';
+export type Page = EndlessPage | 'inicio' | 'pausa' | 'opciones' | 'controles' | 'golpes' | 'creditos' | 'borrar' | 'final' | 'viaje' | 'capitulo';
 /** Una región abierta, y cómo va; sin `journey`, por empezar. */
 export interface Trip {
   id: RegionId;
   def: RegionDef;
   journey: Journey | null;
+}
+/** El capítulo de quien juega, si ya está abierto. */
+export interface Tale {
+  id: ChapterId;
+  def: RegionDef;
+  journey: Journey | null;
+  won: boolean;
 }
 /** Lo que el menú cuenta de una región. */
 export interface Journey {
@@ -93,7 +101,7 @@ export class Menu {
   onCharacters: () => void = () => {};
   onLeave: () => void = () => {};
   /** Deja la región en la que se juega: a otra, o al inicio con `null`. */
-  onDepart: (to: RegionId | null) => void = () => {};
+  onDepart: (to: RegionId | ChapterId | null) => void = () => {};
   /** Lo que el menú necesita de «Sin Campana». Lo pone el juego. */
   desk!: Desk;
   private who: Character;
@@ -104,12 +112,16 @@ export class Menu {
     if (this.open && this.page === 'inicio') this.render();
   }
   /** Las regiones abiertas y la que toca: donde se está jugando o donde se jugó por última vez. */
-  travel(here: RegionId, trips: readonly Trip[]): void {
+  travel(here: RegionId, trips: readonly Trip[], tale: Tale | null = null): void {
     this.trips = trips;
+    this.tale = tale;
     this.here = trips.find((t) => t.id === here) ?? trips[0]!;
     if (this.open && this.page === 'inicio') this.render();
   }
   private trips: readonly Trip[] = [];
+  private tale: Tale | null = null;
+  /** Empezar el capítulo otra vez. */
+  onAgain: (id: ChapterId) => void = () => {};
   private here: Trip = { id: REGION_IDS[0]!, def: regionOf(REGION_IDS[0]!), journey: null };
   /** Dónde se está jugando: cambia lo que ofrece la pausa. */
   level: LevelId = 'sala';
@@ -202,7 +214,9 @@ export class Menu {
     const go = (label: string, p: Page): Row => ({ label, ok: () => this.show(p) });
     // Tiene pantalla propia: el menú se aparta, pero la partida sigue en pausa.
     const away = (label: string, note: string, f: () => void, value?: () => string): Row => ({ label, note, value, ok: () => { this.root.hidden = true; f(); } });
-    const { level, here, trips } = this;
+    const { level, trips, tale } = this;
+    // Dentro de un capítulo, todo se refiere a él.
+    const here: Trip | Tale = tale && isChapter(level) && this.page !== 'inicio' && this.page !== 'borrar' ? tale : this.here;
     const { journey: trip, def: region } = here;
     const name = region.title;
     const leave = (note: string): Row => ({ label: 'Salir al inicio', note, ok: () => { this.started = false; this.onLeave(); this.show('inicio'); } });
@@ -220,7 +234,7 @@ export class Menu {
             trip
               ? { label: 'Continuar', note: `${name}, ${status(trip)}`, ok: () => this.enter(here.id) }
               : { label: 'Empezar', note: `${name}, ${region.intro.split(',')[0]}`, ok: () => this.enter(here.id) },
-            ...(trips.length > 1 ? [go('Viajar', 'viaje')] : []),
+            ...(trips.length > 1 || tale ? [{ ...go('Viajar', 'viaje'), note: tale && !tale.won ? `Capítulo de ${this.who.def.name}: «${tale.def.title}»` : undefined }] : []),
             away('Personajes', 'Su equipo, sus movimientos y su partida.', () => this.onCharacters(), () => this.who.def.name),
             { ...go('Sin Campana', 'campana'), note: this.desk?.note() ?? '' },
             { label: 'Sala de pruebas', note: 'Muñecos, oleadas y todos los Mudos, sin historia.', ok: () => this.enter('sala') },
@@ -255,19 +269,20 @@ export class Menu {
               : [
                   resume('Volver al punto de reunión', `${trip?.place ?? ''}. No pierdes nada.`, () => this.onRetreat()),
                   ...(trip?.done ? [rematch] : []),
-                  ...(trips.length > 1 ? [go('Viajar', 'viaje')] : []),
+                  ...(trips.length > 1 || tale ? [go('Viajar', 'viaje')] : []),
                   { label: 'Salir al inicio', note: 'Todo queda guardado.', ok: () => this.onDepart(null) },
                 ]),
           ],
           foot: nav,
         };
       case 'final': {
-        const next = trips[trips.indexOf(here) + 1];
+        const next = trips[trips.indexOf(here as Trip) + 1];
         return {
           title: region.ending.title,
           text: `${region.ending.text} ${trip ? `${tally(trip)}.` : ''} ${next ? `El camino sigue: ${next.def.title}, ${next.def.intro}.` : 'Hasta aquí llega, por ahora, el camino: la última región aún no existe.'}`,
           rows: [
             ...(next && !next.journey?.done ? [{ label: `Ir a ${next.def.title}`, ok: () => this.enter(next.id) }] : []),
+            ...(tale && !tale.won ? [this.taleRow(tale)] : []),
             { label: region.ending.rest, note: trip && trip.echoes[0] < trip.echoes[1] ? 'Quedan ecos por oír.' : '', ok: () => this.enter(here.id) },
             { label: 'Repetir el duelo', note: region.ending.rematch, ok: () => { this.onRematch(); this.enter(here.id); } },
             go('Créditos', 'creditos'),
@@ -279,13 +294,29 @@ export class Menu {
       case 'viaje':
         return {
           title: 'Viajar',
-          text: 'Cada región guarda por su cuenta lo que llevas hecho.',
+          text: tale ? `Cada sitio guarda por su cuenta lo que llevas hecho. El capítulo es solo de ${this.who.def.name}.` : 'Cada región guarda por su cuenta lo que llevas hecho.',
           rows: [
             ...trips.map((t): Row => ({ label: t.def.title, note: t.journey ? status(t.journey) : t.def.intro, ok: () => (!this.started ? this.enter(t.id) : t.id === level ? this.play() : this.onDepart(t.id)) })),
+            ...(tale ? [this.taleRow(tale)] : []),
             { label: 'Volver', ok: () => this.back() },
           ],
           foot: nav,
         };
+      case 'capitulo': {
+        const text = CHAPTER_TEXT[(tale ?? here).id as ChapterId];
+        return {
+          title: region.ending.title,
+          text: `${region.ending.text} ${trip ? `${tally(trip)}.` : ''}`,
+          rows: [
+            { label: text.prize.move.split(':')[0]!, note: text.prize.move.split(': ')[1], ok: () => this.show('golpes') },
+            { label: text.prize.look.split(':')[0]!, note: text.prize.look.split(': ')[1], ok: () => this.show(`maestria:${this.who.def.id}`) },
+            { label: region.ending.rest, note: trip && trip.echoes[0] < trip.echoes[1] ? 'Queda algo por encontrar.' : '', ok: () => this.enter(here.id) },
+            { label: region.ending.rematch, note: 'El capítulo entero, desde el principio.', ok: () => { this.onAgain(here.id as ChapterId); this.enter(here.id); } },
+            { label: 'Salir al inicio', note: 'Todo queda guardado.', ok: () => this.show('inicio') },
+          ],
+          foot: nav,
+        };
+      }
       case 'borrar':
         return {
           title: `¿Empezar ${name} de nuevo?`,
@@ -348,6 +379,22 @@ export class Menu {
       case 'golpes':
         return { title: 'Lista de golpes', rows: [], foot: 'Esc o B para volver.' };
     }
+  }
+
+  /** Un capítulo terminado se empieza de nuevo: el premio ya es suyo. */
+  private taleRow(t: Tale): Row {
+    const inside = this.started && this.level === t.id;
+    const over = t.journey?.done && !inside;
+    return {
+      label: `Capítulo: ${t.def.title}`,
+      note: over ? 'Terminado. Se juega otra vez, desde el principio.' : t.journey ? status(t.journey) : CHAPTER_TEXT[t.id].hook,
+      ok: () => {
+        if (inside) return this.play();
+        if (over) this.onAgain(t.id);
+        if (this.started) this.onDepart(t.id);
+        else this.enter(t.id);
+      },
+    };
   }
 
   private commit(): void {

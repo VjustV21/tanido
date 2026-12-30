@@ -153,6 +153,11 @@ export const ARENA_LOOKS: Record<ArenaId, StageLook> = {
   },
 };
 /** Piezas que se mueven: sin tierra ni niebla propia. La textura va pegada a ellas. */
+/** El pueblo de tejados, a pleno sol: colores tal cual, sin polvo violeta ni niebla en el suelo. */
+export const VILLAGE = vary(-1e4, 311, {
+  tint: { stone: c('#ffffff'), earth: c('#ffffff'), bronze: c('#ffe2b8'), wood: c('#ffffff') }, scale: 2.6, relief: 0.8,
+  env: { sky: c('#5fb6d6'), horizon: c('#ffe9c4'), glow: c('#fff0cf'), ground: c('#c98b5c'), intensity: 0.75 }, earth: { height: 1, amount: 0 }, mist: { density: 0 },
+});
 export const LOOSE = vary(-1e4, 5, { scale: 2, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
 /** La Campana y las agujas: la misma textura a escala de montaña. */
 export const HORIZON = vary(-1e4, 5, { scale: 46, relief: 0.7, earth: { height: 1, amount: 0 }, mist: { density: 0 } });

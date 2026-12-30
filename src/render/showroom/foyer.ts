@@ -161,6 +161,10 @@ export class Foyer {
     a.worn = w;
     a.performer.wear(w);
   }
+  /** La partida de muestra de alguien. */
+  simOf(id: CharacterId): Simulation {
+    return this.actors.find((x) => x.who.def.id === id)!.sim;
+  }
   /** Cómo está plantado el señalado, además de su reposo; `null`, como elija su ropa. */
   strike(pose: Partial<Pose> | null): void {
     for (const a of this.actors) a.performer.rig.flourish = a === this.lead && pose ? pose : (a.worn?.gesture ?? null);

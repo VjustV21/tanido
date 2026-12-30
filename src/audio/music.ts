@@ -10,6 +10,11 @@ const VOICES: Record<Voice, { sound: SoundName; gain: number }> = {
   coro: { sound: 'mCoro', gain: 0.12 },
   campana: { sound: 'mCampana', gain: 0.36 },
   toque: { sound: 'mToque', gain: 0.5 },
+  // De los capítulos de personaje.
+  pizz: { sound: 'mPizz', gain: 0.42 },
+  fuelle: { sound: 'mFuelle', gain: 0.26 },
+  silbo: { sound: 'mSilbo', gain: 0.2 },
+  palma: { sound: 'mPalma', gain: 0.3 },
 };
 /** Se programa con esta antelación: el reloj del audio no depende de los cuadros. */
 const AHEAD = 0.14;

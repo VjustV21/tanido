@@ -6,7 +6,8 @@ import type { SimEvent } from '../sim/events';
 import { BEAR, BLOWS, DEATHS, Deck, ONI, ROAR, ROAR_AT, SHOT, SHOT_ECHO, STEPS, WEIGHT, forceOf, layersFor, madeOf, materialOf, strike, type BlowVoice, type Floor, type Force, type Material, type Part, type Strike } from './blows';
 import { LAYERS as SHEETS, VARIANTS, drawLayer, renderLayer, type LayerDef, type LayerName, type Sheet } from './layers';
 import { Music } from './music';
-import { COMBAT, LAYERS, REGION_SCORES, mix } from './score';
+import { CHAPTER_SCORES } from './chapterScores';
+import { COMBAT, LAYERS, REGION_SCORES, mix, type Score } from './score';
 import { PRIORITY, VoicePool, type Sounding } from './pool';
 import { type Note, CHORD_OF_SEALS, GREETING_LINE, GREETING_SECONDS, degree, longNote, phraseOf, rainCall, rainChord, rainNote, ringingPhrase } from './phrases';
 import { Sax } from './sax';
@@ -93,7 +94,7 @@ export class AudioEngine {
   private filter!: BiquadFilterNode;
   private combat: Music | null = null;
   /** Paseo y duelo de cada región. */
-  private readonly places = new Map<string, { walk: Music; duel: Music }>();
+  private readonly places = new Map<string, { walk: Music; duel: Music; fight?: Music }>();
   private place = '';
   private scene: Scene = 'sala';
   /** Solo lo tiene quien lo toca: las muestras se preparan la primera vez que hacen falta. */
@@ -206,22 +207,30 @@ export class AudioEngine {
     this.state = { rank, fighting, repique };
     const levels = this.rehearsal ? mix(4, true, false) : mix(rank, fighting, repique);
     const boss = this.scene === 'jefe';
-    this.combat?.set(boss ? SILENT : levels);
+    this.combat?.set(boss || (this.scene === 'paseo' && this.places.get(this.place)?.fight) ? SILENT : levels);
     // En el duelo, pulso, bajo y parche suenan siempre: el estilo suma encima.
-    for (const [id, { walk, duel }] of this.places) {
+    for (const [id, { walk, duel, fight }] of this.places) {
       const here = id === this.place;
+      fight?.set(here && this.scene === 'paseo' ? levels : SILENT);
       duel.set(here && boss ? levels.map((v, i) => (i < 3 ? 1 : v)) : SILENT);
       walk.set(SILENT.map((_, i) => (here && i === 0 && this.scene === 'paseo' && !levels[0] ? 1 : 0)));
     }
+  }
+  private score(s: Score): Music {
+    return new Music(this.ctx!, this.musicBus, this.bank, s);
   }
   /** Qué partitura manda, y de qué región. */
   setScene(scene: Scene, place = ''): void {
     this.scene = scene;
     this.place = place;
+    // La música de un capítulo se prepara al entrar en él.
+    const own = CHAPTER_SCORES[place];
+    if (own && this.ctx && !this.places.has(place)) this.places.set(place, { walk: this.score(own.walk), duel: this.score(own.duel), ...(own.fight && { fight: this.score(own.fight) }) });
   }
   /** La que está sonando: afina los golpes y da el acorde al saxofón. */
   private get music(): Music | null {
-    return (this.scene === 'jefe' && this.places.get(this.place)?.duel) || this.combat;
+    const here = this.places.get(this.place);
+    return (this.scene === 'jefe' && here?.duel) || (this.scene === 'paseo' && here?.fight) || this.combat;
   }
   get layers(): readonly number[] {
     return this.music?.active ?? [];
@@ -663,6 +672,14 @@ export class AudioEngine {
     else if (name.startsWith('eructo')) this.play(name as SoundName, { gain });
   }
 
+  /** Alguien habla en una conversación: un golpe de voz con su tono, o un maullido. */
+  say(who: string): void {
+    if (who === 'Chupito') return void this.play('chupito', { gain: 0.6 });
+    if (who === 'La Marquesa') return void this.play('miauMarquesa', { gain: 0.35, rate: 1.5 });
+    const n = [...who].reduce((a, c) => a + c.charCodeAt(0), 0);
+    this.play('hookBite', { gain: 0.35, rate: 0.6 + (n % 7) * 0.09 });
+  }
+
   /** Después de los eventos de cada tick hay que llamar a `flush`. */
   onEvent(e: SimEvent): void {
     this.priority = WARNINGS.has(e.type) ? PRIORITY.aviso : MINE.has(e.type) ? PRIORITY.golpe : PRIORITY.resto;
@@ -1013,11 +1030,31 @@ export class AudioEngine {
         this.play('toll', { at: e.pos, rate: 0.75, delay: 0.18 });
         break;
       case 'mover':
-        if (e.look === 'puerta') this.play(e.end ? 'boom' : 'grind', { at: e.pos, gain: e.end ? 0.5 : 1 });
+        if (e.look === 'tablon' || e.look === 'toldo' || e.look === 'portillo') {
+          this.play(e.end ? 'thump' : 'whooshH', { at: e.pos, gain: 0.8, rate: e.look === 'toldo' ? 1.5 : 0.9 });
+          if (e.end) this.play('hookBite', { at: e.pos, rate: 0.6 });
+        } else if (e.look === 'puerta') this.play(e.end ? 'boom' : 'grind', { at: e.pos, gain: e.end ? 0.5 : 1 });
         else {
           this.play(e.end ? 'boom' : 'stones', { at: e.pos, gain: 0.9 });
           if (e.end) this.play('stones', { at: e.pos });
         }
+        break;
+      case 'meow':
+        this.play(e.other ? 'miau3' : 'chupito', { at: e.pos, gain: e.other ? 1.4 : 2.2 });
+        break;
+      case 'gatera':
+        if (e.what === 'entra') this.play('trampilla', { at: e.pos, gain: 1.2, rate: 0.9 + 0.12 * e.in });
+        else if (e.what === 'llena') this.play('perfect', { at: e.pos, gain: 0.7, rate: 1.2 });
+        else if (e.what === 'sueño') this.play('bostezo', { at: e.pos, gain: 1.6 });
+        else if (e.what === 'vacía') this.play('trampilla', { at: e.pos, rate: 0.7 });
+        else this.play('guard', { at: e.pos, gain: 0.5, rate: 1.4 });
+        break;
+      case 'yarn':
+        this.play('lana', { at: e.pos, gain: e.what === 'fin' ? 1.3 : 1, rate: e.what === 'bota' ? 0.8 : 1.1 });
+        break;
+      case 'belly':
+        this.play('miauMarquesa', { at: e.pos, gain: 0.8, rate: 1.9 });
+        this.play('ronroneo', { at: e.pos, gain: 1.1, delay: 0.4 });
         break;
       case 'checkpoint':
         this.play('toll', { rate: 1.5, gain: 0.6 });
@@ -1035,10 +1072,15 @@ export class AudioEngine {
         this.play('tick', { gain: 0.5, rate: 1.5 });
         break;
       case 'bossEnter':
+        if (this.place === 'tejados') {
+          this.play('miauMarquesa');
+          break;
+        }
         this.play('bigToll', { rate: 0.8 });
         this.play('horn', { rate: 0.6, delay: 0.25 });
         break;
       case 'bossPhase':
+        if (this.place === 'tejados') this.play('bufido', { rate: 0.7, gain: 1.3 });
         this.play('burst', { rate: 0.7 });
         this.play('quake', { delay: 0.1 });
         break;
@@ -1050,6 +1092,10 @@ export class AudioEngine {
         this.play('bigToll', { rate: 0.6, delay: 0.2 });
         break;
       case 'finale':
+        if (e.tender) {
+          for (const [i, r] of [0.9, 1, 0.94].entries()) this.play('ronroneo', { gain: 0.9 + i * 0.2, rate: r, delay: 0.7 + i * 1.7 });
+          break;
+        }
         this.play('burst', { rate: 0.5, gain: 1.2 });
         this.play('collapse', { delay: 1.4, rate: 0.8 });
         break;

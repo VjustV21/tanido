@@ -57,7 +57,7 @@ interface Key {
 export type Clip = readonly Key[];
 
 /** Cada clave hereda de la anterior lo que no menciona. */
-export function clip(...keys: [number, Ease, Partial<Pose>][]): Clip {
+export function clip(...keys: (readonly [number, Ease, Partial<Pose>])[]): Clip {
   let last: Pose = { ...STANCE, ...GRIP };
   return keys.map(([p, e, part]) => ({ p, e, pose: (last = { ...last, ...part }) }));
 }

@@ -1,6 +1,6 @@
 import { CHARACTERS, MAIN, type CharacterId } from '../sim/characters';
 import type { WeaponId } from '../sim/combat/types';
-import { REGION_IDS, regionOf } from '../sim/level';
+import { CHAPTER_IDS, REGION_IDS, regionOf } from '../sim/level';
 import type { Progress } from '../sim/level/types';
 import { repairProgress } from '../sim/region';
 
@@ -11,6 +11,9 @@ export interface SaveGame {
   regions?: Record<string, Progress>;
   /** La última en la que se jugó. */
   last?: string;
+  /** Capítulos: lo que lleva hecho en cada uno, y cuáles ha terminado alguna vez. Aparte de la historia: no cambian nada de ella. */
+  chapters?: Record<string, Progress>;
+  won?: string[];
 }
 /** Todo lo guardado: quién está elegido y una partida por personaje. */
 export interface SaveFile {
@@ -34,8 +37,16 @@ const read = (key: string): Loose | null => {
 function repair(id: CharacterId, raw: unknown): SaveGame | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const { weapons } = CHARACTERS[id];
-  const { weapon, regions } = raw as Partial<SaveGame>;
+  const { weapon, regions, chapters, won } = raw as Partial<SaveGame>;
   const out: SaveGame = { ...raw, weapon: weapons.includes(weapon!) ? weapon! : weapons[0] };
+  if (chapters !== undefined) {
+    if (!chapters || typeof chapters !== 'object') delete out.chapters;
+    else {
+      out.chapters = { ...chapters };
+      for (const c of CHAPTER_IDS) if (chapters[c] !== undefined) out.chapters[c] = repairProgress(regionOf(c), chapters[c]);
+    }
+  }
+  if (won !== undefined) out.won = Array.isArray(won) ? won.filter((x) => typeof x === 'string') : [];
   if (regions === undefined) return out;
   if (!regions || typeof regions !== 'object') delete out.regions;
   // Las regiones que esta versión no conoce se quedan como están.

@@ -222,7 +222,11 @@ export class Player implements Hurtbox {
     return [this, { pos: this.dodgeOrigin, radius: this.radius, height: this.height }];
   }
 
+  /** Ticks en los que está a lo suyo y no atiende a los mandos: solo en el remate de un capítulo. */
+  rapt = 0;
+
   step(input: InputFrame): void {
+    if (this.rapt > 0 && this.rapt--) input = { ...input, mx: 0, mz: 0, pressed: 0, held: 0 };
     this.input = input;
     copy(this.prevPos, this.pos);
     this.prevYaw = this.yaw;
@@ -477,13 +481,15 @@ export class Player implements Hurtbox {
 
   private link(button: AttackButton): string | null {
     const current = this.state === 'ataque' ? this.attack : (this.memory?.def ?? null);
+    const fromDodge = this.state === 'esquiva' || this.dodgeAge < ticks(130);
+    if (button === 'heavy' && fromDodge && this.grounded && this.counter === 0 && this.weapon === 'trigo' && this.sim.learned.has('ovillo')) return 'tovillo';
     return nextAttackId(button, {
       airborne: !this.grounded,
       weapon: this.weapon,
       current,
       late: current?.pause !== undefined && (this.state !== 'ataque' || this.fsm.t >= ticks(current.pause.at)),
       counterReady: this.counter > 0,
-      fromDodge: this.state === 'esquiva' || this.dodgeAge < ticks(130),
+      fromDodge,
       airLauncherUsed: this.airLauncher,
       ...(WEAPONS[this.weapon].close && { gap: this.nearest() }),
     });
@@ -711,6 +717,10 @@ export class Player implements Hurtbox {
       }
       if (h.wave) {
         if (t === from + 1) this.fire(def, i);
+        continue;
+      }
+      if (h.yarn) {
+        if (t === from + 1) this.sim.yarn.bowl(this, h);
         continue;
       }
       if (def.ammo && t === from + 1) this.spend(def);

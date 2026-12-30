@@ -1,0 +1,76 @@
+import { type Note, type Score, type Voice } from './score';
+
+/**
+ * Partituras de los capítulos de personaje, escritas como se escribe una caja de ritmos.
+ * Cada parte: capa, instrumento, dibujo y volumen. En el dibujo, un signo por paso:
+ * `.` nada · `0 1 2` ese grado del acorde · `a b c` lo mismo una octava arriba · `A B C` dos · `x` sin afinar.
+ * Un dibujo puede durar varios compases: se repite por su cuenta.
+ */
+type Part = readonly [layer: number, voice: Voice, pattern: string, gain: number, octave?: number];
+interface Sheet {
+  bpm: number;
+  /** Pasos por compás y por tiempo. */
+  bar: number;
+  beat: number;
+  chords: readonly (readonly number[])[];
+  parts: readonly Part[];
+  /** Melodía: [compás, paso, semitonos sobre La, volumen]. */
+  tune?: { layer: number; voice: Voice; notes: readonly (readonly [bar: number, step: number, semi: number, gain?: number])[] };
+}
+const SIGNS: Record<string, readonly [degree: number, octave: number]> = { 0: [0, 0], 1: [1, 0], 2: [2, 0], a: [0, 1], b: [1, 1], c: [2, 1], A: [0, 2], B: [1, 2], C: [2, 2] };
+
+function compose(s: Sheet): Score {
+  const total = s.bar * s.chords.length;
+  const parts = s.parts.map(([layer, voice, pattern, gain, octave = 0]) => ({ layer, voice, gain, octave, signs: pattern.replace(/[\s|]/g, '') }));
+  const at = (step: number): number => ((step % total) + total) % total;
+  const chordAt = (step: number): readonly number[] => s.chords[Math.floor(at(step) / s.bar)]!;
+  return {
+    stepSeconds: 60 / s.bpm / s.beat,
+    chordAt,
+    hitNote: (step, n) => chordAt(step)[(n % 6) % 3]! + 12 * Math.floor((n % 6) / 3),
+    notesAt: (step) => {
+      const k = at(step);
+      const chord = chordAt(k);
+      const out: Note[] = [];
+      for (const p of parts) {
+        const sign = p.signs[k % p.signs.length]!;
+        if (sign === '.') continue;
+        const hit = SIGNS[sign];
+        out.push({ layer: p.layer, voice: p.voice, semi: hit ? chord[hit[0]]! + 12 * (hit[1] + p.octave) : 0, gain: p.gain });
+      }
+      if (s.tune) for (const [b, i, semi, gain = 0.8] of s.tune.notes) if (b * s.bar + i === k) out.push({ layer: s.tune.layer, voice: s.tune.voice, semi, gain });
+      return out;
+    },
+  };
+}
+export interface PlaceScores { walk: Score; duel: Score; fight?: Score }
+
+// ─── Los tejados: vals de patio ────────────────────────────────────────────────
+// La mayor con aire de pueblo: pizzicato, fuelle y palmas. A la hora de la siesta, a media voz.
+const PATIO = [[0, 4, 7], [0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7], [9, 12, 16], [2, 5, 9], [7, 11, 14]] as const;
+const TEJADOS: PlaceScores = {
+  walk: compose({
+    bpm: 104, bar: 6, beat: 2, chords: PATIO,
+    parts: [[0, 'pizz', '0..... 2.....', 0.5, -1], [0, 'pizz', '..1.2. ..2.1.', 0.3], [0, 'fuelle', '0.....', 0.16], [0, 'fuelle', '1.....', 0.12]],
+    tune: { layer: 0, voice: 'silbo', notes: [[0, 0, 16, 0.4], [0, 4, 19, 0.35], [1, 0, 16, 0.4], [2, 0, 21, 0.4], [2, 4, 19, 0.3], [3, 0, 18, 0.4], [4, 0, 16, 0.4], [4, 3, 14, 0.3], [4, 4, 12, 0.35], [5, 0, 16, 0.4], [6, 0, 14, 0.4], [6, 4, 17, 0.3], [7, 0, 11, 0.4]] },
+  }),
+  fight: compose({
+    bpm: 168, bar: 6, beat: 2, chords: PATIO,
+    parts: [
+      [0, 'bombo', 'x.....', 0.8], [0, 'palma', '..x.x.', 0.5], [1, 'bajo', '0..0.. 0...2.', 0.8], [2, 'palma', '.xx.xx', 0.45], [2, 'parche', '..x..x', 0.4],
+      [3, 'pizz', '0a1b2a 2b1a0b', 0.5], [4, 'fuelle', '0.1.2.', 0.3], [4, 'fuelle', '..2...', 0.25], [6, 'campana', 'a..b..', 0.5], [6, 'palma', 'xxxxxx', 0.4],
+    ],
+    tune: { layer: 5, voice: 'silbo', notes: [[0, 0, 28], [0, 3, 31], [1, 0, 28], [1, 4, 24], [2, 0, 33], [2, 2, 31], [2, 4, 29], [3, 0, 30], [4, 0, 28], [4, 2, 26], [4, 4, 24], [5, 0, 28], [5, 3, 33], [6, 0, 29], [6, 2, 26], [6, 4, 29], [7, 0, 31], [7, 3, 35]] },
+  }),
+  // La Marquesa: un pasodoble muy digno, al que se le van los pies. En menor hasta que le pisan la cola.
+  duel: compose({
+    bpm: 138, bar: 8, beat: 4, chords: [[0, 3, 7], [0, 3, 7], [-2, 2, 5], [-2, 2, 5], [-4, 0, 3], [-4, 0, 3], [-5, -1, 2], [-5, -1, 2]],
+    parts: [
+      [0, 'bombo', 'x...x...', 0.9], [0, 'fuelle', '..1...1.', 0.42], [0, 'fuelle', '..2...2.', 0.36], [1, 'bajo', '0...2..0', 0.9], [2, 'parche', '..x...x. ..x..xxx', 0.6],
+      [3, 'pizz', 'a.bca.cb', 0.55], [3, 'chapa', 'x.x.x.x.', 0.4], [4, 'fuelle', '0.......', 0.45, 1], [4, 'palma', '..x...xx', 0.5], [6, 'toque', '0.......', 0.9], [6, 'pizz', '.C.B.A.B', 0.45],
+    ],
+    tune: { layer: 5, voice: 'silbo', notes: [[0, 0, 24], [0, 3, 27], [0, 4, 26], [0, 6, 24], [1, 0, 31], [1, 6, 29], [2, 0, 26], [2, 3, 29], [2, 4, 27], [2, 6, 26], [3, 0, 22], [4, 0, 24], [4, 3, 27], [4, 4, 26], [4, 6, 24], [5, 0, 32], [5, 4, 31], [6, 0, 31], [6, 2, 30], [6, 4, 31], [6, 6, 26], [7, 0, 28], [7, 4, 31]] },
+  }),
+};
+
+export const CHAPTER_SCORES: Record<string, PlaceScores> = { tejados: TEJADOS };

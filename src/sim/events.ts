@@ -4,6 +4,7 @@ import type { BoonId } from './endless/boons';
 import type { ArenaId } from './endless/data';
 import type { EnemyId } from './enemies/defs';
 import type { Power, WeaponId } from './combat/types';
+import type { MoverLook } from './level/types';
 import type { PlayerState } from './player/player';
 
 /** Alguien suelta su definitiva, sea cual sea. */
@@ -137,7 +138,7 @@ export type SimEvent =
   | { type: 'checkpoint'; pos: Vec3; name: string; first: boolean }
   | { type: 'chime'; id: string; pos: Vec3 }
   /** Algo detenido vuelve a moverse, y llega a su sitio. */
-  | { type: 'mover'; id: string; pos: Vec3; look: 'puerta' | 'escombro'; end: boolean }
+  | { type: 'mover'; id: string; pos: Vec3; look: MoverLook; end: boolean }
   | { type: 'encounter'; id: string; on: boolean; pos: Vec3 }
   | { type: 'echoHeard'; id: string; text: string; pos: Vec3 }
   | { type: 'learned'; id: string }
@@ -146,8 +147,20 @@ export type SimEvent =
   | { type: 'bossPhase'; phase: number; pos: Vec3 }
   | { type: 'crumble'; pos: Vec3 }
   | { type: 'bossKneel'; pos: Vec3 }
-  | { type: 'finale'; pos: Vec3 }
+  /** `tender`: no cae, se queda dormida. */
+  | { type: 'finale'; pos: Vec3; tender?: boolean }
   | { type: 'regionDone' }
+  // --- Capítulos de personaje
+  /** Toca una conversación. */
+  | { type: 'talk'; id: string }
+  /** Maúlla el gato que se sigue, u otro que no es (`other`). */
+  | { type: 'meow'; pos: Vec3; other: boolean }
+  /** Entra un gato en una gatera (`in` de `need`), se completa (`on`) o se cansan y salen. `no`: eso no es cosa de armas. */
+  | { type: 'gatera'; id: string; pos: Vec3; what: 'entra' | 'llena' | 'sueño' | 'vacía' | 'no'; in: number; need: number }
+  /** Un ovillo sale rodando, bota o se deshace. */
+  | { type: 'yarn'; pos: Vec3; what: 'suelta' | 'bota' | 'fin' }
+  /** La jefa se tumba a jugar. */
+  | { type: 'belly'; pos: Vec3 }
   /** Hay algo nuevo que guardar. */
   | { type: 'progress' }
   // --- «Sin Campana» ---

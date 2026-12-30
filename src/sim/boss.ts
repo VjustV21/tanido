@@ -1,5 +1,6 @@
 import { distXZ, v3, yawTo } from '../core/math';
 import { ticks } from '../core/time';
+import { attackById } from './combat/arsenal';
 import type { Enemy } from './enemies/enemy';
 import type { BossDef } from './level/types';
 import type { RegionRun } from './region';
@@ -13,7 +14,10 @@ const RITE = ticks(2700);
 const RITE_TOLL = ticks(1300);
 const DYING = ticks(1500);
 const AFTER = ticks(4200);
+/** La última fase de un jefe que no diga cuántas tiene. */
 export const LAST_PHASE = FLOORS.length + 1;
+/** Con uno que se queda dormido, lo que tarda en acabar la escena. */
+const HUSH = ticks(1400);
 
 type Stage = 'dormido' | 'entrada' | 'duelo' | 'rito' | 'rendido' | 'remate' | 'vencido';
 
@@ -29,6 +33,13 @@ export class BossRun {
     if (run.progress.boss >= 2 || run.progress.done) run.collapse();
   }
 
+  private get floors(): readonly number[] {
+    return this.def.floors ?? FLOORS;
+  }
+  /** La última fase. */
+  get last(): number {
+    return this.floors.length + 1;
+  }
   get phase(): number {
     return Math.max(1, this.run.progress.boss);
   }
@@ -64,6 +75,7 @@ export class BossRun {
         if (e && this.t === ENTER + ticks(620)) {
           sim.emit({ type: 'enemyShock', pos: v3(e.pos.x, e.pos.y, e.pos.z), radius: 5 });
           sim.emit({ type: 'bossEnter', pos: v3(e.pos.x, e.pos.y, e.pos.z) });
+          this.talk('enter');
         }
         if (e && this.t >= ENTER + LANDING) {
           e.immune = false;
@@ -73,16 +85,28 @@ export class BossRun {
         break;
       case 'duelo':
         if (!e || e.hp > e.hpFloor) break;
-        if (this.phase < LAST_PHASE) this.rite(e);
+        if (this.phase < this.last) this.rite(e);
         else this.kneel(e);
         break;
       case 'rito':
         if (e) this.performRite(e);
         break;
       case 'rendido':
-        if (e && p.alive && distXZ(p.pos, e.pos) < 7) p.openCounter(e);
+        if (!e || !p.alive) break;
+        if (this.def.tender) {
+          // Cualquier golpe a su lado vale: no llega a darle.
+          if (p.state === 'ataque' && p.fsm.t <= 2 && distXZ(p.pos, e.pos) < e.radius + 4) this.finish();
+        } else if (distXZ(p.pos, e.pos) < 7) p.openCounter(e);
         break;
       case 'remate':
+        if (e && this.def.tender) {
+          e.face(yawTo(e.pos, p.pos), 2, 1);
+          if (this.t < ticks(this.def.tender.ms)) break;
+          e.tame = true;
+          this.go('vencido');
+          this.talk('end');
+          break;
+        }
         if (e && this.t === DYING) {
           this.enemy = null;
           sim.rings.items.length = 0;
@@ -94,7 +118,7 @@ export class BossRun {
         }
         break;
       case 'vencido':
-        if (this.run.progress.done || this.t < AFTER) break;
+        if (this.run.progress.done || this.t < (this.def.tender ? HUSH : AFTER)) break;
         this.run.progress.done = true;
         // Se sigue desde junto al jefe, aunque se llegara a él sin pisar el último punto de reunión.
         this.run.progress.checkpoint = this.run.def.checkpoints.at(-1)!.id;
@@ -116,7 +140,7 @@ export class BossRun {
     e.vel.y = -6;
     progress.boss = Math.max(1, progress.boss);
     // Se retoma en la fase alcanzada.
-    const from = this.phase >= 2 ? FLOORS[this.phase - 2]! : 1;
+    const from = this.phase >= 2 ? this.floors[this.phase - 2]! : 1;
     e.hp = Math.round(e.def.hp * from);
     this.setPhase(e);
     sim.emit({ type: 'progress' });
@@ -124,7 +148,7 @@ export class BossRun {
 
   private setPhase(e: Enemy): void {
     e.duel!.phase = this.phase;
-    e.hpFloor = this.phase < LAST_PHASE ? Math.round(e.def.hp * FLOORS[this.phase - 1]!) : 1;
+    e.hpFloor = this.phase < this.last ? Math.round(e.def.hp * this.floors[this.phase - 1]!) : 1;
     e.zone = this.zone;
     e.guard = e.def.guard;
   }
@@ -153,6 +177,7 @@ export class BossRun {
       p.invuln = Math.max(p.invuln, ticks(900));
       sim.slow(0.4, 12);
       if (this.phase === 2 && this.def.floor.length) this.dropFloor();
+      this.talk('rite');
       const brood = this.def.brood?.[this.phase - 2];
       if (brood) sim.summon(brood, this.zone);
     }
@@ -179,12 +204,18 @@ export class BossRun {
     this.hush();
     sim.slow(0.25, 14);
     sim.emit({ type: 'bossKneel', pos: v3(e.pos.x, e.pos.y, e.pos.z) });
+    this.talk('kneel');
+  }
+
+  private talk(when: keyof NonNullable<BossDef['talks']>): void {
+    const id = this.def.talks?.[when];
+    if (id) this.run.say(id);
   }
 
   /** Con él de rodillas, todo lo suyo se apaga. */
   private hush(): void {
     const { sim } = this.run;
-    sim.rings.items.length = sim.projectiles.items.length = 0;
+    sim.rings.items.length = sim.projectiles.items.length = sim.yarn.items.length = 0;
     sim.wax.clear();
     for (const o of [...sim.enemies]) if (o.foe && o.alive && o !== this.enemy) o.die(yawTo(this.enemy!.pos, o.pos));
   }
@@ -195,8 +226,22 @@ export class BossRun {
     if (this.stage !== 'rendido' || !e) return;
     this.go('remate');
     e.immune = true;
-    this.run.sim.slow(0.14, 34);
-    this.run.sim.player.invuln = ticks(4000);
-    this.run.sim.emit({ type: 'finale', pos: v3(e.pos.x, e.pos.y, e.pos.z) });
+    const { sim } = this.run;
+    const { tender } = this.def;
+    sim.player.invuln = ticks(4000);
+    if (tender) {
+      const p = sim.player;
+      sim.cats.dismiss();
+      p.invuln = p.rapt = ticks(tender.ms + 800);
+      const { weapon } = attackById(tender.attack);
+      if (p.weapon !== weapon) {
+        p.weapon = weapon;
+        sim.emit({ type: 'swap', weapon, combo: false });
+      }
+      p.lock = e;
+      p.startAttack(tender.attack);
+      p.lock = null;
+    } else sim.slow(0.14, 34);
+    sim.emit({ type: 'finale', pos: v3(e.pos.x, e.pos.y, e.pos.z), ...(tender && { tender: true }) });
   }
 }

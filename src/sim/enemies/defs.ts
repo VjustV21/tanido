@@ -1,10 +1,10 @@
 import type { Rank } from '../combat/eructo';
 import type { HitShape } from '../combat/types';
 
-export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero' | 'madre';
+export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero' | 'madre' | 'marquesa';
 /** Cuántos de cada. */
 export type Squad = Partial<Record<HostileId, number>>;
-export type EnemyId = HostileId | 'muneco' | 'muneco_blindado' | 'metronomo' | 'campanilla';
+export type EnemyId = HostileId | 'muneco' | 'muneco_blindado' | 'metronomo' | 'campanilla' | 'gatera';
 
 export interface EnemyAttackDef {
   id: string;
@@ -76,6 +76,10 @@ export interface EnemyDef {
   opening?: number;
   /** Ni despega ni se deja arrastrar: jefes. */
   rooted?: boolean;
+  /** Es de un capítulo: ni «Sin Campana» ni su contrarreloj cuentan con él. */
+  chapter?: boolean;
+  /** Un ovillo la distrae: se tumba a jugar con él. */
+  feline?: boolean;
   /** Altura de vuelo. */
   fly?: number;
   /** Pelea de lejos: busca línea de tiro y retrocede si te acercas. */
@@ -365,6 +369,70 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   campanilla: {
     id: 'campanilla', name: 'Campana de llamada', brain: 'campana', hp: 999, radius: 0.7, height: 2.2,
     anchored: true, immortal: true, guard: 0, walk: 0, run: 0, attacks: [],
+  },
+  /** Trampilla para gatos. Solo un gato puede hacer algo con ella. */
+  gatera: {
+    id: 'gatera', name: 'Gatera', brain: 'campana', hp: 999, radius: 0.55, height: 1.1,
+    anchored: true, immortal: true, guard: 0, walk: 0, run: 0, attacks: [],
+  },
+  /**
+   * Jefa del capítulo de Mario. A cuatro patas: pega bajo y largo, salta desde lejos y barre con la cola. Un ovillo la tumba
+   * panza arriba, que es lo que hacen los gatos.
+   */
+  marquesa: {
+    id: 'marquesa', name: 'La Marquesa', brain: 'duelo', rank: 'jefe', hp: 4200, radius: 1.25, height: 2.7, chapter: true, feline: true,
+    anchored: false, immortal: false, guard: 240, mass: 5, steady: 6500, rooted: true, stubborn: 0.3, opening: 3600, ring: [4.4, 6.6], walk: 2.7, run: 7.4,
+    attacks: [
+      {
+        id: 'zarpa', name: 'Eso es mío', windup: 640,
+        strikes: [{ from: 640, to: 760, shape: claw(4.1, 75), damage: 13, push: 8 }],
+        recovery: 640, range: 4.8, trackUntil: 540, lunge: { from: 570, to: 720, dist: 2 }, parryable: true,
+      },
+      {
+        // Izquierda, derecha y con las dos: el tercero se hace esperar.
+        id: 'amasar', name: 'Amasar', windup: 660,
+        strikes: [
+          { from: 660, to: 760, shape: claw(3.9, 65), damage: 9, push: 3 },
+          { from: 1150, to: 1250, shape: claw(3.9, 65), damage: 9, push: 3 },
+          { from: 1800, to: 1920, shape: claw(4.3, 85), damage: 17, push: 10 },
+        ],
+        recovery: 860, range: 4.6, trackUntil: 1700, lunge: { from: 600, to: 1860, dist: 5 }, parryable: true,
+      },
+      {
+        id: 'brinco', name: 'Culito, culito y salto', windup: 1000, glint: 185,
+        strikes: [{ from: 1020, to: 1320, shape: claw(2.7, 65), damage: 18, push: 11 }],
+        recovery: 780, range: 13, minRange: 5.6, trackUntil: 920, lunge: { from: 1000, to: 1280, dist: 9.6, timed: true }, parryable: true,
+      },
+      {
+        id: 'coletazo', name: 'Coletazo', windup: 1000,
+        strikes: [{ from: 1000, to: 1090, shape: { kind: 'arc', radius: 5.2, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 19, push: 11 }],
+        recovery: 1000, range: 4.8, weight: 0.7, trackUntil: 700, shock: 5.2, parryable: false,
+      },
+      {
+        id: 'bola', name: 'Bola de pelo', windup: 960,
+        strikes: [{ from: 960, to: 1020, shape: claw(0, 0), damage: 13, push: 7 }],
+        recovery: 760, range: 18, minRange: 6.2, weight: 0.7, trackUntil: 940, shot: { speed: 15, radius: 0.5, fan: 3, spread: 16 }, parryable: true,
+      },
+      {
+        // Las tres de la mañana: de una punta a otra sin motivo.
+        id: 'locura', name: 'La hora loca', windup: 760,
+        strikes: [
+          { from: 760, to: 880, shape: claw(3.1, 65), damage: 11, push: 4 },
+          { from: 1340, to: 1460, shape: claw(3.1, 65), damage: 11, push: 4 },
+          { from: 1920, to: 2040, shape: claw(3.1, 65), damage: 11, push: 4 },
+          { from: 2660, to: 2800, shape: claw(4.2, 90), damage: 19, push: 12 },
+        ],
+        recovery: 1200, range: 11, weight: 1.2, trackUntil: 2560, lunge: { from: 640, to: 2740, dist: 17 }, parryable: true, phase: [2, 2],
+      },
+      {
+        id: 'lomo', name: 'Lomo erizado', windup: 940,
+        strikes: [
+          { from: 940, to: 1020, shape: { kind: 'arc', radius: 2.8, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 16, push: 9 },
+          { from: 1700, to: 1780, shape: { kind: 'arc', radius: 2.8, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 16, push: 9 },
+        ],
+        recovery: 980, range: 14, weight: 0.8, trackUntil: 1540, shock: 2.8, parryable: false, ring: { speed: 10.5, max: 16, damage: 13 }, phase: [2, 2],
+      },
+    ],
   },
 };
 

@@ -5,6 +5,7 @@ import type { Enemy } from '../../../sim/enemies/enemy';
 import type { SimEvent } from '../../../sim/events';
 import type { Player } from '../../../sim/player/player';
 import type { Effects } from '../../fx/effects';
+import { YarnBalls } from '../../chapters/yarn';
 import { Strips } from '../../fx/strips';
 import type { Flair } from '../../look';
 import { PAL } from '../../palette';
@@ -20,6 +21,7 @@ const WHEAT = new Color(1.1, 0.78, 0.3);
 /** Lo que solo tiene Mario: sus gatos, los arañazos que dejan y la nube del eructo. */
 export class MarioFlair implements Flair {
   private readonly cats: CatTroupe;
+  private readonly yarn: YarnBalls;
   private readonly strips: Strips;
   private readonly fumes: Fumes;
   private clock = 0;
@@ -32,6 +34,7 @@ export class MarioFlair implements Flair {
 
   constructor(scene: Object3D, private readonly fx: Effects, private readonly rig: MarioRig) {
     this.cats = new CatTroupe(scene);
+    this.yarn = new YarnBalls(scene);
     this.strips = new Strips(scene, 900);
     this.fumes = new Fumes(scene);
   }
@@ -72,6 +75,7 @@ export class MarioFlair implements Flair {
   update(p: Player, f: PerformerFrame): void {
     this.clock += f.sdt;
     this.cats.play(p.sim.cats.items, f.alpha, f.sdt, this.clock);
+    this.yarn.draw(p.sim.yarn.items, f.alpha);
     this.chain(p, f);
     this.marks(f);
     if (p.sim.burp.wipes !== this.wipes) {

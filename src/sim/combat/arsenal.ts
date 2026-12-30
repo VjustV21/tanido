@@ -5,6 +5,7 @@ import { MERIDIANA } from './meridiana';
 import { MANOS } from './manos';
 import { PALA } from './pala';
 import { PENULTIMA } from './penultima';
+import { PREMIOS } from './premios';
 import type { AttackDef, WeaponId } from './types';
 import { TRIGO } from './trigo';
 import { ULTIMA } from './ultima';
@@ -135,7 +136,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
 
 export const ATTACKS: Readonly<Record<string, AttackDef>> = Object.assign({}, ...Object.values(WEAPONS).map((w) => w.attacks));
 export const attackById = (id: string): AttackDef => {
-  const a = ATTACKS[id];
+  const a = ATTACKS[id] ?? PREMIOS[id];
   if (!a) throw new Error(`Ataque desconocido: ${id}`);
   return a;
 };

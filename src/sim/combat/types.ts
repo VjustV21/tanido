@@ -62,6 +62,8 @@ export interface HitWindow {
   shock?: number;
   /** Se lanza a distancia al abrirse la ventana. `shape` solo da su volumen aproximado. */
   wave?: WaveDef;
+  /** Echa a rodar un ovillo al abrirse la ventana: el golpe lo da él. */
+  yarn?: boolean;
   /** Llama a los gatos al abrirse la ventana: el golpe lo da cada uno donde llegue. */
   cats?: CatOrder;
   /** El alcance crece desde un tercio hasta el completo mientras dura la ventana. */

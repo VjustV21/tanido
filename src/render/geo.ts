@@ -36,6 +36,11 @@ export function madeOf(layer: keyof typeof WORN_LAYER, ...colors: Color[]): void
   for (const c of colors) WORN_KIND.set(c, WORN_LAYER[layer]);
 }
 
+/** Lo mismo para un decorado con paleta propia. */
+export function builtOf(layer: keyof typeof LAYER, ...colors: Color[]): void {
+  for (const c of colors) KIND.set(c, LAYER[layer]);
+}
+
 export const layerOf = (c: Color): number => WORN_KIND.get(c) ?? -1;
 
 /** Los tonos mezclados toman el material del color de la paleta más parecido. */

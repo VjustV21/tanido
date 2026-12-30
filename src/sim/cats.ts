@@ -20,6 +20,8 @@ const FLEE_SPEED = 11;
 const STEP = 0.7;
 const REACH = 11;
 const CLING = ticks(4000);
+/** Tan cerca de una gatera, los gatos la prefieren a cualquier Mudo. */
+const GATERA_NEAR = 4;
 const PAW = ticks(500);
 const SIT = ticks(300);
 /** Ningún gato dura más que esto: pase lo que pase, se va. */
@@ -147,7 +149,9 @@ export class CatField {
 
   step(): void {
     for (let i = this.items.length - 1; i >= 0; i--) {
-      const c = this.items[i]!;
+      const c = this.items[i];
+      // Un golpe puede cerrar la fase y despedirlos a todos a media vuelta.
+      if (!c) continue;
       c.prev = v3(c.pos.x, c.pos.y, c.pos.z);
       c.t++;
       c.age++;
@@ -195,6 +199,9 @@ export class CatField {
       .map((q) => ({ ...q, score: q.off * 6 + q.d + (q.e.def.brain === 'campana' ? 9 : 0) }))
       .sort((a, b) => a.score - b.score);
     const list = seen.map((q) => q.e);
+    // Junto a una gatera que espera gatos, van a ella: hasta en plena pelea.
+    const hole = seen.find((q) => q.e.def.id === 'gatera' && q.d < GATERA_NEAR)?.e;
+    if (hole) return [hole];
     if (p.target?.alive && list.includes(p.target)) list.unshift(...list.splice(list.indexOf(p.target), 1));
     if (!o.spread) return list.slice(0, 1);
     const foes = list.filter((e) => e.def.brain !== 'campana');
@@ -257,6 +264,8 @@ export class CatField {
     const e = c.order.mode === 'corro' ? null : c.target?.alive ? c.target : this.near(c);
     if (e) {
       this.claw(c, e);
+      // Dentro: ya no se le ve.
+      if (e.def.id === 'gatera') return false;
       if (c.order.mode === 'agarra' && e.alive && !e.immune) {
         c.act = 'agarra';
         c.t = 0;
@@ -293,6 +302,7 @@ export class CatField {
       if (c.last === e.id) continue;
       c.last = e.id;
       this.claw(c, e);
+      if (e.def.id === 'gatera') return false;
     }
     return true;
   }
@@ -344,6 +354,7 @@ export class CatField {
   }
 
   private claw(c: Cat, e: Enemy): void {
+    if (e.def.id === 'gatera') return this.sim.region?.enter(e);
     const { order } = c;
     const p = this.sim.player;
     const had = order.done.get(e.id) ?? 0;

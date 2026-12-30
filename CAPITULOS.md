@@ -4,49 +4,65 @@ Un capítulo propio para cada personaje, aparte de la historia principal. Lista 
 
 ## Encargo
 
-Historias, escenarios, jefes, textos y música originales. Se reutilizan los sistemas y generadores actuales, sin tocar
-la historia principal ni el equilibrio.
+Historias, escenarios, jefes, textos y música originales. Se reutilizan los sistemas y generadores actuales, sin tocar la
+historia principal, el equilibrio ni el capítulo de Mario, que es la referencia de estructura y calidad, no de tono ni de
+mecánicas.
 
 ### Reglas comunes
 
-- Dura entre 10 y 15 minutos: entrada, mecánica propia, combate fuerte, jefe y final breve.
-- Se desbloquea al vencer al primer jefe con ese personaje. Se entra desde el nodo central y puede repetirse.
-- La mecánica se enseña jugando, se complica una vez y vuelve en el jefe.
+- Dura entre 10 y 15 minutos, con enemigos, ritmo y ambiente propios. No se repite la misma sucesión de salas y arenas.
+- Se desbloquea al vencer al primer jefe con ese personaje y puede repetirse.
+- La mecánica se enseña jugando, se complica una vez y vuelve en el jefe. Ninguna deja atascado: si algo sale mal, se
+  reinicia cerca.
 - Jefe con 2 fases, remate especial y música propia.
 - Premio: un movimiento nuevo y un aspecto original.
-- Diálogos cortos, que se puedan saltar, en un archivo fácil de editar.
+- Diálogos cortos, que se puedan saltar, todos en `src/textos/capitulos.ts`.
+- 60 fps y las partidas guardadas intactas.
 
 ### Los cinco
 
 1. **Mario: «¿Dónde está el gato?»** Su gato favorito desaparece en un pueblo de tejados. Sigue maullidos y usa
    Habladurías para que los gatos abran caminos. Jefe: **la Marquesa**, una gata colosal de bronce que colecciona gatos.
    Tono cómico y final tierno.
-2. **Pano: «El fondo de la mina».** Baja a rescatar a sus compañeros. Casi a oscuras, su lámpara revela paredes débiles y
-   enemigos ocultos. Jefe: **el Derrumbe**, una bestia de roca que hunde la arena. Tono duro y noble.
-3. **Yugen: «Concierto para nadie».** Un teatro congelado en plena función. Sus notas despiertan luces, decorados y
-   plataformas. Jefe: **el Director**, que roba los sonidos y deja el combate en silencio. Tono elegante y melancólico.
-4. **Ina: «La última ronda».** Una ciudad vacía de noche, con duelos uno contra uno donde premia esperar y responder.
-   Jefe: **su propio Oni**, que ya no quiere obedecer. Tono seco y tenso.
-5. **La Tañedora: «La primera grieta».** Revive el instante en que se rompió la campana y alterna entre tiempo detenido y en
-   marcha. Jefe: **la Mano que Tañó**, una mano gigante de bronce. Tono épico; explica el origen de su brazo.
+2. **Pano: «El fondo de la mina».** Casi a oscuras, su lámpara revela paredes débiles y enemigos ocultos. La Pala abre
+   caminos y rescata a tres compañeros, que ayudan en el jefe. **El Derrumbe**, una bestia de roca, hunde partes de la
+   arena y se esconde en la oscuridad. Tono duro y noble.
+3. **Yugen: «Concierto para nadie».** Un teatro congelado en plena función. Cada tipo de nota despierta luces, decorados o
+   plataformas. **El Director** roba los sonidos: en su segunda fase no hay música y sus ataques se leen solo por los
+   gestos, siempre claros. Tono elegante y melancólico.
+4. **Ina: «La última ronda».** Cinco duelos en una ciudad nocturna, cada uno contra un estilo distinto; premia esperar y
+   responder. **Su propio Oni** usa cuatro brazos y copia sus ataques. Al final hacen un pacto. Tono seco y tenso.
+5. **La Tañedora: «La primera grieta».** Revive el instante en que se rompió la campana. Un botón alterna entre tiempo
+   detenido y en marcha para cruzar, esquivar y atacar. **La Mano que Tañó** golpea, agarra y chasquea los dedos para
+   cambiar el tiempo. Tono épico; explica el origen de su brazo.
 
 ### Orden
 
-- Uno por uno, en el orden de arriba, con un commit y parando al acabar cada uno.
-- El siguiente no se empieza hasta que quien encarga juegue el anterior y lo apruebe.
+- Los cinco seguidos, sin esperar aprobación entre uno y otro.
+- Cada uno: recorrido con formas simples que se pueda terminar; mecánica y jefe; aspecto, luz, música, sonidos, diálogos y
+  premio; completarlo entero con mando simulado (morir, salir, volver, saltar diálogos y repetir); tests, commit, subida a
+  GitHub, publicar la página y marcarlo aquí.
+- Si algo falla dos veces, solución más simple y apuntada abajo. `main` siempre funciona.
+- Sin subagentes, leyendo solo lo necesario y con 3 capturas por capítulo como mucho, fuera del repositorio.
 
-### Límites y comprobación
+## Cómo está hecho
 
-- Cada capítulo debe verse, sonar y jugarse distinto, no ser otra arena con otro color.
-- Completarlo entero con mando simulado: morir, salir, volver, saltar diálogos y repetir.
-- 60 fps y las partidas guardadas intactas.
-- Leer solo lo necesario, sin subagentes y con 3 capturas por capítulo, fuera del repositorio.
-- Tests afectados, subida a GitHub y resumen de 5 líneas.
+- Un capítulo es una `RegionDef` más en `src/sim/level/`, con su `ChapterId` en `level/index.ts` (`CHAPTERS`, `CHAPTER_SKILL`),
+  pero fuera de `REGION_IDS`: no entra en el camino de la historia ni en su guardado (`chapters` y `won`, aparte de `regions`).
+- Escenario propio en `src/render/chapters/` (`Stage`), elegido en `render/chapters/index.ts`. Jefe, en su propio archivo.
+- Música en `src/audio/chapterScores.ts`, que se prepara al entrar. Sonidos nuevos, al final de `SOUNDS`.
+- Movimiento ganado en `src/sim/combat/premios.ts`; aspecto en `CHAPTER_ITEMS` y, si lleva bulto, en `render/chapters/dress.ts`.
+- Pruebas: `tests/capitulos.test.ts` (lo común), `tests/capituloX.test.ts` con su piloto y `npm run e2e -- capituloX`.
 
 ## Estado
 
-- [ ] 1. Mario — en marcha
+- [x] 1. Mario — hecho y publicado
 - [ ] 2. Pano
 - [ ] 3. Yugen
 - [ ] 4. Ina
 - [ ] 5. La Tañedora
+
+## Apuntes y simplificaciones
+
+- No hay un nodo central en el juego: a los capítulos se entra desde «Viajar» (en el inicio y en la pausa) y desde la
+  pantalla final de La Caída.

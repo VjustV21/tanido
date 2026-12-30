@@ -181,6 +181,24 @@ const IDLE_HAND: Partial<Pose> = { lx: 0.2, ly: -0.6, lz: 0.1 };
 const EASY: Partial<Pose> = { two: 0, ...IDLE_HAND, rx: -0.14, rz: -0.14, fx: 0.15, fz: 0.2, hy: -0.02, hp: 0, cp: 22, kp: 2, reach: 0.4 };
 
 export const WHEAT_CLIPS: Record<string, Clip> = {
+  // Un ovillo se echa a rodar como una bola de bolos: brazo atrás, rodilla al suelo y suelta.
+  tovillo: clip(
+    [0, 'lin', { az: -120, el: -40, hw: -16, cw: -20, ...EASY, cp: 26, hy: -0.14 }],
+    [0.6, 'out', { az: -168, el: -30, hw: -26, cw: -34, cp: 34, hp: 12, hy: -0.32, hz: -0.06, reach: 0.56, kw: 14 }],
+    [1, 'in', { az: -8, el: -44, hw: 10, cw: 14, cp: 40, hp: 20, hy: -0.36, hz: 0.14, reach: 0.64, fz: 0.56, rz: -0.44, kp: -26, kw: -4 }],
+    [2, 'lin', { az: 4, el: 6, cw: 18, cp: 30, hy: -0.28 }],
+    [2.4, 'out', { az: 10, el: 40, cp: 18, hp: 6, hy: -0.16 }],
+    [3, 'io', { az: 0, el: 44, cw: 0, hw: 0, cp: 20, hp: 0, hy: -0.08, hz: 0, reach: 0.44, kp: 0, kw: 0 }],
+  ),
+  // Detrás de la oreja, sin prisa.
+  tmimo: clip(
+    [0, 'lin', { az: -20, el: 20, hw: 0, cw: 0, ...EASY }],
+    [0.6, 'out', { az: -14, el: 54, cp: 6, reach: 0.44, kp: 6 }],
+    [1, 'io', { az: 6, el: 38, cp: 16, hp: 6, hz: 0.06, reach: 0.64, fz: 0.3, kp: 4 }],
+    ...Array.from({ length: 18 }, (_, i) => [1 + (i + 1) / 19, 'io', { az: i % 2 ? 2 : 17, el: i % 2 ? 33 : 45, hr: i % 2 ? -3 : 3, kw: i % 6 < 3 ? -8 : 6 }] as const),
+    [2, 'io', { az: 4, el: 40 }],
+    [3, 'io', { az: -6, el: 10, cp: 16, hp: 0, hz: 0, reach: 0.44, kp: 0, kw: 0 }],
+  ),
   t1: clip(
     [0, 'lin', { az: -30, el: 60, hw: -8, cw: -10, ...EASY }],
     [0.55, 'out', { az: -44, el: 112, hw: -12, cw: -18, cp: 14, reach: 0.34, kw: 14 }],

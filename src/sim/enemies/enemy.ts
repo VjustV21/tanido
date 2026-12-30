@@ -105,6 +105,8 @@ export class Enemy implements Hurtbox {
   zone: Zone;
   /** Solo los duelistas. */
   readonly duel: DuelMind | null;
+  /** Se acabó la pelea y sigue ahí, tan tranquilo. */
+  tame = false;
   /** Nada lo toca: entrada y cambios de fase. */
   immune = false;
   /** La vida no baja de aquí: cada fase del jefe se pelea entera. */
@@ -149,7 +151,7 @@ export class Enemy implements Hurtbox {
 
   /** Mudo que pelea: ni muñeco ni campana. */
   get foe(): boolean {
-    return this.def.brain === 'acoso' || this.def.brain === 'duelo';
+    return !this.tame && (this.def.brain === 'acoso' || this.def.brain === 'duelo');
   }
   get state(): EnemyState {
     return this.fsm.current;
@@ -527,6 +529,14 @@ export class Enemy implements Hurtbox {
       return this.stunFor(this.def.opening ? ticks(this.def.opening) : STUN_BROKEN);
     }
     this.stunFor(this.guard > 0 ? STUN_SHAKEN : STUN_PARRIED);
+  }
+
+  /** Un ovillo: lo suelta todo y se tumba panza arriba. */
+  play(): void {
+    if (this.immune || this.state === 'rendido' || this.state === 'aturdido') return;
+    this.guard = 0;
+    this.sim.emit({ type: 'belly', pos: v3(this.pos.x, this.pos.y + this.height * 0.6, this.pos.z) });
+    this.stunFor(ticks(this.def.opening ?? 2500));
   }
 
   private stunFor(n: number): void {

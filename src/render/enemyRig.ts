@@ -17,6 +17,7 @@ import { Recoil } from './anim/recoil';
 import { ContactShadows } from './fx/contact';
 import { cached } from './geo';
 import { ARM, VARIANTS, VARIED, buildParts, type PartKey } from './enemyParts';
+import { MarquesaRig } from './chapters/marquesa';
 import { wornMaterial } from './world/material';
 
 const RAD = Math.PI / 180;
@@ -224,7 +225,10 @@ export class EnemyRigs {
   /** Posición dibujada (interpolada) de cada enemigo, para interfaz y cámara. */
   readonly drawn = new Map<number, Vector3>();
 
-  constructor(scene: Object3D) {
+  /** Solo existe donde hace falta. */
+  private cat: MarquesaRig | null = null;
+
+  constructor(private readonly scene: Object3D) {
     this.parts = new Batches(scene, cached('enemigos', buildParts), wornMaterial({ rim: 0.8, veil: true, dissolve: true }), 72, true, dissolveShadow());
     this.shadows = new ContactShadows(scene, 72);
   }
@@ -344,6 +348,7 @@ export class EnemyRigs {
     fl.boost = 0;
     this.drops(shots, alpha, now);
     this.parts.flush();
+    this.cat?.flush();
   }
 
   /** Hasta qué distancia de quien juega caen con peso: la del último que cabe en el cupo. */
@@ -361,7 +366,7 @@ export class EnemyRigs {
     return (e.pos.x - from.x) ** 2 + (e.pos.y - from.y) ** 2 + (e.pos.z - from.z) ** 2;
   }
   private shadow(e: Enemy, l: Look, p: Vector3): void {
-    if (e.state === 'enterrado' || e.state === 'aparecer') return;
+    if (e.state === 'enterrado' || e.state === 'aparecer' || e.def.id === 'gatera') return;
     const flies = e.def.id === 'polilla';
     const floor = e.grounded && !flies ? p.y : ContactShadows.floor(e.sim.physics, p.x, p.y, p.z);
     if (floor === null) return;
@@ -372,7 +377,10 @@ export class EnemyRigs {
   }
 
   private figure(e: Enemy, l: Look, p: Vector3, yaw: number, alpha: number, dt: number, now: number): void {
-    if (e.def.id === 'polilla') this.moth(e, l, p, yaw, dt, now);
+    // Las gateras las dibuja el decorado.
+    if (e.def.id === 'gatera') return;
+    if (e.def.id === 'marquesa') (this.cat ??= new MarquesaRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
+    else if (e.def.id === 'polilla') this.moth(e, l, p, yaw, dt, now);
     else if (e.def.brain === 'acoso' || e.def.brain === 'duelo') this.humanoid(e, l, p, yaw, dt, now);
     else if (e.def.brain === 'metronomo') this.metronome(e, l, p, yaw, alpha);
     else if (e.def.brain === 'campana') this.bell(e, l, p, yaw, now);

@@ -28,6 +28,8 @@ import { Player } from './player/player';
 import { NoteField } from './notes';
 import { ProjectileField } from './projectiles';
 import { RegionRun } from './region';
+import { YarnField } from './yarn';
+import type { SkillId } from './combat/premios';
 import { WaxField } from './wax';
 import { RingField } from './rings';
 import { WaveRunner } from './waves';
@@ -84,6 +86,7 @@ export class Simulation {
   readonly projectiles: ProjectileField;
   readonly notes: NoteField;
   readonly cats: CatField;
+  readonly yarn: YarnField;
   readonly burp: Burp;
   readonly bear: Bear;
   readonly oni: Oni;
@@ -97,6 +100,8 @@ export class Simulation {
   readonly region: RegionRun | null;
   /** La partida de «Sin Campana», si se está jugando. */
   readonly endless: EndlessRun | null = null;
+  /** Movimientos ganados en los capítulos. */
+  readonly learned = new Set<SkillId>();
   private lastRank = 0;
   private readonly echoes: { at: number; target: Enemy; damage: number; yaw: number }[] = [];
   readonly debug = { invincible: false, freezeAi: false };
@@ -128,6 +133,7 @@ export class Simulation {
     this.projectiles = new ProjectileField(this);
     this.notes = new NoteField(this);
     this.cats = new CatField(this);
+    this.yarn = new YarnField(this);
     this.burp = new Burp(this);
     this.bear = new Bear(this);
     this.oni = new Oni(this);
@@ -170,6 +176,7 @@ export class Simulation {
     this.wax.step(scale);
     this.notes.step();
     this.cats.step();
+    this.yarn.step();
     this.burp.step();
     this.bear.step();
     this.oni.step();
@@ -243,6 +250,7 @@ export class Simulation {
 
   hitEnemy(e: Enemy, hit: HitWindow, yaw: number, mod: HitModifiers): void {
     if (e.immune) return;
+    if (e.def.id === 'gatera') return this.region?.paw(e, mod);
     const mine = mod.source === 'ataque';
     const bell = e.def.brain === 'campana';
     if (mine && !bell && e.seals > 0) hit = this.collect(e, hit, yaw, mod);
@@ -428,6 +436,7 @@ export class Simulation {
     this.notes.items.length = 0;
     this.cats.dismiss();
     this.rings.items.length = 0;
+    this.yarn.items.length = 0;
     this.wax.clear();
     this.emit({ type: 'respawn', pos: v3(s.x, s.y, s.z), yaw: s.yaw });
   }
@@ -445,7 +454,7 @@ export class Simulation {
   // --- Población ------------------------------------------------------------
 
   spawn(id: EnemyId, p: Vec3, yaw: number, squad: Squad | null = null, waves = false, zone: Zone = this.home, chime: string | null = null): Enemy | null {
-    if (this.enemies.length >= MAX_ENEMIES + this.level.residents.length + (this.level.region?.chimes.length ?? 0)) return null;
+    if (this.enemies.length >= MAX_ENEMIES + this.level.residents.length + (this.level.region?.chimes.length ?? 0) + (this.level.region?.gateras?.length ?? 0)) return null;
     const { radius, height } = ENEMIES[id];
     const enemy = new Enemy(this, this.nextId++, id, p, yaw, this.physics.addCharacter(radius, height), squad, waves, zone, chime);
     enemy.body.teleport(p);

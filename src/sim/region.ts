@@ -2,8 +2,12 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { distXZ, v3, type Vec3 } from '../core/math';
 import { ticks } from '../core/time';
 import { BossRun } from './boss';
+import { WEAPONS, attackById } from './combat/arsenal';
+import type { HitModifiers } from './combat/damage';
 import type { HostileId, Squad } from './enemies/defs';
-import type { Encounter, Goal, Lesson, Mover, Progress, RegionDef, Spot, Vent, Zone } from './level/types';
+import type { Enemy } from './enemies/enemy';
+import type { Encounter, Gatera, Goal, Lesson, Mover, Progress, RegionDef, Spot, Vent, Zone } from './level/types';
+import type { SimEvent } from './events';
 import type { Simulation } from './sim';
 
 const FIRST = ticks(450);
@@ -11,6 +15,13 @@ const PAUSE = ticks(900);
 /** Lejos del encuentro durante este rato, los Mudos se apagan y esperan a que vuelvas. */
 const GIVE_UP = ticks(3500);
 /** Empuje de un tiro de aire: con qué velocidad sale y a cuál llega. */
+/** Un gato solo dentro de una gatera, si faltan más: cuánto espera. */
+const BORED = ticks(5200);
+/** Aviso de que se están durmiendo. */
+const YAWN = ticks(1800);
+/** Cada cuánto maúlla el gato que se busca, y cuánto dura la pista. */
+const MEOW = ticks(4600);
+export const HEARD = ticks(2100);
 const DRAFT = { start: 8, rise: 15, accel: 1.6 } as const;
 
 export const newProgress = (r: RegionDef): Progress => ({
@@ -40,9 +51,33 @@ export interface MoverState {
   prev: number;
   goal: 0 | 1;
 }
+/** Una gatera en marcha: quién hay dentro y hasta cuándo. */
+export interface GateraState {
+  readonly def: Gatera;
+  readonly body: Enemy;
+  /** Tick en que se aburre cada gato que ha entrado. */
+  readonly cats: number[];
+  /** Llena: tick en que se duermen. */
+  until: number;
+  /** Tick en que vuelve a servir. */
+  back: number;
+}
+/** El gato al que se sigue. */
+export interface Wanderer {
+  /** En qué sitio está, o a cuál va. */
+  i: number;
+  /** De 0 a 1, camino de ese sitio. */
+  k: number;
+  /** Ticks que quedan viendo de dónde vino el último maullido. */
+  heard: number;
+  /** De dónde: el bueno o uno de los otros. */
+  at: Vec3;
+  other: boolean;
+}
+
 /** Recorrido: lo que cae acelera; las puertas van a velocidad constante. */
 export function moverAt(m: MoverState, k: number): Vec3 {
-  const e = 1 - (m.def.look === 'puerta' ? k : m.goal ? k * k : 1 - (1 - k) ** 2);
+  const e = 1 - (m.def.look === 'puerta' || m.def.look === 'portillo' ? k : m.goal ? k * k : 1 - (1 - k) ** 2);
   const { c } = m.def.solid;
   return v3(c[0] + m.def.away[0] * e, c[1] + m.def.away[1] * e, c[2] + m.def.away[2] * e);
 }
@@ -68,6 +103,8 @@ export class RegionRun {
   lesson: Lesson | null = null;
   /** Qué hacer ahora y hacia dónde. */
   goal: { text: string; at: Vec3 } | null = null;
+  readonly gateras: readonly GateraState[];
+  readonly cat: Wanderer | null;
   /** El suelo del jefe sigue ahí. */
   floor: RAPIER.Collider[];
   private leg = 0;
@@ -87,6 +124,15 @@ export class RegionRun {
     for (const m of this.movers) this.place(m);
     this.met.add(this.checkpoint.id);
     for (const c of def.chimes) sim.spawn('campanilla', c, c.yaw, null, false, sim.home, c.id);
+    this.gateras = (def.gateras ?? []).map((g) => {
+      const body = sim.spawn('gatera', g, g.yaw, null, false, sim.home, g.id)!;
+      body.immune = this.progress.rung.includes(g.id);
+      return { def: g, body, cats: [], until: 0, back: 0 };
+    });
+    const from = def.checkpoints.indexOf(this.checkpoint as (typeof def.checkpoints)[number]);
+    const spots = def.trail?.spots;
+    const first = spots ? Math.max(0, spots.findIndex((s) => def.checkpoints.findIndex((c) => c.id === s.from) >= from)) : 0;
+    this.cat = spots ? { i: first, k: 1, heard: 0, at: spots[first]!, other: false } : null;
     const at = this.checkpoint;
     sim.player.respawnAt(at.x, at.y, at.z, at.yaw);
     this.safe = { x: at.x, y: at.y, z: at.z, yaw: at.yaw };
@@ -116,6 +162,8 @@ export class RegionRun {
     }
     this.tickFight();
     this.boss.tick();
+    this.tendGateras();
+    this.follow();
     this.learn();
     if (sim.tick % 10 === 0) this.aim();
   }
@@ -138,6 +186,7 @@ export class RegionRun {
       }
       for (const e of def.encounters) if (e.wake !== undefined && !progress.cleared.includes(e.id) && this.within(e.zone, e.wake)) this.start(e);
     }
+    for (const t of def.talks ?? []) if (!progress.learned.includes(t.id) && (!t.after || progress.cleared.includes(t.after)) && this.within({ ...t }, t.r)) this.say(t.id);
     for (const e of def.echoes) {
       if (progress.echoes.includes(e.id) || (e.after && !progress.cleared.includes(e.after)) || distXZ(e, p.pos) > 2.2 || Math.abs(e.y - p.pos.y) > 2.5) continue;
       progress.echoes.push(e.id);
@@ -145,6 +194,102 @@ export class RegionRun {
       sim.emit({ type: 'progress' });
     }
   }
+  /** Empieza una conversación, si no se ha tenido ya. */
+  say(id: string): void {
+    if (this.progress.learned.includes(id)) return;
+    this.progress.learned.push(id);
+    this.sim.emit({ type: 'talk', id });
+    this.sim.emit({ type: 'progress' });
+  }
+
+  // --- Gatos ----------------------------------------------------------------
+
+  private gatera(e: Enemy): GateraState | undefined {
+    return this.gateras.find((g) => g.body === e);
+  }
+  private tell(g: GateraState, what: Extract<SimEvent, { type: 'gatera' }>['what']): void {
+    const { x, y, z } = g.def;
+    this.sim.emit({ type: 'gatera', id: g.def.id, pos: v3(x, y + 0.5, z), what, in: g.cats.length, need: g.def.need });
+  }
+  /** Un golpe en una gatera: con lo que no sea un gato, nada. */
+  paw(e: Enemy, mod: HitModifiers): void {
+    const g = this.gatera(e);
+    if (!g || g.back > this.sim.tick || (mod.by && WEAPONS[attackById(mod.by.id).weapon].seals === 'araña')) return;
+    g.back = this.sim.tick + ticks(700);
+    this.tell(g, 'no');
+  }
+  /** Entra un gato. Con los que hacen falta, se mueve lo que tenga que moverse. */
+  enter(e: Enemy): void {
+    const g = this.gatera(e);
+    if (!g || e.immune) return;
+    const { def, cats } = g;
+    const { tick } = this.sim;
+    g.cats.push(tick + BORED);
+    this.tell(g, 'entra');
+    if (cats.length < def.need) return;
+    e.immune = true;
+    this.tell(g, 'llena');
+    if (def.drop) {
+      this.sim.yarn.drop(def.drop);
+      g.until = tick + ticks(900);
+      g.back = tick + ticks(def.rest ?? 12_000);
+    } else if (def.hold) g.until = tick + ticks(def.hold);
+    else {
+      this.progress.rung.push(def.id);
+      this.sim.emit({ type: 'progress' });
+    }
+  }
+  /** Está llena y nadie se ha dormido. */
+  full(id: string): boolean {
+    const g = this.gateras.find((x) => x.def.id === id);
+    return g !== undefined && g.until > this.sim.tick && !g.def.drop;
+  }
+  private tendGateras(): void {
+    const { tick } = this.sim;
+    for (const g of this.gateras) {
+      if (this.progress.rung.includes(g.def.id)) continue;
+      if (g.until) {
+        if (g.def.hold && tick === g.until - YAWN) this.tell(g, 'sueño');
+        if (tick < g.until) continue;
+        g.until = 0;
+        g.cats.length = 0;
+        this.tell(g, 'vacía');
+      }
+      if (g.cats.length && g.cats[0]! <= tick) {
+        g.cats.length = 0;
+        this.tell(g, 'vacía');
+      }
+      g.body.immune = g.def.drop !== undefined && g.back > tick;
+    }
+  }
+
+  /** El gato que se busca: maúlla de vez en cuando y se escapa cuando casi lo tienes. */
+  private follow(): void {
+    const { cat, def, sim } = this;
+    const trail = def.trail;
+    if (!cat || !trail) return;
+    const p = sim.player.pos;
+    if (cat.heard > 0) cat.heard--;
+    if (cat.k < 1) cat.k = Math.min(1, cat.k + 1 / ticks(900));
+    const s = trail.spots[cat.i]!;
+    const d = distXZ(s, p);
+    if (cat.k === 1 && s.flee > 0 && d < s.flee && Math.abs(s.y - p.y) < 6 && cat.i < trail.spots.length - 1) {
+      cat.i++;
+      cat.k = 0;
+      this.meow(trail.spots[cat.i]!, false);
+      return;
+    }
+    if (this.busy || this.boss.stage === 'vencido' || sim.tick % MEOW !== 0) return;
+    // Uno que no es se cuela si está más cerca, y nada más: la siguiente vez vuelve a oírse al bueno.
+    const fake = trail.others.find((o) => !this.progress.echoes.includes(o.id) && distXZ(o, p) < o.near && Math.abs(o.y - p.y) < 6);
+    if (fake && (sim.tick / MEOW) % 2 === 0) this.meow(fake, true);
+    else this.meow(s, false);
+  }
+  private meow(at: Vec3, other: boolean): void {
+    Object.assign(this.cat!, { heard: HEARD, at, other });
+    this.sim.emit({ type: 'meow', pos: v3(at.x, at.y, at.z), other });
+  }
+
   /** Un tiro sin campana arde siempre; los demás, cuando suene la suya. */
   lit(v: Vent): boolean {
     return v.chime === undefined || this.progress.rung.includes(v.chime);
@@ -171,6 +316,8 @@ export class RegionRun {
   private rememberGround(): void {
     const { pos, yaw } = this.sim.player;
     const firm = (x: number, z: number): boolean => this.sim.physics.raycast(pos.x + x, pos.y + 0.4, pos.z + z, 0, -1, 0, 0.9) !== null;
+    // Sobre algo que se va a ir, no: volvería al vacío.
+    if (this.movers.some(({ def: { id, solid: s } }) => this.def.gateras?.some((g) => g.hold && g.moves.includes(id)) && Math.abs(pos.x - s.c[0]) < s.h[0] + 0.6 && Math.abs(pos.z - s.c[2]) < s.h[2] + 0.6 && Math.abs(pos.y - s.c[1] - s.h[1]) < 1)) return;
     if (firm(1, 0) && firm(-1, 0) && firm(0, 1) && firm(0, -1)) Object.assign(this.safe, { x: pos.x, y: pos.y + 0.05, z: pos.z, yaw });
   }
 
@@ -200,6 +347,7 @@ export class RegionRun {
     const last = next === checkpoints.at(-1);
     const add = (list: string[], id: string): void => void (list.includes(id) || list.push(id));
     for (const e of encounters) if (e.wake !== undefined && (last || e.zone.z - e.zone.r > next.z)) add(this.progress.cleared, e.id);
+    for (const g of this.def.gateras ?? []) if (!g.hold && !g.drop && (last || g.z > next.z)) add(this.progress.rung, g.id);
     for (const c of chimes) if (!c.wakes && (last || c.z > next.z)) add(this.progress.rung, c.id);
     this.progress.checkpoint = next.id;
     this.retreat();
@@ -274,7 +422,8 @@ export class RegionRun {
     const moved =
       (progress.done && def.boss.moves.includes(m.id)) ||
       def.encounters.some((e) => e.moves.includes(m.id) && progress.cleared.includes(e.id)) ||
-      def.chimes.some((c) => c.moves.includes(m.id) && progress.rung.includes(c.id));
+      def.chimes.some((c) => c.moves.includes(m.id) && progress.rung.includes(c.id)) ||
+      (def.gateras?.some((g) => g.moves.includes(m.id) && (progress.rung.includes(g.id) || (this.gateras !== undefined && this.full(g.id)))) ?? false);
     return (m.placed ?? false) !== moved ? 1 : 0;
   }
 
@@ -333,7 +482,9 @@ export class RegionRun {
         break;
       }
     }
-    this.goal = { text: next.text, at: route[this.leg]! };
+    // Aquí no se marca el camino: se marca de dónde viene el maullido.
+    if (this.cat) this.goal = { text: next.text, at: this.cat.at };
+    else this.goal = { text: next.text, at: route[this.leg]! };
   }
 
   private learn(): void {

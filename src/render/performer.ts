@@ -15,6 +15,7 @@ import { Scarf } from './fx/scarf';
 import { Trail } from './fx/trail';
 import type { Flair, Look, Lounge } from './look';
 import { stylized } from './materials';
+import { Wardrobe } from './chapters/dress';
 import type { Worn } from '../extras/catalog';
 
 const NOBODY: ReadonlyMap<number, Vector3> = new Map();
@@ -62,6 +63,7 @@ export class Performer {
   constructor(scene: Object3D, readonly look: Look, feel: FeelSink) {
     const { group } = this;
     scene.add(group);
+    this.clothes = new Wardrobe(group);
     this.rig = look.rig(group);
     this.fx = new Effects(group, feel, look.tones);
     this.fx.rubble.under = (at) => this.ground(at);
@@ -79,10 +81,12 @@ export class Performer {
     this.lounge = this.look.lounge?.(this.group, this.rig, (sound) => this.onCue(sound)) ?? null;
   }
 
+  private readonly clothes: Wardrobe;
   private worn: Worn | null = null;
   /** Colores, estela y gesto que lleva puestos. */
   wear(w: Worn): void {
     this.worn = w;
+    this.clothes.set(w.dress);
     this.rig.flourish = w.gesture;
     this.group.traverse((o) => {
       const m = (o as Partial<Mesh>).material;
@@ -154,6 +158,7 @@ export class Performer {
     fx.rank = rank;
     fx.repique = ringing;
     rig.update(p, alpha, sdt, enemies, drawn);
+    this.clothes.draw(rig, this.clock, p.speed);
 
     const def = p.attack;
     const t = p.fsm.t;

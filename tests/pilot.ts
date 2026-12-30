@@ -123,61 +123,69 @@ export class Pilot {
 
   /** Pelea hasta que no quede nadie. */
   fight(limit = 240): void {
-    const { d, p } = this;
+    const { d } = this;
     const { sim } = d;
+    this.due.length = 0;
     d.release('jump');
     const id = this.run.fight?.def.id ?? 'jefe';
     const t0 = sim.tick;
     const hits0 = d.count('playerHit');
-    const due: { at: number; act: ActionName }[] = [];
     for (let n = 0; n < limit * 60; n++) {
       if (!this.run.busy) {
         this.stop();
         this.fights.push({ id, seconds: Math.round((sim.tick - t0) / 60), hits: d.count('playerHit') - hits0 });
         return;
       }
-      const near = sim.enemies.filter((e) => e.alive && e.foe).sort((a, b) => distXZ(a.pos, p.pos) - distXZ(b.pos, p.pos));
-      const foe = near.find((e) => e.pos.y < p.pos.y + 2) ?? near[0];
-      let press: ActionName[] = [];
-      this.stop();
-      if (foe) {
-        const gap = distXZ(p.pos, foe.pos);
-        const y = yawTo(p.pos, foe.pos);
-        d.camYaw = y;
-        // No se tira al vacío detrás de nadie.
-        const floor = sim.physics.raycast(p.pos.x + Math.sin(y) * 1.4, p.pos.y + 0.5, p.pos.z + Math.cos(y) * 1.4, 0, -1, 0, 3);
-        if (gap > 2 && (floor || !p.grounded)) this.aim(foe.pos);
-        const open = !foe.duel || this.skill !== 'sabe' || foe.state === 'aturdido' || foe.state === 'rendido' || (foe.state === 'ataque' && foe.fsm.t > ticks(foe.attack!.strikes.at(-1)!.to));
-        if (--this.wait <= 0 && open) {
-          if (gap < REACH[p.weapon] && foe.pos.y < p.pos.y + 2) {
-            press.push(this.skill === 'machaca' ? 'light' : PLAN[this.next++ % PLAN.length]!);
-            this.wait = 9;
-          } else if (gap < 14 && this.skill !== 'machaca' && !foe.duel) {
-            press.push('hook');
-            this.wait = 40;
-          } else if (gap < 3) {
-            press.push(p.grounded ? 'jump' : 'light');
-            this.wait = 9;
-          }
-        }
-        if (sim.repique.charge >= 1 && this.skill !== 'machaca') press.push('burst');
-      } else if (this.run.fight) {
-        // Se ha alejado y los Mudos se han dormido: hay que volver a por ellos, y entrar.
-        const { entry, zone } = this.run.fight.def;
-        const back = this.run.fight.asleep && Math.abs(p.pos.y - zone.y) < 3.5 ? zone : entry;
-        if (distXZ(p.pos, back) > 1.5) this.aim(back);
-      }
-      if (this.skill !== 'machaca') {
-        for (const e of sim.events) {
-          if (e.type !== 'glint' || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > 9 || sim.rng.next() < (this.skill === 'novato' ? 0.45 : 0.18)) continue;
-          due.push({ at: sim.tick + 17, act: e.parryable ? 'parry' : 'dodge' });
-        }
-        const now = due.findIndex((x) => x.at <= sim.tick);
-        if (now >= 0) press = [due.splice(now, 1)[0]!.act];
-      }
-      d.tick(...press);
+      this.beat();
     }
     throw new Error(`pelea sin final en ${id}: quedan ${sim.hostiles}, fase ${this.run.progress.boss}, ${this.run.boss.stage}`);
+  }
+
+  private due: { at: number; act: ActionName }[] = [];
+  /** Un tick de pelea: elige a quién, responde a los destellos y pulsa. */
+  beat(): void {
+    const { d, p, due } = this;
+    const { sim } = d;
+    const near = sim.enemies.filter((e) => e.alive && e.foe).sort((a, b) => distXZ(a.pos, p.pos) - distXZ(b.pos, p.pos));
+    const foe = near.find((e) => e.pos.y < p.pos.y + 2) ?? near[0];
+    let press: ActionName[] = [];
+    this.stop();
+    if (foe) {
+      const gap = distXZ(p.pos, foe.pos);
+      const y = yawTo(p.pos, foe.pos);
+      d.camYaw = y;
+      // No se tira al vacío detrás de nadie.
+      const floor = sim.physics.raycast(p.pos.x + Math.sin(y) * 1.4, p.pos.y + 0.5, p.pos.z + Math.cos(y) * 1.4, 0, -1, 0, 3);
+      if (gap > 2 && (floor || !p.grounded)) this.aim(foe.pos);
+      const open = !foe.duel || this.skill !== 'sabe' || foe.state === 'aturdido' || foe.state === 'rendido' || (foe.state === 'ataque' && foe.fsm.t > ticks(foe.attack!.strikes.at(-1)!.to));
+      if (--this.wait <= 0 && open) {
+        if (gap < REACH[p.weapon] && foe.pos.y < p.pos.y + 2) {
+          press.push(this.skill === 'machaca' ? 'light' : PLAN[this.next++ % PLAN.length]!);
+          this.wait = 9;
+        } else if (gap < 14 && this.skill !== 'machaca' && !foe.duel) {
+          press.push('hook');
+          this.wait = 40;
+        } else if (gap < 3) {
+          press.push(p.grounded ? 'jump' : 'light');
+          this.wait = 9;
+        }
+      }
+      if (sim.repique.charge >= 1 && this.skill !== 'machaca') press.push('burst');
+    } else if (this.run.fight) {
+      // Se ha alejado y los Mudos se han dormido: hay que volver a por ellos, y entrar.
+      const { entry, zone } = this.run.fight.def;
+      const back = this.run.fight.asleep && Math.abs(p.pos.y - zone.y) < 3.5 ? zone : entry;
+      if (distXZ(p.pos, back) > 1.5) this.aim(back);
+    }
+    if (this.skill !== 'machaca') {
+      for (const e of sim.events) {
+        if (e.type !== 'glint' || Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) > 9 || sim.rng.next() < (this.skill === 'novato' ? 0.45 : 0.18)) continue;
+        due.push({ at: sim.tick + 17, act: e.parryable ? 'parry' : 'dodge' });
+      }
+      const now = due.findIndex((x) => x.at <= sim.tick);
+      if (now >= 0) press = [due.splice(now, 1)[0]!.act];
+    }
+    d.tick(...press);
   }
 
   /** Golpea una campana hasta que suene. */

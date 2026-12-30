@@ -32,7 +32,13 @@ export interface Item {
   boon?: BoonId;
   /** Ropa, metal y vetas encendidas. */
   gala?: readonly [cloth: string, metal: string, vein: string];
+  /** Prendas de verdad, no solo color: qué se le cuelga. */
+  dress?: Dress;
+  /** Se gana al terminar este capítulo. */
+  won?: string;
 }
+/** Lo que se le puede poner encima a alguien. */
+export type Dress = 'gato';
 const dye = (id: string, name: string, price: number, color: string): Item => ({ id: `ropa-${id}`, kind: 'ropa', name, price, color });
 const metal = (id: string, name: string, price: number, color: string): Item => ({ id: `arma-${id}`, kind: 'arma', name, price, color });
 const trail = (id: string, name: string, price: number, color: string, to: string): Item => ({ id: `estela-${id}`, kind: 'estela', name, price, color, to });
@@ -131,7 +137,11 @@ export const levelAt = (xp: number): number => LEVELS_AT.filter((n) => xp >= n).
 /** Cómo se llama cada clase, en singular. */
 export const KIND_NAME: Record<Kind, string> = { ropa: 'Tinte', arma: 'Metal', estela: 'Estela', pose: 'Pose', frase: 'Frase', mejora: 'Mejora', gala: 'Gala' };
 
-export const CATALOG: readonly Item[] = [...SHOP, ...Object.values(MASTERY).flat()];
+/** Los aspectos de los capítulos de personaje: ni se venden ni dependen de la maestría. */
+export const CHAPTER_ITEMS: readonly Item[] = [
+  { id: 'mario-tejados', kind: 'gala', name: 'Marqués de los tejados', who: 'mario', won: 'tejados', gala: ['#c9562e', '#c8913f', '#000000'], dress: 'gato' },
+];
+export const CATALOG: readonly Item[] = [...SHOP, ...Object.values(MASTERY).flat(), ...CHAPTER_ITEMS];
 const BY_ID = new Map(CATALOG.map((i) => [i.id, i]));
 export const itemOf = (id: string): Item | undefined => BY_ID.get(id);
 /** Las mejoras que se añaden a la baraja con lo comprado. */
@@ -148,6 +158,7 @@ export interface Worn {
   trail: readonly Color[] | null;
   gesture: Gesture | null;
   phrase: string | null;
+  dress: Dress | null;
 }
 const tint = (id: string | undefined, k: number): Vector4 => {
   const hex = id && itemOf(id)?.color;
@@ -159,12 +170,14 @@ const paint = (hex: string, k: number): Vector4 => {
 };
 export function wornOf(o: Outfit = {}): Worn {
   const gala = o.gala && itemOf(o.gala)?.gala;
+  const vein = gala && gala[2] !== '#000000' ? 1 : 0;
   const t = o.estela && itemOf(o.estela);
   return {
     // La gala trae su ropa y su metal: manda sobre lo demás.
-    tints: gala ? [paint(gala[0], 0.9), paint(gala[1], 0.85), paint(gala[2], 1)] : [tint(o.ropa, 0.92), tint(o.arma, 0.85), new Vector4(0, 0, 0, 0)],
+    tints: gala ? [paint(gala[0], 0.9), paint(gala[1], 0.85), paint(gala[2], vein)] : [tint(o.ropa, 0.92), tint(o.arma, 0.85), new Vector4(0, 0, 0, 0)],
     trail: t ? Array.from({ length: 6 }, (_, i) => new Color(t.color).lerp(new Color(t.to), (i / 5) ** 1.6).multiplyScalar(1 + i * 0.08)) : null,
     gesture: (o.pose && itemOf(o.pose)?.pose) || null,
+    dress: (o.gala && itemOf(o.gala)?.dress) || null,
     phrase: (o.frase && itemOf(o.frase)?.text) || null,
   };
 }

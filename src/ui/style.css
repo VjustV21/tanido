@@ -337,3 +337,13 @@ html, body { margin: 0; height: 100%; background: #0a0b1f; color: var(--tinta); 
 .pantalla .salida { padding: .62em 1.5em; font-weight: 700; color: var(--tinta); background: rgba(205, 202, 240, .1); clip-path: polygon(.7em 0, 100% 0, 100% calc(100% - .7em), calc(100% - .7em) 100%, 0 100%, 0 .7em); }
 .pantalla .salida.activa { color: #1a1230; background: linear-gradient(180deg, #ffe0a8, #d79a52); }
 @media (max-width: 900px) { .resumen { padding-left: 4vw; } .resumen .hoja { width: 74vw; } }
+
+/* Capítulos de personaje */
+.charla { position: absolute; z-index: 6; left: 50%; bottom: 7vh; width: min(760px, 88vw); padding: 1.05em 1.5em .85em; transform: translateX(-50%); background: rgba(14, 13, 34, .93); border-left: 4px solid var(--bronce); cursor: pointer; }
+.charla[hidden] { display: none; }
+.charla.suya { border-left-color: var(--acento); }
+.charla b { display: block; font: 400 1.05em/1.1 var(--titulo); color: var(--bronce); }
+.charla.suya b { color: var(--acento); }
+.charla p { min-height: 2.7em; margin: .35em 0 .3em; font-size: 1.22em; line-height: 1.35; color: var(--tinta); text-wrap: pretty; }
+.charla small { display: block; font-size: .84em; opacity: .72; }
+.region .jefe.dos .pista::after { background: linear-gradient(90deg, transparent calc(50% - 2px), #0a0b1f 0 calc(50% + 1px), transparent 0); }

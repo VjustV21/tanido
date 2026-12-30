@@ -1,0 +1,6 @@
+import type { ChapterId } from '../sim/level';
+import { MARIO_TEXT } from './capitulos';
+import type { ChapterText } from './tipos';
+
+/** El texto de cada capítulo. */
+export const CHAPTER_TEXT: Readonly<Record<ChapterId, ChapterText>> = { tejados: MARIO_TEXT };

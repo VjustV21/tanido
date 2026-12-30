@@ -37,6 +37,7 @@ export interface Zone extends Vec3 {
   r: number;
 }
 
+export type MoverLook = 'puerta' | 'escombro' | 'tablon' | 'toldo' | 'portillo';
 /** Sólido que se mueve entre dos sitios: puerta, escalón detenido en el aire, puente. */
 export interface Mover {
   id: string;
@@ -47,7 +48,7 @@ export interface Mover {
   ms: number;
   /** Empieza en su sitio. */
   placed?: boolean;
-  look: 'puerta' | 'escombro';
+  look: MoverLook;
 }
 
 export interface Encounter {
@@ -66,6 +67,40 @@ export interface Encounter {
 }
 
 /** Campana muda: golpearla devuelve el movimiento a algo. */
+/** Trampilla en una pared: solo le hacen caso los gatos. */
+export interface Gatera extends Spot {
+  id: string;
+  /** Gatos que hacen falta dentro a la vez. */
+  need: number;
+  /** Lo que se mueve al llenarse. */
+  moves: readonly string[];
+  /** Ms que aguantan dentro antes de dormirse y salir. Sin esto, se queda hecho para siempre. */
+  hold?: number;
+  /** Suelta un ovillo desde aquí. Vuelve a poderse usar al cabo de `rest` ms. */
+  drop?: { x: number; y: number; z: number };
+  rest?: number;
+}
+
+/** Gato al que se sigue de oído: espera en cada sitio a que te acerques y se va al siguiente. */
+export interface Trail {
+  spots: readonly (Spot & {
+    /** Punto de reunión desde el que cuenta: al volver a la partida se sabe dónde está. */
+    from: string;
+    /** A esta distancia se escapa. 0: no se va. */
+    flee: number;
+  })[];
+  /** Otros gatos que maúllan parecido: llevan a donde no es. */
+  others: readonly (Vec3 & { id: string; near: number })[];
+}
+
+/** Conversación que empieza al llegar a un sitio. El texto está en `src/textos/`. */
+export interface Talk extends Vec3 {
+  id: string;
+  r: number;
+  /** Solo tras vencer este encuentro. */
+  after?: string;
+}
+
 export interface Chime extends Spot {
   id: string;
   moves: readonly string[];
@@ -133,6 +168,12 @@ export interface BossDef {
   floor: readonly BoxSolid[];
   /** A quién llama al empezar la segunda fase y la tercera. */
   brood?: readonly [Squad, Squad];
+  /** Vida con la que acaba cada fase menos la última, en parte de la total. Sin decir nada, tres fases: 0,66 y 0,32. */
+  floors?: readonly number[];
+  /** No se le da un golpe de gracia: se le hace otra cosa, que dura estos ms, y se queda ahí tan tranquilo. `attack`, el gesto. */
+  tender?: { ms: number; attack: string };
+  /** Conversaciones al entrar, al cambiar de fase, de rodillas y al acabar. */
+  talks?: { enter: string; rite: string; kneel: string; end: string };
   /** Consejo con él de rodillas. */
   mercy: string;
   /** Cuánto por encima de él mira la cámara en el remate. */
@@ -156,6 +197,9 @@ export interface RegionDef {
   lessons: readonly Lesson[];
   goals: readonly Goal[];
   vents?: readonly Vent[];
+  gateras?: readonly Gatera[];
+  trail?: Trail;
+  talks?: readonly Talk[];
   /** Líneas de luz en el suelo: x, y, z de salida; x, z de llegada. */
   clues: readonly (readonly [number, number, number, number, number])[];
   boss: BossDef;

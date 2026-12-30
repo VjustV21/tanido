@@ -41,8 +41,8 @@ export const newRun = (mode: EndlessMode, seed: number, difficulty: Difficulty, 
   mode, seed, difficulty, wave: 0, boons: {}, bought, mods, time: 0, hp: null, charge: 0, style: 0, saved: false, sheet: newSheet(),
 });
 
-/** Todos los jefes que existan: añadir uno a `ENEMIES` lo suma al contrarreloj. */
-export const ALL_BOSSES = (Object.keys(ENEMIES) as HostileId[]).filter((id) => ENEMIES[id].rank === 'jefe');
+/** Todos los jefes de la historia: añadir uno a `ENEMIES` lo suma al contrarreloj. Los de los capítulos se quedan en ellos. */
+export const ALL_BOSSES = (Object.keys(ENEMIES) as HostileId[]).filter((id) => ENEMIES[id].rank === 'jefe' && !ENEMIES[id].chapter);
 
 /** Reparte un presupuesto según la mezcla de una formación, con lo que ya haya aparecido. */
 function fill(mix: Squad, points: number, wave: number): Squad {

@@ -16,6 +16,7 @@ import { Performer } from './render/performer';
 import { GroundRings } from './render/fx/groundRings';
 import { EndlessFx } from './render/fx/endlessFx';
 import { WaxPools } from './render/fx/waxPools';
+import { chapterStage } from './render/chapters';
 import { RegionScenery } from './render/regionScenery';
 import { Scenery, type Stage } from './render/scenery';
 import { Foyer } from './render/showroom/foyer';
@@ -28,7 +29,7 @@ import type { WeaponId } from './sim/combat/types';
 import type { BoonId } from './sim/endless/boons';
 import { arenaOf } from './sim/endless/data';
 import { newRun, type EndlessMode, type EndlessState } from './sim/endless/run';
-import { LEVELS, REGION_IDS, isArena, isOpen, isRegion, regionOf, type LevelId, type RegionId } from './sim/level';
+import { CHAPTERS, CHAPTER_SKILL, LEVELS, REGION_IDS, chapterOf, isArena, isChapter, isOpen, isRegion, regionOf, type ChapterId, type LevelId, type RegionId } from './sim/level';
 import { opensUltimate, type SimEvent } from './sim/events';
 import { floorAt } from './sim/level/floor';
 import type { Progress, RegionDef } from './sim/level/types';
@@ -38,10 +39,13 @@ import { Simulation } from './sim/sim';
 import { DebugPanel } from './ui/debugPanel';
 import { SoundRoom } from './ui/soundRoom';
 import { Hud } from './ui/hud';
-import { Menu, status, type Journey } from './ui/menu';
+import { Menu, status, type Journey, type Tale } from './ui/menu';
 import { BoonCards } from './ui/cards';
+import { TalkBox } from './ui/talk';
+import { learnt } from './ui/moves';
+import { CHAPTER_TEXT } from './textos';
 import { Selector } from './ui/selector';
-import { KIND_NAME, LEVELS_AT, MASTERY, boonsOf, levelAt, wornOf, type Item } from './extras/catalog';
+import { CHAPTER_ITEMS, KIND_NAME, LEVELS_AT, MASTERY, boonsOf, levelAt, wornOf, type Item } from './extras/catalog';
 import { bank, buy, dismiss, forget, wear, loadLedger, worthTelling, writeLedger, type Receipt, type Session } from './extras/ledger';
 import { RESULT_POSE } from './extras/poses';
 import { Summary } from './ui/summary';
@@ -98,6 +102,8 @@ export class Game {
   private readonly wax: WaxPools;
   private readonly perks: EndlessFx;
   readonly cards: BoonCards;
+  /** Conversaciones de los capítulos. */
+  readonly talk: TalkBox;
   /** La partida de «Sin Campana» en curso: la próxima arena se monta con ella. */
   private run: EndlessState | null = null;
   /** Marcas y sesión abierta. Aparte de las partidas de la historia. */
@@ -172,6 +178,13 @@ export class Game {
     this.selector = new Selector(host, CHARACTER_IDS.map((id) => CAST[id]), this.settings, this.input);
     this.cards = new BoonCards(host, this.input);
     this.summary = new Summary(host);
+    this.talk = new TalkBox(host, this.input);
+    this.talk.onLine = (who) => this.audio.say(who);
+    this.talk.onClose = () => {
+      // Lo que se estuviera pulsando era para la conversación.
+      this.input.release();
+      this.input.lock();
+    };
     this.wireSelector();
     this.wireEndless();
     if (this.save) sim.player.weapon = this.save.weapon;
@@ -181,8 +194,9 @@ export class Game {
     host.append(this.curtain);
     this.menu.onEnter = (where) => (this.ready = this.go(where));
     this.menu.onRetreat = () => this.sim.region?.retreat();
+    this.menu.onAgain = (id) => this.store(newProgress(regionOf(id)), id);
     this.menu.onRematch = () => {
-      const { here } = this;
+      const here = this.sim.region?.def.id as RegionId | ChapterId | undefined ?? this.here;
       const p = this.sim.region?.progress ?? this.progress;
       if (!p) return;
       this.store({ ...p, boss: 0, done: false, checkpoint: regionOf(here).checkpoints.at(-1)!.id }, here);
@@ -243,6 +257,11 @@ export class Game {
       if (this.debug.state.on) this.input.unlock();
       return;
     }
+    if (this.talk.open) {
+      e.preventDefault();
+      if (!e.repeat) this.talk.key(code);
+      return;
+    }
     if (this.cards.open) {
       if (/^(Arrow|Space|Enter)/.test(code)) e.preventDefault();
       if (!e.repeat) this.cards.key(code);
@@ -276,7 +295,7 @@ export class Game {
 
   /** `quiet`: corta lo que esté sonando. Al terminar una región, la última campana se deja. */
   pause(quiet = true): void {
-    if (this.menu.open || this.cards.open || this.moving || this.manual) return;
+    if (this.menu.open || this.cards.open || this.talk.open || this.moving || this.manual) return;
     this.rumble.stop();
     if (quiet) this.audio.hush();
     this.input.enabled = false;
@@ -290,6 +309,7 @@ export class Game {
 
   /** Vuelve a la portada. `quiet`: corta lo que esté sonando. */
   private home(quiet = true): void {
+    this.talk.hide();
     if (quiet) this.audio.reset();
     this.audio.setScene('sala');
     this.audio.setCombat(0, false, false);
@@ -346,16 +366,22 @@ export class Game {
       this.keep(this.save!.weapon, where);
       if (!this.progress) this.store(newProgress(regionOf(where)), where);
     }
+    if (isChapter(where)) {
+      this.keep(this.save!.weapon);
+      if (!this.save!.chapters?.[where]) this.store(newProgress(regionOf(where)), where);
+    }
     if (where !== this.level || this.sim.tick > 0 || this.performer.look !== this.who.look) {
       this.curtain.classList.add('puesta');
       await this.restart(where);
     }
     this.hud.region.clear();
     this.hud.endless.clear();
-    this.audio.setScene(isRegion(where) ? 'paseo' : 'sala', where);
+    this.audio.setScene(isRegion(where) || isChapter(where) ? 'paseo' : 'sala', where);
     if (isArena(where)) this.hud.endless.announce(LEVELS[where].name, this.run?.mode === 'jefes' ? 'Todos los jefes, uno detrás de otro.' : (wornOf(this.ledger.worn[this.saves.chosen]).phrase ?? 'Hasta que caigas.'), 2.4);
     else if (where === 'sala') this.hud.say('Golpea las campanas para llamar a los Mudos', 6);
-    else if (isRegion(where) && this.progress!.time < 1) this.hud.region.present(LEVELS[where].name, regionOf(where).intro, 5);
+    else if (isChapter(where)) {
+      if (this.save!.chapters![where]!.time < 1) this.hud.region.present(LEVELS[where].name, regionOf(where).intro, 5);
+    } else if (isRegion(where) && this.progress!.time < 1) this.hud.region.present(LEVELS[where].name, regionOf(where).intro, 5);
     this.curtain.classList.remove('puesta');
   }
 
@@ -363,15 +389,16 @@ export class Game {
   private async restart(where: LevelId = this.level): Promise<void> {
     const invincible = this.sim.debug.invincible;
     const build = ++this.builds;
-    const sim = await Simulation.create(LEVELS[where], (Date.now() & 0xffff) + 1, this.saves.chosen, isRegion(where) ? this.save?.regions?.[where] : undefined, isArena(where) ? this.run! : undefined);
+    const sim = await Simulation.create(LEVELS[where], (Date.now() & 0xffff) + 1, this.saves.chosen, isRegion(where) ? this.save?.regions?.[where] : isChapter(where) ? this.save?.chapters?.[where] : undefined, isArena(where) ? this.run! : undefined);
     // Se ha pedido otra mientras se montaba: esta ya no hace falta.
     if (build !== this.builds) return sim.physics.dispose();
     this.sim.physics.dispose();
     this.sim = sim;
+    this.teach(sim, this.saves.chosen);
     // La sala no cambia nunca; la región se vuelve a montar tal como esté guardada.
     if (where !== this.level || sim.region) {
       this.scenery.dispose();
-      this.scenery = sim.region ? new RegionScenery(this.view.scene, sim.level, sim.region.def, sim) : new Scenery(this.view.scene, sim.level, isArena(where) ? ARENA_LOOKS[where] : undefined);
+      this.scenery = sim.region && isChapter(where) ? chapterStage(where, this.view.scene, sim) : sim.region ? new RegionScenery(this.view.scene, sim.level, sim.region.def, sim) : new Scenery(this.view.scene, sim.level, isArena(where) ? ARENA_LOOKS[where] : undefined);
     }
     this.level = where;
     if (this.performer.look !== this.who.look) {
@@ -441,10 +468,15 @@ export class Game {
       },
     };
   }
+  /** Lo ganado en los capítulos vale en cualquier sitio. */
+  private teach(sim: Simulation, who: CharacterId): void {
+    for (const id of this.saves.games[who]?.won ?? []) if (id in CHAPTER_SKILL) sim.learned.add(CHAPTER_SKILL[id as ChapterId]);
+  }
   /** Viste a quien esté elegido con lo suyo, en la portada y en la partida. */
   private dress(): void {
     const w = wornOf(this.ledger.worn[this.saves.chosen]);
     this.foyer?.dress(this.saves.chosen, w);
+    if (this.foyer) this.teach(this.foyer.simOf(this.saves.chosen), this.saves.chosen);
     this.performer.wear(w);
   }
   /** Se prueba una cosa por encima de lo que lleva. */
@@ -530,7 +562,7 @@ export class Game {
     return receipt;
   }
   /** Se deja la región: al inicio o a otra. Lo hecho se cobra antes de enseñarlo; si no hay nada que contar, no se enseña. */
-  private depart(to: RegionId | null, won = false): void {
+  private depart(to: RegionId | ChapterId | null, won = false): void {
     const session = this.current();
     const { region } = this.sim;
     if (region) this.store(region.progress);
@@ -544,8 +576,9 @@ export class Game {
     this.menu.settle();
     if (receipt) this.curtain.classList.add('puesta');
     // La última campana de una región se deja sonar.
+    const tale = won && isChapter(this.level);
     this.home(!won);
-    this.menu.show('inicio');
+    this.menu.show(tale ? 'capitulo' : 'inicio');
     if (receipt) {
       this.menu.aside();
       this.ready = this.ready.then(() => {
@@ -561,7 +594,7 @@ export class Game {
     const receipt = open.receipt ?? this.settle(open.session);
     if (receipt) this.tell(receipt);
   }
-  private tell(receipt: Receipt, to: RegionId | null = null): void {
+  private tell(receipt: Receipt, to: RegionId | ChapterId | null = null): void {
     const { session } = receipt;
     const { foyer, menu } = this;
     menu.aside();
@@ -621,12 +654,32 @@ export class Game {
     return this.save?.regions?.[this.here];
   }
   private store(p: Progress, id: string = this.sim.region!.def.id): void {
+    // Los capítulos van en su cajón: la historia ni se entera.
+    if (id in CHAPTERS) return this.write({ ...this.save!, chapters: { ...this.save!.chapters, [id]: structuredClone(p) } });
     this.write({ ...this.save!, regions: { ...this.save!.regions, [id]: structuredClone(p) } });
   }
   /** Le cuenta al menú qué regiones hay abiertas y cómo van. */
   private chart(): void {
     const done = this.save?.regions ?? {};
-    this.menu.travel(this.here, REGION_IDS.filter((id) => isOpen(id, done)).map((id) => ({ id, def: regionOf(id), journey: journeyOf(regionOf(id), done[id]) })));
+    this.menu.travel(this.here, REGION_IDS.filter((id) => isOpen(id, done)).map((id) => ({ id, def: regionOf(id), journey: journeyOf(regionOf(id), done[id]) })), this.tale());
+    learnt.won = this.save?.won ?? [];
+  }
+
+  /** El capítulo de quien está elegido. Se abre al vencer al primer jefe con él. */
+  private tale(): Tale | null {
+    const id = chapterOf(this.saves.chosen);
+    const { save } = this;
+    if (!id || !save || !(save.chapters?.[id] || save.won?.includes(id) || save.regions?.[REGION_IDS[0]!]?.done || save.regions?.[REGION_IDS[1]!])) return null;
+    return { id, def: regionOf(id), journey: journeyOf(regionOf(id), save.chapters?.[id]), won: save.won?.includes(id) ?? false };
+  }
+  /** Se ha terminado un capítulo: el movimiento y el aspecto se quedan para siempre. */
+  private reward(id: ChapterId): void {
+    const save = this.save!;
+    if (!save.won?.includes(id)) this.write({ ...save, won: [...(save.won ?? []), id] });
+    const fresh = CHAPTER_ITEMS.filter((i) => i.won === id && !this.ledger.owned.includes(i.id)).map((i) => i.id);
+    if (!fresh.length) return;
+    this.ledger.owned = [...this.ledger.owned, ...fresh];
+    writeLedger(this.ledger);
   }
 
   // --- Inicio y selector ----------------------------------------------------
@@ -748,7 +801,10 @@ export class Game {
       this.summary.pad(nav);
     } else if (this.selector.open) this.selector.pad(nav, dt);
     else if (this.menu.open) this.menu.pad(nav);
-    else if (nav.start && !this.cards.open && !this.moving) this.pause();
+    else if (this.talk.open) {
+      this.talk.update(dt);
+      this.talk.pad(nav);
+    } else if (nav.start && !this.cards.open && !this.moving) this.pause();
     if (this.foyer) {
       this.hud.setVisible(false);
       this.foyer.update(dt);
@@ -758,7 +814,9 @@ export class Game {
       this.cards.update(dt);
       this.cards.pad(nav);
     }
-    const playing = !this.menu.open && !this.cards.open && !this.moving;
+    // Al hablar se para la partida, pero nadie se queda de piedra.
+    const chatting = this.talk.open;
+    const playing = !this.menu.open && !this.cards.open && !chatting && !this.moving;
     const d = this.debug.state;
 
     let speed = 0;
@@ -788,7 +846,7 @@ export class Game {
         }
         this.audio.flush(this.sim.bear.on);
         // Una carta, otra arena o el final: lo que quede de este cuadro ya no toca.
-        if (this.cards.open || this.moving || this.menu.open) {
+        if (this.cards.open || this.talk.open || this.moving || this.menu.open) {
           this.acc = 0;
           break;
         }
@@ -801,7 +859,7 @@ export class Game {
       }
       if (n > 0) this.perf.simMs += ((performance.now() - t0) / n - this.perf.simMs) * 0.05;
     }
-    this.animate(dt, dt * speed, d.paused ? 1 : clamp(this.acc / DT, 0, 1));
+    this.animate(dt, chatting ? dt : dt * speed, d.paused ? 1 : clamp(this.acc / DT, 0, 1));
   }
 
   private dispatch(e: SimEvent): void {
@@ -828,12 +886,16 @@ export class Game {
 
   private regionEvent(e: SimEvent, run: RegionRun): void {
     const { hud } = this;
-    if (e.type === 'progress') this.store(run.progress);
+    if (e.type === 'talk') {
+      const lines = CHAPTER_TEXT[run.def.id as ChapterId]?.talks[e.id];
+      if (lines) this.talk.show(lines, this.who);
+    } else if (e.type === 'progress') this.store(run.progress);
     else if (e.type === 'checkpoint') hud.say(e.first ? `Punto de reunión: ${e.name}` : e.name, 2.6);
     else if (e.type === 'echoHeard') hud.region.hear(e.text);
     else if (e.type === 'encounter' && !e.on) hud.say('Los Mudos callan', 2);
     else if (e.type === 'bossEnter') hud.region.present(run.boss.def.name, run.boss.def.title, 3.4);
     else if (e.type === 'regionDone') {
+      if (isChapter(this.level)) this.reward(this.level);
       // Guardar lo hecho pone al día el camino: terminar esta puede abrir la siguiente.
       this.depart(null, true);
     }

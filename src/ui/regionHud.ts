@@ -3,7 +3,6 @@ import { damp } from '../core/math';
 import { keyName, padName, type Bindings, type Control } from '../input/bindings';
 import type { Device } from '../input/input';
 import type { RegionRun } from '../sim/region';
-import { LAST_PHASE } from '../sim/boss';
 import { el } from './dom';
 
 /** Lo que la región añade a la interfaz: destino, consejo, ecos y jefe. En combate se queda en lo justo. */
@@ -87,7 +86,8 @@ export class RegionHud {
     this.life.style.transform = `scaleX(${k.toFixed(4)})`;
     this.rest.style.transform = `scaleX(${this.ghost.toFixed(4)})`;
     this.guard.style.transform = `scaleX(${(e.guard / e.def.guard).toFixed(4)})`;
-    this.boss.dataset['fase'] = String(Math.min(LAST_PHASE, boss.phase));
+    this.boss.dataset['fase'] = String(Math.min(boss.last, boss.phase));
+    this.boss.classList.toggle('dos', boss.last === 2);
     this.boss.classList.toggle('abierto', e.state === 'aturdido');
   }
 
@@ -95,7 +95,8 @@ export class RegionHud {
   mark(g: CanvasRenderingContext2D, run: RegionRun, cam: PerspectiveCamera, w: number, h: number): void {
     const { goal } = run;
     const p = run.sim.player.pos;
-    if (!goal || run.busy) return;
+    // Aquí no hay flecha: solo se sabe por dónde queda mientras dura el maullido.
+    if (!goal || run.busy || (run.cat && run.cat.heard <= 0)) return;
     const dist = Math.hypot(goal.at.x - p.x, goal.at.y - p.y, goal.at.z - p.z);
     if (dist < 5) return;
     const u = h / 1080;
@@ -121,7 +122,7 @@ export class RegionHud {
     g.lineWidth = 5 * u;
     g.strokeStyle = 'rgba(10,11,31,.75)';
     g.stroke();
-    g.fillStyle = '#ffc46b';
+    g.fillStyle = run.cat?.other ? '#9aa0b8' : '#ffc46b';
     g.fill();
     g.font = `700 ${Math.max(13, 17 * u)}px "Alegreya Sans", sans-serif`;
     g.textAlign = 'center';
