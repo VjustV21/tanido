@@ -4,7 +4,7 @@ import type { AttackDef, HitWindow } from './types';
  * Movimientos que no trae el arma: se ganan en los capítulos de personaje, o solo salen en ellos.
  * Van aparte para que las armas, su ficha y su equilibrio sigan siendo los de siempre.
  */
-export type SkillId = 'ovillo' | 'barreno' | 'coda' | 'cuatro';
+export type SkillId = 'ovillo' | 'barreno' | 'coda' | 'cuatro' | 'instante';
 
 /** Lo que hace el ovillo a cada Mudo que arrolla. */
 export const OVILLO: HitWindow = {
@@ -94,6 +94,26 @@ const list: readonly AttackDef[] = [
     next: {},
     armor: true,
     sheathe: 5150,
+  },
+  {
+    // Un golpe al suelo y todo se para un momento; luego, la grieta.
+    id: 'binstante', name: 'El instante', weapon: 'badajo', step: 2,
+    startup: 280, active: 560, recovery: 380,
+    hits: [
+      { shape: { kind: 'arc', radius: 4.6, halfAngle: 180, y0: -0.6, y1: 3 }, damage: 26, guardDamage: 40, hitstop: 130, power: 'pesado', push: 0, lift: 0, stun: 1000, from: 280, to: 350 },
+      { shape: { kind: 'arc', radius: 5.6, halfAngle: 180, y0: -0.6, y1: 3.4 }, damage: 92, guardDamage: 90, hitstop: 110, power: 'pesado', push: 9, lift: 8, shock: 5.4, from: 760, to: 840 },
+    ],
+    cancel: { attack: 900, jump: 860, parry: 0, move: 1000 },
+    next: { heavy: 'h3', light: 'l3' },
+  },
+  {
+    // El remate de la Mano: el brazo, dentro de la grieta.
+    id: 'bbrazo', name: 'Con la grieta dentro', weapon: 'badajo', step: 0,
+    startup: 1600, active: 5400, recovery: 600,
+    hits: [{ shape: { kind: 'sphere', radius: 0, offset: [0, 1, 1] }, damage: 0, guardDamage: 0, hitstop: 0, power: 'ligero', push: 0, lift: 0, from: 99_999, to: 99_999 }],
+    cancel: { attack: 8000, jump: 8000, parry: 8000, move: 8000 },
+    next: {},
+    armor: true,
   },
 ];
 export const PREMIOS: Readonly<Record<string, AttackDef>> = Object.fromEntries(list.map((a) => [a.id, a]));

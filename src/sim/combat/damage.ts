@@ -60,6 +60,8 @@ export interface HitModifiers {
   /** Resonancia, Repique y demás multiplicadores de daño. */
   mul?: number;
   /** Qué lo ha causado, para el estilo: ataque del jugador, eco, proyectil devuelto... */
+  /** Se dio con el tiempo parado y suena ahora. */
+  held?: boolean;
   source?: 'ataque' | 'eco' | 'devuelto' | 'gancho' | 'repique' | 'sello' | 'choque';
   /** Ataque del que viene, si ya no es el que está en curso: una onda llega más tarde. */
   by?: { id: string; serial: number };

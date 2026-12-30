@@ -23,6 +23,7 @@ export interface Projectile {
 }
 
 /** Lo que recibe un Mudo cuando le devuelven su propia cera. */
+const LIFE = ticks(2600);
 const RETURNED: HitWindow = {
   shape: { kind: 'sphere', radius: 0, offset: [0, 0, 0] }, damage: 55, guardDamage: 60, hitstop: 70, power: 'pesado', push: 8, lift: 6,
 };
@@ -40,7 +41,7 @@ export class ProjectileField {
     this.items.push({
       id: this.next++, pos: v3(from.x, from.y, from.z), prev: v3(from.x, from.y, from.z),
       vel: v3((dx * cos + dz * sin) * k, (at.y - from.y) * k, (dz * cos - dx * sin) * k),
-      radius, damage, push, friendly: false, owner, life: ticks(2600), glinted: warned, passed: false,
+      radius, damage, push, friendly: false, owner, life: LIFE, glinted: warned, passed: false,
     });
     this.sim.emit({ type: 'shot', pos: v3(from.x, from.y, from.z) });
   }
@@ -64,8 +65,16 @@ export class ProjectileField {
     this.sim.emit({ type: 'reflect', pos: v3(p.pos.x, p.pos.y, p.pos.z) });
   }
 
-  step(scale: number): void {
+  /** `hang`: con el mundo parado (`scale` 0), ticks que aún vuela lo recién tirado antes de quedarse en el aire. */
+  step(scale: number, hang = 0): void {
     for (let i = this.items.length - 1; i >= 0; i--) {
+      if (!scale) {
+        const o = this.items[i]!;
+        o.prev = v3(o.pos.x, o.pos.y, o.pos.z);
+        if (o.friendly || o.life <= LIFE - hang) continue;
+        if (!this.advance(o, 1)) this.items.splice(i, 1);
+        continue;
+      }
       if (!this.advance(this.items[i]!, this.items[i]!.friendly ? 1 : scale)) this.items.splice(i, 1);
     }
   }

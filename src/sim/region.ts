@@ -297,7 +297,7 @@ export class RegionRun {
 
   /** Un tiro sin campana arde siempre; los demás, cuando suene la suya. */
   lit(v: Vent): boolean {
-    return v.chime === undefined || this.progress.rung.includes(v.chime);
+    return !this.own?.halted && (v.chime === undefined || this.progress.rung.includes(v.chime));
   }
   private blow(): void {
     const { sim, def } = this;
@@ -323,9 +323,14 @@ export class RegionRun {
     const firm = (x: number, z: number): boolean => this.sim.physics.raycast(pos.x + x, pos.y + 0.4, pos.z + z, 0, -1, 0, 0.9) !== null;
     // Sobre algo que se va a ir, no: volvería al vacío.
     if (this.movers.some(({ def: { id, solid: s } }) => this.def.gateras?.some((g) => g.hold && g.moves.includes(id)) && Math.abs(pos.x - s.c[0]) < s.h[0] + 0.6 && Math.abs(pos.z - s.c[2]) < s.h[2] + 0.6 && Math.abs(pos.y - s.c[1] - s.h[1]) < 1)) return;
+    if (this.own?.fleeting?.(pos)) return;
     if (firm(1, 0) && firm(-1, 0) && firm(0, 1) && firm(0, -1)) Object.assign(this.safe, { x: pos.x, y: pos.y + 0.05, z: pos.z, yaw });
   }
 
+  /** Donde se pisó por última vez en firme. */
+  get firm(): Vec3 {
+    return this.safe;
+  }
   /** Al morir, junto a la pelea; al caer, donde se pisó por última vez. */
   respawnSpot(died: boolean): Spot {
     if (died) {

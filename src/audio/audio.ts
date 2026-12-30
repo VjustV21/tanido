@@ -140,7 +140,10 @@ export class AudioEngine {
     this.room.connect(this.fxBus);
     this.lane = this.newLane(ctx);
     this.ducker = ctx.createGain();
-    this.musicBus.connect(this.ducker).connect(this.filter);
+    this.under = ctx.createBiquadFilter();
+    this.under.type = 'lowpass';
+    this.under.frequency.value = 20000;
+    this.musicBus.connect(this.ducker).connect(this.under).connect(this.filter);
     this.ambientBus = ctx.createGain();
     this.ambientBus.connect(this.filter);
     // Techo: por debajo de 0,9 no toca nada; por encima dobla sin llegar a 1. El compresor solo no frena los picos cortos.
@@ -228,6 +231,7 @@ export class AudioEngine {
   setScene(scene: Scene, place = ''): void {
     this.scene = scene;
     if (place !== 'teatro') this.mute(false);
+    if (place !== 'grieta') this.sink(false);
     this.place = place;
     if (place === 'ronda' && this.ctx && !this.pouring) this.pour();
     // La música de un capítulo se prepara al entrar en él.
@@ -257,6 +261,15 @@ export class AudioEngine {
     this.fxBus.gain.setTargetAtTime(v.fx * (mute ? 0.09 : 1), now, mute ? 0.12 : 0.03);
     this.musicBus.gain.setTargetAtTime(mute ? 0 : v.music, now, mute ? 0.05 : 0.1);
     this.ambientBus.gain.setTargetAtTime(mute ? 0 : v.ambient, now, 0.1);
+  }
+  private under!: BiquadFilterNode;
+  private hushed = false;
+  /** Con el tiempo parado, la música se oye como desde el fondo del agua. */
+  private sink(on: boolean): void {
+    if (this.hushed === on || !this.ctx) return;
+    this.hushed = on;
+    this.under.frequency.cancelScheduledValues(this.ctx.currentTime);
+    this.under.frequency.setTargetAtTime(on ? 210 : 20000, this.ctx.currentTime, on ? 0.05 : 0.09);
   }
   private muted = false;
   private quietNow = false;
@@ -1148,6 +1161,48 @@ export class AudioEngine {
             for (let i = 0; i < Math.min(3, e.n); i++) this.play('hora', { gain: 1, rate: 1, delay: 0.5 + i * 1.15 });
         }
         break;
+      case 'time':
+        switch (e.what) {
+          case 'para':
+            this.sink(true);
+            this.play('detiene', { gain: 1 });
+            break;
+          case 'sigue':
+            this.sink(false);
+            this.play('reanuda', { gain: 1 });
+            break;
+          case 'falta':
+            this.play('sordo', { gain: 0.9, rate: 1.4 });
+            break;
+          case 'guarda':
+            // El golpe no suena todavía: solo se queda puesto. Cada uno, un poco más agudo.
+            this.play('sordo', { at: e.pos, gain: 0.8, rate: 1.1 });
+            this.play('glass', { at: e.pos, gain: 0.22, rate: 0.7 + Math.min(16, e.n) * 0.05 });
+            break;
+          case 'rebota':
+            this.play('clang', { at: e.pos, gain: 0.8, rate: 0.5 });
+            break;
+          case 'chasquido':
+            this.play('castaneta', { gain: 1.3 });
+            break;
+          case 'suelta':
+            this.play('castaneta', { gain: 1, rate: 1.3 });
+            break;
+          case 'coge':
+            this.play('hookBite', { gain: 1.4, rate: 0.5 });
+            this.play('clang', { gain: 1, rate: 0.4 });
+            break;
+          case 'libre':
+            this.play('shatter', { gain: 0.9, rate: 0.8 });
+            this.play('perfect', { gain: 0.7, rate: 0.75 });
+            break;
+          case 'cae':
+            this.play('cascote', { at: e.pos, gain: 1.1, rate: 0.95 + Math.random() * 0.1 });
+            break;
+          case 'tañe':
+            this.play('badajazo', { at: e.pos, gain: 1, rate: 0.95 + Math.random() * 0.1 });
+        }
+        break;
       case 'cue': {
         const { voice, what } = e;
         if (what === 'despierta') {
@@ -1236,6 +1291,13 @@ export class AudioEngine {
           this.play('horn', { rate: 0.5, gain: 0.7, delay: 0.4 });
           break;
         }
+        if (this.place === 'grieta') {
+          // Doce, demasiado deprisa, y una más.
+          for (let i = 0; i < 6; i++) this.play('hora', { gain: 0.7, rate: 1.5, delay: i * 0.17 });
+          this.play('bigToll', { gain: 1.3, rate: 0.6, delay: 1.25 });
+          for (const r of [0.5, 0.6, 0.75]) this.play('mCoro', { gain: 0.9, rate: r, delay: 1.25 });
+          break;
+        }
         if (this.place === 'mina') {
           this.play('entrañas', { gain: 1.8, rate: 0.75 });
           this.play('collapse', { delay: 0.5 });
@@ -1247,6 +1309,7 @@ export class AudioEngine {
       case 'bossPhase':
         if (this.place === 'tejados') this.play('bufido', { rate: 0.7, gain: 1.3 });
         if (this.place === 'mina') this.play('entrañas', { rate: 0.9, gain: 1.6 });
+        if (this.place === 'grieta') this.play('castaneta', { gain: 1.6, rate: 0.7, delay: 1.3 });
         this.play('burst', { rate: 0.7 });
         this.play('quake', { delay: 0.1 });
         break;
@@ -1264,6 +1327,15 @@ export class AudioEngine {
           for (const [i, r] of [0.5, 0.594, 0.667, 0.5].entries()) this.play('mPiano', { gain: 0.6, rate: r, delay: 0.7 + i * 1.3 });
           for (const r of [0.75, 0.944]) this.play('mPiano', { gain: 0.45, rate: r, delay: 4.7 });
           this.play('mClave', { gain: 0.5, delay: 7.4, rate: 0.5 });
+          break;
+        }
+        if (e.tender && this.place === 'grieta') {
+          // Se rompe, y no se oye: el brazo está dentro. Solo queda un coro, muy abajo, y su propio pulso.
+          this.play('detiene', { gain: 1.1, rate: 0.7, delay: 1.5 });
+          this.play('cascote', { gain: 0.9, rate: 0.6, delay: 1.55 });
+          for (const [i, r] of [0.5, 0.594, 0.749].entries()) this.play('mCoro', { gain: 0.8, rate: r, delay: 2.4 + i * 0.9 });
+          for (let i = 0; i < 4; i++) this.play('mTimbal', { gain: 0.7 - i * 0.12, rate: 0.6, delay: 2.4 + i * 1.05 });
+          this.play('glass', { gain: 0.5, rate: 0.5, delay: 6.5 });
           break;
         }
         if (e.tender && this.place === 'ronda') {

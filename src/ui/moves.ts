@@ -75,6 +75,7 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('relift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
     { name: nm('plunge'), ...keys(['heavy'], { air: true }), note: 'Picado con onda de choque.' },
     { name: nm('estela'), ...keys(['dodge', 'light']), note: 'Barrido largo al salir de la esquiva.' },
+    { name: nm('binstante'), ...keys(['dodge', 'heavy']), won: 'grieta', note: 'Al salir de una esquiva. Un golpe que clava a todo el corro donde esté, y otro que los levanta.' },
     { name: nm('contra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
   ],
   cuerdas: [

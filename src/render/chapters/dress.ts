@@ -31,6 +31,9 @@ const INK = c('#5a3fd0');
 const RAINCAPE = c('#39346a');
 const CORD = c('#b02b45');
 madeOf('cloth', RAINCAPE, CORD, LACQUER, INK);
+const APRON = c('#6f4430');
+const APRON_DARK = c('#472c24');
+madeOf('leather', APRON, APRON_DARK);
 const fine = { bevel: 0.004, crease: 1.2, worn: true };
 
 const WARDROBE: Record<Dress, readonly Piece[]> = {
@@ -149,6 +152,43 @@ const WARDROBE: Record<Dress, readonly Piece[]> = {
     {
       bone: 'pelvis', at: [0.12, 0.05, 0.08], rot: [0, 0.6, 0], sway: 0.4,
       geo: () => new Geo(fine).torus(0.03, 0.008, 12, CORD).box(0.012, 0.24, 0.012, CORD, { at: [-0.012, -0.15, 0] }).box(0.012, 0.2, 0.012, CORD, { at: [0.012, -0.13, 0.004] }).ico(0.016, 1, PAL.gold, { at: [-0.012, -0.28, 0] }).ico(0.016, 1, PAL.gold, { at: [0.012, -0.24, 0.004] }).build(true),
+    },
+  ],
+  /** Mandil de cuero con quemaduras, gafas de fragua sobre el sombrero, tenazas al cinto y una hombrera de molde. */
+  fundidora: [
+    {
+      bone: 'chest', at: [0, 0.02, 0],
+      geo: () => {
+        const g = new Geo(fine).box(0.25, 0.34, 0.022, APRON, { at: [0, 0.26, 0.178], rot: [-0.06, 0, 0] }).box(0.27, 0.035, 0.03, APRON_DARK, { at: [0, 0.43, 0.17], rot: [-0.06, 0, 0] });
+        for (const s of [-1, 1]) g.box(0.034, 0.3, 0.016, APRON_DARK, { at: [s * 0.115, 0.5, 0.1], rot: [-0.95, 0, s * 0.12] }).ico(0.013, 1, PAL.gold, { at: [s * 0.115, 0.43, 0.192] });
+        // Salpicaduras que aún brillan.
+        for (const [x, y, r] of [[0.06, 0.2, 0.5], [-0.05, 0.31, -0.4], [0.02, 0.36, 0.9]] as const) g.box(0.052, 0.009, 0.01, PAL.coral, { at: [x, y, 0.192], rot: [0, 0, r], glow: 2.2 });
+        return g.box(0.1, 0.075, 0.016, APRON_DARK, { at: [-0.04, 0.15, 0.194] }).build(true);
+      },
+    },
+    {
+      bone: 'pelvis', at: [0, 0.05, 0.12], rot: [-0.1, 0, 0], sway: 0.15,
+      geo: () => new Geo(fine).shell([[0.17, 0.04], [0.19, -0.16], [0.22, -0.4], [0.225, -0.46]], 16, APRON, { folds: 3, depth: 0.04 }, { at: [0, 0, -0.1], scale: [0.94, 1, 0.92] }).box(0.13, 0.01, 0.01, PAL.coral, { at: [0.05, -0.38, 0.112], rot: [0, 0, 0.3], glow: 2 }).build(true),
+    },
+    {
+      bone: 'head', at: [0, 0.232, 0.012], rot: [-0.12, 0, 0],
+      geo: () => {
+        const g = new Geo(fine).torus(0.142, 0.013, 24, APRON_DARK, { rot: [Math.PI / 2, 0, 0] });
+        for (const s of [-1, 1]) g.cyl(0.044, 0.05, 0.05, 16, PAL.bronze, { at: [s * 0.054, 0.006, 0.14], rot: [Math.PI / 2, 0, s * -0.3] }).torus(0.045, 0.01, 16, PAL.gold, { at: [s * 0.058, 0.006, 0.166], rot: [0, s * 0.3, 0] }).cyl(0.037, 0.037, 0.01, 16, PAL.gold, { at: [s * 0.057, 0.006, 0.166], rot: [Math.PI / 2, 0, s * -0.3], glow: 1 });
+        return g.box(0.03, 0.02, 0.02, PAL.bronzeDark, { at: [0, 0.006, 0.158] }).build(true);
+      },
+    },
+    {
+      bone: 'chest', at: [0.23, 0.5, 0], rot: [0, 0, -0.42],
+      geo: () => new Geo(fine).shell([[0.02, 0.09], [0.08, 0.07], [0.115, 0.0], [0.13, -0.075], [0.122, -0.075], [0.1, 0]], 18, PAL.bronze, { dent: 0.03 }, { scale: [1, 1, 0.92] }).torus(0.126, 0.01, 20, PAL.bronzeDark, { at: [0, -0.07, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 0.92, 1] }).box(0.06, 0.012, 0.01, PAL.coral, { at: [0.05, 0.02, 0.09], rot: [0, 0.4, 0.5], glow: 2 }).build(true),
+    },
+    {
+      bone: 'pelvis', at: [0.19, 0.04, -0.02], rot: [0, 0.4, -0.12], sway: 0.5,
+      geo: () => {
+        const g = new Geo(fine).torus(0.03, 0.007, 12, PAL.bronzeDark);
+        for (const s of [-1, 1]) g.box(0.014, 0.3, 0.014, PAL.bronzeDark, { at: [s * 0.02, -0.17, 0], rot: [0, 0, s * 0.09] }).box(0.014, 0.09, 0.014, PAL.bronze, { at: [s * 0.022, -0.35, 0], rot: [0, 0, s * -0.4] });
+        return g.ico(0.014, 1, PAL.gold, { at: [0, -0.24, 0.006] }).build(true);
+      },
     },
   ],
 };

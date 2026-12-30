@@ -60,6 +60,12 @@ const NIGHT = { coat: tone('#2f3a5a'), cape: tone('#1f2740'), white: tone('#e8e4
 madeOf('cloth', NIGHT.coat, NIGHT.cape, NIGHT.white, NIGHT.crimson, NIGHT.black, NIGHT.green, NIGHT.livery, NIGHT.glove, NIGHT.pane, NIGHT.card);
 madeOf('bronze', NIGHT.brass, NIGHT.steel);
 madeOf('wood', NIGHT.oak);
+/** Los de la noche de la Campana: bronce recién roto, cuero de fragua y hierro. */
+const FORGE = { bronze: tone('#c98f4e'), dark: tone('#6d4933'), iron: tone('#4a4452'), ironLight: tone('#767082'), leather: tone('#7d4a33'), leatherDark: tone('#4d3026'), hot: tone('#ff7646'), white: tone('#ffe2b8') };
+madeOf('bronze', FORGE.bronze, FORGE.dark, FORGE.iron, FORGE.ironLight);
+madeOf('cloth', FORGE.leather, FORGE.leatherDark);
+/** Esquirla de campana: un gajo curvo que se afila. */
+const shard = (g: Geo, at: P3, rot: P3, l: number, w: number, c: Color = FORGE.bronze): Geo => g.shell([[w * 0.1, l * 0.5], [w * 0.62, l * 0.24], [w, -l * 0.1], [w * 0.42, -l * 0.34], [w * 0.02, -l * 0.5]], 7, c, { dent: 0.12 }, { at: [...at], rot: [...rot], scale: [1, 1, 0.34], vary: 0.14 });
 /** Piedras encajadas unas en otras: x, y, z, radio. */
 function rubble(g: Geo, rng: Rng, list: readonly (readonly [number, number, number, number])[]): Geo {
   for (const [i, [x, y, z, r]] of list.entries()) g.add(new DodecahedronGeometry(r, 0), i % 3 === 1 ? PAL.stoneDark : i % 3 ? PAL.stoneLight : PAL.stone, { at: [x, y, z], rot: [rng.range(0, 3), rng.range(0, 3), 0], scale: [rng.range(0.9, 1.15), rng.range(0.85, 1.1), rng.range(0.9, 1.15)], vary: 0.14 });
@@ -406,6 +412,61 @@ function recipes(batch: number) {
       return t.box(0.05, 0.012, 0.02, NIGHT.violet, { at: [0.038, 0.065, 0.122], rot: [0, 0, 0.3], glow: 2.6 }).box(0.05, 0.012, 0.02, NIGHT.violet, { at: [-0.038, 0.065, 0.122], rot: [0, 0, -0.3], glow: 2.6 });
     },
     daga: () => g().cyl(0.016, 0.018, 0.14, 7, NIGHT.black).box(0.12, 0.02, 0.03, NIGHT.brass, { at: [0, -0.08, 0] }).shell([[0.03, 0.3], [0.036, 0.1], [0.02, -0.22], [0.002, -0.36]], 5, NIGHT.steel, {}, { at: [0, -0.4, 0.02], scale: [0.4, 1, 1] }),
+    // --- Esquirla: gajos de Campana que se tienen en pie a base de ganas. Por los cantos, aún al rojo.
+    esqRobe: () => {
+      const t = g();
+      for (let i = 0; i < 7; i++) shard(t, [Math.sin(i * 0.9) * 0.17, 0.52 - (i % 2) * 0.06, Math.cos(i * 0.9) * 0.15], [0.12, i * 0.9, 0], 0.98 - (i % 3) * 0.1, 0.13, i % 3 ? FORGE.bronze : FORGE.dark);
+      return t.ico(0.1, 1, FORGE.hot, { at: [0, 0.74, 0], scale: [1, 2.6, 1], glow: 1.5 });
+    },
+    esqTorso: () => {
+      const t = g();
+      for (const s of [-1, 1]) shard(shard(shard(t, [s * 0.12, 0.2, 0.1], [0, s * 0.5, s * 0.16], 0.6, 0.15), [s * 0.29, 0.38, -0.02], [0, s * 1.2, s * -1.05], 0.5, 0.12), [s * 0.1, 0.24, -0.13], [0, Math.PI - s * 0.4, 0], 0.58, 0.14, FORGE.dark);
+      return t.ico(0.1, 1, FORGE.hot, { at: [0, 0.2, 0], scale: [1, 1.8, 0.8], glow: 1.9 }).add(crack([[0.02, 0.4, 0.17], [-0.03, 0.28, 0.2], [0.03, 0.14, 0.2], [0, -0.02, 0.16]], 0.04), FORGE.hot, { glow: 2.2 });
+    },
+    esqMask: () => {
+      const t = shard(shard(g(), [0, 0.14, 0.06], [-0.1, 0, 0], 0.52, 0.13), [0, 0.2, -0.06], [0.2, Math.PI, 0], 0.5, 0.12, FORGE.dark);
+      for (const s of [-1, 1]) shard(t, [s * 0.12, 0.26, -0.02], [0, s * 0.9, s * -0.5], 0.36, 0.06).box(0.075, 0.02, 0.03, FORGE.white, { at: [s * 0.045, 0.13, 0.115], rot: [0, s * 0.3, s * 0.35], glow: 2.8 });
+      return t;
+    },
+    esqFilo: () => shard(shard(g(), [0, -0.44, 0], [0, Math.PI / 2, 0], 0.98, 0.1), [0.03, -0.08, 0], [0, 0.6, 0.2], 0.34, 0.08, FORGE.dark).box(0.012, 0.62, 0.02, FORGE.hot, { at: [0, -0.5, 0.075], rot: [0.08, 0, 0], glow: 1.7 }),
+    // --- Fuelle: un pulmón de cuero con patas de hierro y una boca de bronce. Respira hondo y escupe.
+    fueRobe: () => {
+      const t = g().lathe([[0, 0.8], [0.3, 0.74], [0.36, 0.62], [0.3, 0.52]], 18, FORGE.dark);
+      for (let i = 0; i < 4; i++) t.cyl(0.045, 0.065, 0.72, 8, FORGE.iron, { at: [Math.sin(i * 1.57 + 0.78) * 0.3, 0.36, Math.cos(i * 1.57 + 0.78) * 0.3], rot: [Math.cos(i * 1.57 + 0.78) * -0.3, 0, Math.sin(i * 1.57 + 0.78) * 0.3] }).box(0.15, 0.07, 0.2, FORGE.ironLight, { at: [Math.sin(i * 1.57 + 0.78) * 0.4, 0.035, Math.cos(i * 1.57 + 0.78) * 0.4] });
+      return t.torus(0.34, 0.03, 20, FORGE.bronze, { at: [0, 0.64, 0], rot: [Math.PI / 2, 0, 0] });
+    },
+    fueTorso: () => {
+      const t = g();
+      // Pliegues del fuelle: anchos, estrechos, anchos.
+      t.lathe([[0.24, -0.06], [0.42, 0.02], [0.27, 0.1], [0.45, 0.18], [0.29, 0.26], [0.45, 0.34], [0.27, 0.42], [0.38, 0.5], [0, 0.55]], 22, FORGE.leather, { scale: [1, 1, 0.92], vary: 0.08 });
+      for (const y of [0.02, 0.18, 0.34]) t.torus(0.44, 0.018, 24, FORGE.leatherDark, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 0.92, 1] });
+      for (const s of [-1, 1]) t.box(0.07, 0.66, 0.1, FORGE.dark, { at: [s * 0.4, 0.22, 0] }).ico(0.07, 1, FORGE.bronze, { at: [s * 0.4, 0.5, 0] });
+      return t.box(0.1, 0.34, 0.03, FORGE.hot, { at: [0, 0.2, 0.41], glow: 1.3 });
+    },
+    fueMask: () => {
+      const t = g().lathe([[0, 0.2], [0.14, 0.17], [0.2, 0.04], [0.16, -0.08], [0, -0.1]], 18, FORGE.bronze, { vary: 0.06 });
+      t.shell([[0.09, -0.1], [0.1, 0.1], [0.17, 0.3], [0.21, 0.36], [0.19, 0.37], [0.08, 0.1]], 18, FORGE.dark, {}, { at: [0, 0.02, 0.12], rot: [Math.PI / 2 - 0.12, 0, 0] }).cyl(0.09, 0.09, 0.03, 16, FORGE.white, { at: [0, 0.04, 0.28], rot: [Math.PI / 2 - 0.12, 0, 0], glow: 2.4 });
+      for (const s of [-1, 1]) t.torus(0.05, 0.018, 14, FORGE.iron, { at: [s * 0.1, 0.13, 0.12], rot: [0, s * 0.6, 0] }).ico(0.036, 1, FORGE.hot, { at: [s * 0.1, 0.13, 0.125], glow: 2.6 });
+      return t.cyl(0.035, 0.05, 0.22, 8, FORGE.iron, { at: [0, 0.27, -0.06], rot: [-0.3, 0, 0] });
+    },
+    // --- Yunque: el de Oria, puesto en pie. Pecho de hierro, cuerno por hombro y un mazo que no suelta.
+    yunRobe: () => {
+      const t = g().cyl(0.3, 0.26, 0.24, 12, FORGE.leatherDark, { at: [0, 0.8, 0] });
+      for (const s of [-1, 1]) t.box(0.23, 0.44, 0.26, FORGE.iron, { at: [s * 0.18, 0.5, 0], rot: [0, 0, s * 0.06], vary: 0.06 }).box(0.28, 0.32, 0.34, FORGE.ironLight, { at: [s * 0.2, 0.17, 0.03], vary: 0.06 }).box(0.3, 0.05, 0.36, FORGE.dark, { at: [s * 0.2, 0.32, 0.03] });
+      return t.shell([[0.27, 0.86], [0.33, 0.6], [0.36, 0.34]], 14, FORGE.leather, { folds: 4, depth: 0.05 }, { at: [0, 0, 0.04], scale: [0.86, 1, 0.9], vary: 0.08 });
+    },
+    yunTorso: () => {
+      const t = g().box(0.5, 0.3, 0.42, FORGE.iron, { at: [0, 0.02, 0] }).box(0.78, 0.3, 0.52, FORGE.ironLight, { at: [0, 0.3, 0], vary: 0.04 }).box(0.96, 0.1, 0.58, FORGE.iron, { at: [0, 0.48, 0] });
+      t.cone(0.19, 0.56, 14, FORGE.ironLight, { at: [0.68, 0.36, 0], rot: [0, 0, -Math.PI / 2 + 0.12] }).box(0.3, 0.26, 0.42, FORGE.iron, { at: [-0.54, 0.36, 0] });
+      for (const s of [-1, 1]) for (const y of [0.22, 0.38]) t.ico(0.028, 1, FORGE.bronze, { at: [s * 0.32, y, 0.27] });
+      return t.add(crack([[0.12, 0.44, 0.27], [0.02, 0.34, 0.27], [0.1, 0.22, 0.27], [-0.04, 0.12, 0.27]], 0.06), FORGE.hot, { glow: 2 }).torus(0.12, 0.022, 18, FORGE.bronze, { at: [-0.14, 0.28, 0.262] });
+    },
+    yunMask: () => g()
+      .box(0.26, 0.24, 0.26, FORGE.iron, { at: [0, 0.1, 0.02] }).box(0.32, 0.07, 0.32, FORGE.ironLight, { at: [0, 0.24, 0.02] }).box(0.2, 0.09, 0.08, FORGE.dark, { at: [0, 0, 0.15] })
+      .box(0.21, 0.034, 0.04, FORGE.hot, { at: [0, 0.12, 0.145], glow: 3 }),
+    yunMaza: () => g()
+      .cyl(0.034, 0.04, 1.02, 9, FORGE.leatherDark, { at: [0, -0.42, 0] }).box(0.3, 0.3, 0.56, FORGE.ironLight, { at: [0, -0.92, 0], vary: 0.05 }).box(0.34, 0.34, 0.09, FORGE.dark, { at: [0, -0.92, 0.2] }).box(0.34, 0.34, 0.09, FORGE.dark, { at: [0, -0.92, -0.2] }).box(0.24, 0.24, 0.03, FORGE.hot, { at: [0, -0.92, 0.29], glow: 1.8 }),
+    colada: () => g().ico(0.17, 2, FORGE.white, { glow: 1.7 }).ico(0.24, 1, FORGE.hot, { at: [0, 0, -0.06], scale: [0.9, 0.9, 1.2], glow: 1.1 }),
     // --- Tiznado: lo que queda de un turno que no subió. Hollín, un casco de cuero y un pico.
     tizRobe: () => rags(g(), [[0.15, 0.96], [0.21, 0.78], [0.25, 0.5], [0.3, 0.2], [0.26, 0.02]], PAL.abyss, 9)
       .shell([[0.16, 0.98], [0.24, 0.84], [0.28, 0.66], [0.27, 0.54]], 15, PAL.cloth, { folds: 6, depth: 0.12, tear: 0.12 }, { vary: 0.16 })

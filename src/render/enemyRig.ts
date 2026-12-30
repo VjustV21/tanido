@@ -21,6 +21,7 @@ import type { MineRun } from '../sim/chapters/mina';
 import { DirectorRig } from './chapters/director';
 import { OniRig } from './chapters/oni';
 import { DerrumbeRig } from './chapters/derrumbe';
+import { ManoRig } from './chapters/mano';
 import { MarquesaRig } from './chapters/marquesa';
 import { wornMaterial } from './world/material';
 
@@ -59,6 +60,9 @@ const BODIES: Partial<Record<EnemyId, Body>> = {
   crupier: { robe: 'cruRobe', torso: 'cruTorso', mask: 'cruMask', waist: 0.96, neck: 0.44, size: 1.16, tool: 'mazo', hand: 'guante', light: 0.26 },
   portero: { robe: 'porRobe', torso: 'porTorso', mask: 'porMask', waist: 0.94, neck: 0.48, size: 1.42, tool: 'guanton', hand: 'guanton', light: 0.5 },
   sombra: { robe: 'somRobe', torso: 'somTorso', mask: 'somMask', waist: 0.94, neck: 0.4, size: 1.04, tool: 'daga', hand: 'daga', light: 0.26 },
+  esquirla: { robe: 'esqRobe', torso: 'esqTorso', mask: 'esqMask', waist: 0.94, neck: 0.4, size: 1.02, tool: 'esqFilo', hand: 'esqFilo', light: 0.22 },
+  fuelle: { robe: 'fueRobe', torso: 'fueTorso', mask: 'fueMask', waist: 0.74, neck: 0.56, size: 1.34, light: 0.06 },
+  yunque: { robe: 'yunRobe', torso: 'yunTorso', mask: 'yunMask', waist: 0.86, neck: 0.5, size: 1.56, tool: 'yunMaza', hand: 'casFist', light: 0.3 },
   madre: { robe: 'madRobe', torso: 'madTorso', mask: 'madMask', waist: 1.12, neck: 0.5, size: 1.5, tool: 'ladle', hand: 'madHand', both: true, light: 0.5 },
 };
 
@@ -256,12 +260,20 @@ const CALL: Act = {
   hit: { pitch: -20, sink: -0.1, r: [-0.2, 2.1, 0.1], l: [0, 1, 0] },
   end: { pitch: -10, r: [-0.4, 1.8, 0.3], l: [0, 1, 0] },
 };
+/** Coge aire hasta doblarse hacia atrás y lo suelta de golpe. */
+const PUFF: Act = {
+  wind: { pitch: -18, sink: -0.06, r: [-0.7, 0.9, -0.2], l: [0.7, 0.9, -0.2] },
+  coil: { pitch: -34, sink: -0.14, r: [-0.8, 1.1, -0.3], l: [0.8, 1.1, -0.3] },
+  hit: { pitch: 26, sink: 0.16, r: [-0.4, 0.7, 0.5], l: [0.4, 0.7, 0.5] },
+  end: { pitch: 20, sink: 0.12, r: [-0.45, 0.7, 0.4], l: [0.45, 0.7, 0.4] },
+};
 const DUEL: Record<string, readonly Act[]> = {
   pertiga: [ACTS['mazazo']!], ronda: [CROSS, BACK], chuzo: [THRUST],
   estocada: [LUNGE], doblete: [FLICK, LUNGE], triplete: [FLICK, LUNGE, FLICK], fondo: [LUNGE],
   reparto: [DEAL, DEAL, DEAL], color: [SPREAD], corte: [SLIT], farol: [ACTS['hundir']!],
   portazo: [ACTS['hundir']!], placaje: [ACTS['carga']!], nombre: [ACTS['mazo']!, ACTS['empellon']!],
   amago: [LIE], tajo: [SLIT], verdades: [SLIT, SLIT2], espalda: [SLIT2],
+  punzada: [LUNGE], gotas: [PUFF], soplo: [PUFF], martillo: [FALL], repicar: [CROSS, BACK, FALL], caer: [STOMP],
   pirueta: [CROSS, BACK], sacos: [CROSS, BACK], bajada: [STOMP],
   cucharon: [CROSS, BACK], hervor: [CROSS, BACK, CROSS, FALL], goteo: [FLING, FLING, FLING], abanico: [FLING, FLING], vertido: [FALL], derrame: [STOMP], abrazo: [EMBRACE], lluvia: [CALL],
   maitines: [FALL], vaiven: [CROSS, BACK, FALL], cuerda: [THRUST], rebato: [STOMP], ras: [STOMP],
@@ -271,6 +283,8 @@ const SCRAP: Record<DebrisKind, PartKey> = { bronce: 'scrapPlate', mascara: 'scr
 
 /** Estado visual suavizado de un enemigo. */
 interface Look {
+  /** Segundos que ha pasado parado. */
+  lag: number;
   flash: number;
   cold: number;
   /** El destello es coral: no se puede parar. */
@@ -344,6 +358,7 @@ export class EnemyRigs {
   private rubble: DerrumbeRig | null = null;
   private maestro: DirectorRig | null = null;
   private spirit: OniRig | null = null;
+  private palm: ManoRig | null = null;
 
   constructor(private readonly scene: Object3D) {
     this.parts = new Batches(scene, cached('enemigos', buildParts), wornMaterial({ rim: 0.8, veil: true, dissolve: true }), 72, true, dissolveShadow());
@@ -356,7 +371,7 @@ export class EnemyRigs {
       l = {
         flash: 0, cold: 0, warn: false, flame: 1, pitch: 0, twist: 0, roll: 0, sink: 1.6, tumble: 0,
         hand: [new Vector3(-0.4, 0.8, 0.3), new Vector3(0.4, 0.8, 0.3)],
-        recoil: new Recoil(), fall: new Ragdoll(), hem: [new Spring(), new Spring()], body: e, open: 0,
+        lag: 0, recoil: new Recoil(), fall: new Ragdoll(), hem: [new Spring(), new Spring()], body: e, open: 0,
       };
       this.looks.set(e.id, l);
     }
@@ -421,7 +436,10 @@ export class EnemyRigs {
         p.z += Math.cos(now * 170 + e.seed * 5) * k;
       }
       const yaw = e.prevYaw + wrapAngle(e.yaw - e.prevYaw) * alpha;
-      const ldt = e.freeze > 0 ? 0 : slowed ? dt * 0.18 : dt;
+      // Con el tiempo parado no respira nadie: el reloj de cada uno se queda atrás.
+      const still = e.sim.region?.own?.frozen?.(e) ?? false;
+      if (still) l.lag += dt;
+      const ldt = e.freeze > 0 || still ? 0 : slowed ? dt * 0.18 : dt;
       l.flash = damp(l.flash, 0, e.freeze > 0 ? 9 : 18, dt);
       l.cold = damp(l.cold, 0, 7, ldt);
       l.body = e;
@@ -445,7 +463,8 @@ export class EnemyRigs {
         fl.b -= 0.02 * k;
       }
 
-      this.figure(e, l, p, yaw, alpha, ldt, now);
+      if (still) (fl.g += 0.04), (fl.b += 0.13);
+      this.figure(e, l, p, yaw, alpha, ldt, now - l.lag);
       this.shadow(e, l, p);
     }
     this.shadows.flush();
@@ -469,6 +488,7 @@ export class EnemyRigs {
     this.rubble?.flush();
     this.maestro?.flush();
     this.spirit?.flush();
+    this.palm?.flush();
   }
 
   /** Hasta qué distancia de quien juega caen con peso: la del último que cabe en el cupo. */
@@ -509,6 +529,7 @@ export class EnemyRigs {
     else if (e.def.id === 'derrumbe') (this.rubble ??= new DerrumbeRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
     else if (e.def.id === 'director') (this.maestro ??= new DirectorRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
     else if (e.def.id === 'oni') (this.spirit ??= new OniRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
+    else if (e.def.id === 'mano') (this.palm ??= new ManoRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
     else if (e.def.id === 'polilla') this.moth(e, l, p, yaw, dt, now);
     else if (e.def.brain === 'acoso' || e.def.brain === 'duelo') this.humanoid(e, l, p, yaw, dt, now);
     else if (e.def.brain === 'metronomo') this.metronome(e, l, p, yaw, alpha);
@@ -971,6 +992,15 @@ export class EnemyRigs {
       f.boost = 1.4;
       this.v[0]!.set(lerp(d.prev.x, d.pos.x, alpha), lerp(d.prev.y, d.pos.y, alpha), lerp(d.prev.z, d.pos.z, alpha));
       const of = d.owner.def.id;
+      if (of === 'fuelle' || of === 'mano') {
+        // Gota de bronce fundido: estirada en vuelo, redonda si se queda colgada.
+        const v = Math.hypot(d.pos.x - d.prev.x, d.pos.z - d.prev.z);
+        const heading = Math.atan2(d.vel.x, d.vel.z) / RAD;
+        f.boost = 0.4;
+        if (!d.friendly) f.r = f.g = f.b = 0;
+        this.parts.push('colada', this.m.compose(this.v[0]!, this.rot(0, heading, 0), this.v[1]!.set(1, 1, v > 0.02 ? 1.7 : 1)), f);
+        continue;
+      }
       if (of === 'crupier' || of === 'oni') {
         // Naipe que gira de plano, o bala con su cola.
         const heading = Math.atan2(d.vel.x, d.vel.z) / RAD;

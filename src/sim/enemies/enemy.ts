@@ -175,6 +175,12 @@ export class Enemy implements Hurtbox {
     return this.fsm.current === 'aturdido' || (this.def.guard > 0 && this.guard <= 0);
   }
 
+  /** El tiempo no pasa por él. */
+  halt(): void {
+    copy(this.prevPos, this.pos);
+    this.prevYaw = this.yaw;
+  }
+
   step(scale: number): void {
     copy(this.prevPos, this.pos);
     this.prevYaw = this.yaw;

@@ -161,6 +161,30 @@ export const CLIPS: Record<string, Clip> = {
     [2.4, 'out', { az: 150, el: 10, cw: 54, hy: -0.26 }],
     [3, 'io', { az: 150, el: 6, cw: 32, hp: 8, hy: -0.1, rz: -0.3, fz: 0.3 }],
   ),
+  // Planta el Badajo y todo se queda quieto; gira despacio alrededor de él, y lo descarga.
+  binstante: clip(
+    [0, 'lin', { az: -60, el: 60, hy: -0.12, ...WIDE }],
+    [0.6, 'out', { az: 0, el: 150, cp: -20, hp: -8, hy: 0.06, reach: 0.4 }],
+    [1, 'in', { az: 0, el: -80, cp: 22, hp: 12, hy: -0.24, reach: 0.34, gy: -0.24, kp: -14 }],
+    [1.15, 'lin', { el: -84, cp: 26, hy: -0.28 }],
+    [1.55, 'io', { el: -60, az: -30, cp: 10, hp: 4, hy: -0.16, cw: -40, hw: -26, spin: -30, kp: -4 }],
+    [1.84, 'in', { az: -110, el: 6, cw: -40, spin: 60, reach: 0.56, cp: 14, hy: -0.24 }],
+    [2, 'lin', { az: -60, el: 14, cw: 0, hw: 0, spin: 330 }],
+    [2.4, 'out', { az: 40, el: 40, cw: 30, spin: 372, hy: -0.1 }],
+    [3, 'io', { az: 60, el: 70, spin: 360, cw: 10, cp: 6 }],
+  ),
+  // El remate de la Mano: se arrodilla y mete el brazo en la grieta, con el Badajo por delante.
+  bbrazo: clip(
+    [0, 'lin', { az: -150, el: -20, hy: -0.06, two: 0 }],
+    [0.5, 'io', { az: -20, el: 40, cp: 0, hp: 2, hy: -0.04, reach: 0.42, gx: -0.1, gy: -0.1, gz: 0.1, cw: -16, lx: 0.3, ly: -0.3, lz: 0.2 }],
+    [0.8, 'io', { az: 0, el: 96, cp: -12, cw: -20, hp: -4, hy: 0.02, kp: 6 }],
+    [1, 'in', { az: 0, el: -88, cp: 44, hp: 30, cw: -26, hy: -0.5, reach: 0.3, gx: -0.12, gy: -0.62, gz: 0.3, rx: -0.2, rz: -0.52, fx: 0.24, fz: 0.32, kp: -20, lx: 0.3, ly: -0.62, lz: 0.36 }],
+    [1.05, 'lin', { cp: 50, hy: -0.56, gy: -0.7, kp: -26 }],
+    [1.5, 'io', { cp: 47, cw: -22, hy: -0.54, kp: -4, kw: 10 }],
+    [1.8, 'io', { cp: 50, cw: -28, hy: -0.57, kp: 14, kw: 26 }],
+    [2, 'io', { cp: 48, kp: 18 }],
+    [3, 'io', { cp: 44, kp: 10 }],
+  ),
   contra: clip(
     [0, 'lin', { az: 60, el: 20, hy: -0.2, ...WIDE }],
     [0.7, 'out', { az: -170, el: 10, spin: -60, cw: -60, hw: -40, hy: -0.36, reach: 0.56 }],

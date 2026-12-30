@@ -778,8 +778,8 @@ export abstract class BodyRig {
     this.emitBone('farmR', elbow, handR, pole);
     this.forearms[0].copy(this.mTmp);
 
-    // El arma no atraviesa el suelo cuando va arrastrada.
-    if (!free && p.grounded && Math.abs(o.flip) < 1) {
+    // El arma no atraviesa el suelo cuando va arrastrada; en el remate de la Mano, sí: por la grieta.
+    if (!free && p.grounded && p.attack?.id !== 'bbrazo' && Math.abs(o.flip) < 1) {
       const headY = handR.y + dir.y * this.shaft;
       const { clearance } = this;
       if (headY < clearance) {

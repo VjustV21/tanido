@@ -804,6 +804,43 @@ export const SOUNDS = {
       return (hi(0.55, x) * 0.5 + lo(0.06, x) * 1.6 + Math.sin(TAU * pitch * t) * drop * 0.22) * Math.min(1, t * 2.4, (2.4 - t) * 2.4);
     };
   }),
+  // --- La grieta.
+  /** El tiempo se para: todo baja de tono de golpe, y queda un hilo. */
+  detiene: def(1, 0.75, 0.01, 0.3, () => {
+    const lp = lowNoise();
+    let p = 0;
+    return (t, n) => {
+      p += (620 * Math.exp(-t * 9) + 26) / 44100;
+      const fall = (Math.sin(TAU * p) + Math.sin(TAU * p * 2.01) * 0.5 + lp(0.3, n()) * 1.1) * Math.exp(-t * 6.5);
+      return fall + (Math.sin(TAU * 1976 * t) + Math.sin(TAU * 2960 * t) * 0.3) * 0.16 * Math.min(1, t * 12) * Math.exp(-t * 3.4);
+    };
+  }),
+  /** Y sigue: lo mismo del revés, más corto. */
+  reanuda: def(0.55, 0.75, 0.01, 0.12, () => {
+    const lp = lowNoise();
+    let p = 0;
+    return (t, n) => {
+      const k = Math.min(1, t / 0.3);
+      p += (40 + 520 * k ** 2.6) / 44100;
+      return (Math.sin(TAU * p) + Math.sin(TAU * p * 1.5) * 0.4 + lp(0.1 + k * 0.4, n())) * k ** 1.5 * (t < 0.3 ? 1 : Math.exp(-(t - 0.3) * 26));
+    };
+  }),
+  /** Dos dedos de bronce. */
+  castaneta: def(1.4, 1, 0.01, 0.5, () => {
+    const b = bell(587, 0.35);
+    return (t, n) => n() * env(t, 0.0003, 0.009) * 2.2 + sweep(t, 900, 240, 60) * env(t, 0.0005, 0.03) * 1.4 + b(t) * 0.5;
+  }),
+  /** Un badajo que pasa: media tonelada de aire y de bronce. */
+  badajazo: def(1.6, 0.8, 0.03, 0.4, () => {
+    const lp = lowNoise();
+    const b = bell(98, 0.6);
+    return (t, n) => lp(0.09, n()) * 2.4 * Math.sin(Math.min(1, t / 0.5) * Math.PI) + b(Math.max(0, t - 0.16)) * (t > 0.16 ? 0.7 : 0);
+  }),
+  /** Media torre contra el suelo. */
+  cascote: def(1.1, 0.95, 0.05, 0.25, () => {
+    const lp = lowNoise();
+    return (t, n) => sweep(t, 110, 38, 14) * env(t, 0.001, 0.16) * 1.5 + lp(0.24, n()) * env(t, 0.001, 0.1) * 2.2 + n() * env(Math.max(0, t - 0.05), 0.01, 0.28) * 0.12;
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

@@ -173,6 +173,11 @@ export const NIGHT = vary(-1e4, 733, {
   tint: { stone: c('#ffffff'), earth: c('#ffffff'), bronze: c('#c8b494'), wood: c('#ffffff') }, scale: 2.3, relief: 0.9, patina: c('#2c3448') as never,
   env: { sky: c('#1c2342'), horizon: c('#2c3354'), glow: c('#7a6ab0'), ground: c('#0c0e18'), intensity: 0.5 }, earth: { height: 1, amount: 0 }, mist: { density: 0 },
 });
+/** La noche de la grieta: bronce que aún brilla y piedra que se está cayendo. */
+export const RUPTURE = vary(-1e4, 1212, {
+  tint: { stone: c('#ffffff'), earth: c('#ffffff'), bronze: c('#d8b48a'), wood: c('#ffffff') }, scale: 2.6, relief: 1.05, patina: c('#5a4438') as never,
+  env: { sky: c('#2a2348'), horizon: c('#6a3f52'), glow: c('#ff8a66'), ground: c('#140e20'), intensity: 0.55 }, earth: { height: 1, amount: 0 }, mist: { density: 0 },
+});
 export const LOOSE = vary(-1e4, 5, { scale: 2, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
 /** La Campana y las agujas: la misma textura a escala de montaña. */
 export const HORIZON = vary(-1e4, 5, { scale: 46, relief: 0.7, earth: { height: 1, amount: 0 }, mist: { density: 0 } });

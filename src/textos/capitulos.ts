@@ -474,3 +474,126 @@ export const INA_TEXT: ChapterText = {
     look: 'Aspecto nuevo: «Media máscara». Se pone en «Sin Campana», Maestría, Ina.',
   },
 };
+
+// ─── LA TAÑEDORA · «La primera grieta» ───────────────────────────────────────
+/** Lo que dice el botón de la definitiva en este capítulo: con el tiempo en marcha y con el tiempo parado. */
+export const TIME_BUTTON = { run: 'Parar', hold: 'Seguir' };
+export const TANEDORA_TEXT: ChapterText = {
+  title: 'La primera grieta',
+  intro: 'La noche en que se rompió la Campana. Otra vez.',
+  hook: 'Todo el barrio recuerda el silencio. Ella es la única que recuerda el ruido.',
+
+  talks: {
+    inicio: [
+      ['La Tañedora', 'La calle de los Fundidores. Con luces en las ventanas.'],
+      ['La Tañedora', 'Esto ya ha pasado. Está pasando. Se cae y se vuelve a caer.'],
+      ['La Tañedora', 'Un recuerdo no sabe seguir. Pero este me hace caso: si digo «para», para.'],
+    ],
+    oria: [
+      ['Oria, la fundidora', '¡Niña! ¡La Mano no se detiene!'],
+      ['Oria, la fundidora', 'La hicimos para dar las horas, porque la Campana pesaba demasiado para nadie. ¡Y está dando una que no existe!'],
+      ['La Tañedora', 'Maestra. Esa noche no te contesté.'],
+      ['La Tañedora', 'Subo yo.'],
+    ],
+    esquirlas: [
+      ['La Tañedora', 'Trozos de Campana que ya no quieren ser Campana.'],
+    ],
+    badajo: [
+      ['La Tañedora', 'Los badajos. Se soltaron todos, y siguieron tocando el aire.'],
+      ['La Tañedora', 'Tenía doce años. Pasé por aquí corriendo, con los ojos cerrados.'],
+    ],
+    respiradero: [
+      ['La Tañedora', 'El aire del horno sube. El sonido se queda.'],
+      ['La Tañedora', 'Uno me lleva y el otro me sujeta. Nunca a la vez.'],
+    ],
+    campanario: [
+      ['Oria, la fundidora', '¡Si da una más, la Campana cae sobre el barrio!'],
+      ['La Tañedora', 'Lo sé, maestra. La oí.'],
+    ],
+    instante: [
+      ['La Tañedora', 'Las tejas. Hay un momento en que hacen escalera.'],
+      ['La Tañedora', 'Entonces fue suerte. Hoy no me hace falta.'],
+    ],
+    labio: [
+      ['La Tañedora', 'Aquí estaba la grieta. Aún no llega al borde.'],
+      ['La Tañedora', 'Tiene el ancho de un brazo. Del mío, con doce años.'],
+    ],
+    entrada: [
+      ['La Tañedora', 'Ya has tocado bastante.'],
+      ['La Mano que Tañó', '…'],
+      ['La Tañedora', 'No es una pregunta.'],
+    ],
+    chasquido: [
+      ['La Tañedora', 'Un chasquido. Y se para… lo mío también.'],
+      ['La Tañedora', 'Claro. ¿Quién si no iba a saber de horas?'],
+    ],
+    rendido: [
+      ['La Tañedora', 'Te hicieron para no parar. No es culpa tuya.'],
+      ['La Tañedora', 'Pero la grieta sigue abriéndose. Alguien tiene que sujetarla desde dentro.'],
+      ['La Tañedora', 'Ya sé cómo acaba esta parte.'],
+    ],
+    final: [
+      ['Oria, la fundidora', '¡Saca el brazo, niña! ¡El bronce aún está caliente!'],
+      ['La Tañedora', 'Si lo saco, suena. Y si suena, cae.'],
+      ['La Tañedora', 'Por eso nadie la oyó romperse. Se rompió conmigo dentro.'],
+      ['La Tañedora', 'Ella se quedó mi brazo. Yo me quedé su voz. Y el barrio, a medio caer: que es otra forma de estar de pie.'],
+    ],
+  },
+
+  goals: {
+    calle: 'Sube por la calle de los Fundidores',
+    torre: 'Trepa por la torre partida',
+    esquirlas: 'Acalla las esquirlas',
+    badajos: 'Cruza el paso de los badajos',
+    respiradero: 'Sube con el aire del horno',
+    campanario: 'Despeja el campanario',
+    tejas: 'Encuentra el instante en que las tejas hacen escalera',
+    mano: 'Que la Mano no dé una más',
+  },
+
+  tips: {
+    para: '{burst} para el tiempo. {burst} otra vez, y sigue. Páralo con los cascotes en alto.',
+    sube: 'En marcha, los trozos de torre te llevan. Parados, esperan.',
+    onda: 'La campanada se ve cuando el tiempo está parado. Y si se ve, se pisa.',
+    guarda: 'Con el tiempo parado, tus golpes se guardan. {burst}: suenan todos juntos. En la pelea hay que coger aliento entre una vez y otra.',
+    fuelle: 'Sus gotas se quedan en el aire si paras el tiempo. Golpéalas y vuelven a él al soltarlo.',
+    badajo: 'Un badajo parado en medio es una pared. Suelta el tiempo y prueba en otro momento.',
+    aire: 'El aire solo sube con el tiempo en marcha; la campanada solo sujeta parada. Cambia arriba, en pleno salto.',
+    yunque: 'En marcha, el Yunque suena y no le duele. Parado, no puede sonar.',
+    tejas: 'Páralas cuando la primera te quede a mano.',
+    mano: 'Párala a mitad de un golpe y colócate donde no esté.',
+    agarra: 'Si te coge: {burst} o {dodge}, y se abre.',
+    chasquido: 'El tiempo lo ha parado ella. Apártate de las gotas, o golpéalas: al soltarlo, van a donde apunten.',
+  },
+
+  finds: {
+    molde: 'Un molde de campana pequeña, con un nombre rascado por dentro: el de la aprendiza.',
+    guante: 'Un guante de fundidora, del brazo derecho. Le queda grande a una niña de doce años.',
+    planos: 'Los planos de la Mano. Al margen, con otra letra: «¿Y cómo se le dice basta?»',
+    cuerda: 'La cuerda de la Campana, sin usar. Desde que estaba la Mano, nadie subía a tocar.',
+    reloj: 'Un reloj de bolsillo parado a las doce. El minutero sigue empujando.',
+  },
+
+  places: {
+    calle: 'Calle de los Fundidores, aquella noche',
+    torre: 'La torre partida',
+    plataforma: 'El piso de las esquirlas',
+    respiradero: 'El respiradero del horno',
+    campanario: 'El campanario, entero',
+    labio: 'El labio de la Campana',
+  },
+
+  boss: { name: 'La Mano que Tañó', title: 'Da una hora que no existe', mercy: 'Sujeta la grieta: {light}' },
+
+  ending: {
+    title: 'Con la grieta dentro',
+    text: 'Bajó de la torre sin hacer ruido. En la calle, alguien preguntó qué hora era. Nadie supo decirlo, y ella no quiso.',
+    rest: 'Quedarse un rato arriba',
+    rematch: 'Volver a aquella noche',
+  },
+
+  prize: {
+    move: 'Movimiento nuevo: «El instante». Con el Badajo, esquiva y golpe fuerte.',
+    look: 'Aspecto nuevo: «Aprendiza de fundición». Se pone en «Sin Campana», Maestría, La Tañedora.',
+  },
+};

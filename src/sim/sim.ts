@@ -169,11 +169,13 @@ export class Simulation {
     if (this.enemySlow > 0) this.enemySlow--;
     const scale = this.enemySlow > 0 ? SLOW_SCALE : 1;
     // Copia: un golpe puede añadir enemigos (campana) mientras se recorre la lista.
-    for (const e of [...this.enemies]) e.step(scale);
+    const own = this.region?.own;
+    const world = own?.halted ? 0 : scale;
+    for (const e of [...this.enemies]) own?.frozen?.(e) ? e.halt() : e.step(scale);
     this.rollBowls();
-    this.projectiles.step(scale);
-    this.rings.step(scale);
-    this.wax.step(scale);
+    this.projectiles.step(world, own?.hang);
+    if (world) this.rings.step(world);
+    if (world) this.wax.step(world);
     this.notes.step();
     this.cats.step();
     this.yarn.step();
@@ -187,7 +189,7 @@ export class Simulation {
     this.region?.tick();
     this.endless?.tick();
     this.tickStyle();
-    this.director.tick(scale);
+    this.director.tick(world);
     this.debris.tick();
     this.physics.step();
     if (this.enemies.some((e) => !e.alive)) {
@@ -253,6 +255,9 @@ export class Simulation {
     if (e.immune) return;
     if (e.def.id === 'gatera') return this.region?.paw(e, mod);
     if (e.def.id === 'diana') return this.region?.own?.struck?.(e, hit, mod);
+    const left = this.region?.own?.temper?.(e, hit, yaw, mod);
+    if (left === null) return;
+    if (left) hit = left;
     const mine = mod.source === 'ataque';
     const bell = e.def.brain === 'campana';
     if (mine && !bell && e.seals > 0) hit = this.collect(e, hit, yaw, mod);

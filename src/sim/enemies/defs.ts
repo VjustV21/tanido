@@ -3,6 +3,7 @@ import type { HitShape } from '../combat/types';
 
 /** Los que solo salen en un capítulo de personaje. */
 export type ChapterFoe = 'marquesa' | 'tiznado' | 'cascajo' | 'derrumbe' | 'acomodador' | 'figurin' | 'tramoyista' | 'director'
+  | 'esquirla' | 'fuelle' | 'yunque' | 'mano'
   | 'sereno' | 'esgrimista' | 'crupier' | 'portero' | 'sombra' | 'oni';
 export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero' | 'madre' | ChapterFoe;
 /** Cuántos de cada. */
@@ -81,6 +82,8 @@ export interface EnemyDef {
   rooted?: boolean;
   /** Es de un capítulo: ni «Sin Campana» ni su contrarreloj cuentan con él. */
   chapter?: boolean;
+  /** Suena: en marcha, casi todo golpe se le va en el sonido. */
+  hollow?: boolean;
   /** Sin luz encima no se le ve. */
   lurks?: boolean;
   /** Un ovillo la distrae: se tumba a jugar con él. */
@@ -840,6 +843,125 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
         id: 'tormenta', name: 'A tierra', windup: 1050,
         strikes: [{ from: 1240, to: 1340, shape: { kind: 'arc', radius: 4.2, halfAngle: 180, y0: -0.5, y1: 0.9 }, damage: 17, push: 10 }],
         recovery: 1100, range: 11, minRange: 1.5, weight: 0.7, trackUntil: 1050, lunge: { from: 900, to: 1240, dist: 8, timed: true }, shock: 4.2, parryable: false, ring: { speed: 9, max: 12, damage: 11 }, phase: [2, 2],
+      },
+    ],
+  },
+  // --- La noche de la Campana ---
+  /** Un trozo de Campana suelto. Corta, corre y no para quieto. */
+  esquirla: {
+    id: 'esquirla', name: 'Esquirla', brain: 'acoso', hp: 130, radius: 0.42, height: 1.75, chapter: true,
+    anchored: false, immortal: false, guard: 0, ring: [4, 7], walk: 3.6, run: 9,
+    attacks: [
+      {
+        id: 'tajo', name: 'Filo de bronce', windup: 560,
+        strikes: [{ from: 560, to: 640, shape: claw(2.4, 70), damage: 8, push: 4 }],
+        recovery: 520, range: 2.7, trackUntil: 440, lunge: { from: 500, to: 620, dist: 1.6 }, parryable: true,
+      },
+      {
+        id: 'punzada', name: 'De punta', windup: 700, glint: 185,
+        strikes: [{ from: 720, to: 960, shape: claw(1.6, 70), damage: 11, push: 7 }],
+        recovery: 780, range: 9, minRange: 3.4, trackUntil: 640, lunge: { from: 700, to: 940, dist: 7.6, timed: true }, parryable: true,
+      },
+    ],
+  },
+  /** Sopla gotas de bronce fundido, de cinco en cinco. */
+  fuelle: {
+    id: 'fuelle', name: 'Fuelle', brain: 'acoso', rank: 'élite', hp: 300, radius: 0.65, height: 2, chapter: true, ranged: true,
+    anchored: false, immortal: false, guard: 0, mass: 1.6, ring: [8, 12], walk: 2.2, run: 5,
+    attacks: [
+      {
+        id: 'gotas', name: 'Colada', windup: 940,
+        strikes: [{ from: 940, to: 1000, shape: claw(0, 0), damage: 9, push: 5 }],
+        recovery: 1300, range: 17, minRange: 3.6, trackUntil: 900, shot: { speed: 15, radius: 0.34, fan: 5, spread: 11 }, parryable: true,
+      },
+      {
+        id: 'soplo', name: 'Resoplido', windup: 780,
+        strikes: [{ from: 780, to: 900, shape: claw(3, 70), damage: 7, push: 13 }],
+        recovery: 900, range: 3.2, trackUntil: 660, parryable: false,
+      },
+    ],
+  },
+  /** Donde se forjó todo. Mientras suena, no le duele. */
+  yunque: {
+    id: 'yunque', name: 'Yunque', brain: 'acoso', rank: 'élite', hp: 620, radius: 0.95, height: 2.5, chapter: true, hollow: true,
+    anchored: false, immortal: false, guard: 160, stubborn: 0.7, mass: 3.6, steady: 3000, opening: 3400, ring: [3.4, 5], walk: 2, run: 4.6,
+    attacks: [
+      {
+        id: 'martillo', name: 'Al rojo', windup: 880,
+        strikes: [{ from: 880, to: 1000, shape: claw(3.1, 65), damage: 15, push: 10 }],
+        recovery: 900, range: 3.5, trackUntil: 760, lunge: { from: 800, to: 940, dist: 1.8 }, parryable: true,
+      },
+      {
+        id: 'repicar', name: 'Tres por cuatro', windup: 820,
+        strikes: [
+          { from: 820, to: 900, shape: claw(2.9, 65), damage: 8, push: 3 }, { from: 1320, to: 1400, shape: claw(2.9, 65), damage: 8, push: 3 }, { from: 1980, to: 2080, shape: claw(3.3, 65), damage: 14, push: 9 },
+        ],
+        recovery: 1000, range: 3.3, weight: 0.7, trackUntil: 1860, lunge: { from: 740, to: 2030, dist: 3.4 }, parryable: true,
+      },
+      {
+        id: 'caer', name: 'A plomo', windup: 1100,
+        strikes: [{ from: 1100, to: 1180, shape: { kind: 'arc', radius: 4, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 16, push: 9 }],
+        recovery: 1050, range: 3.8, weight: 0.6, trackUntil: 760, shock: 4, parryable: false,
+      },
+    ],
+  },
+  /**
+   * Jefa de la Tañedora. Una mano de bronce del tamaño de una casa: palmada, revés, puño, y un dedo que señala. En la segunda fase
+   * chasquea los dedos y el tiempo es suyo: siembra el aire de gotas y las suelta todas a la vez.
+   */
+  mano: {
+    id: 'mano', name: 'La Mano que Tañó', brain: 'duelo', rank: 'jefe', hp: 6800, radius: 1.5, height: 4.2, chapter: true, rooted: true, waxen: true,
+    anchored: false, immortal: false, guard: 280, mass: 6, steady: 5000, stubborn: 0.35, opening: 3000, ring: [4.4, 6.6], walk: 2.6, run: 7,
+    attacks: [
+      {
+        id: 'palmada', name: 'Palmada', windup: 1050,
+        strikes: [{ from: 1050, to: 1150, shape: { kind: 'arc', radius: 4.8, halfAngle: 180, y0: -0.5, y1: 0.9 }, damage: 18, push: 10 }],
+        recovery: 1100, range: 6.5, trackUntil: 820, lunge: { from: 700, to: 1050, dist: 3.4 }, shock: 4.8, parryable: false,
+      },
+      {
+        id: 'reves', name: 'Revés', windup: 780,
+        strikes: [{ from: 780, to: 900, shape: claw(5, 85), damage: 13, push: 7 }, { from: 1400, to: 1520, shape: claw(5.2, 95), damage: 15, push: 11 }],
+        recovery: 950, range: 5.4, trackUntil: 1280, lunge: { from: 700, to: 1460, dist: 3.6 }, parryable: true,
+      },
+      {
+        id: 'puno', name: 'A puño cerrado', windup: 860,
+        strikes: [{ from: 860, to: 960, shape: claw(4.4, 60), damage: 12, push: 4 }, { from: 1480, to: 1580, shape: claw(4.4, 60), damage: 12, push: 4 }, { from: 2320, to: 2440, shape: claw(4.8, 60), damage: 19, push: 12 }],
+        recovery: 1100, range: 5, weight: 0.8, trackUntil: 2180, lunge: { from: 780, to: 2380, dist: 5 }, parryable: true,
+      },
+      {
+        id: 'indice', name: 'Señalar', windup: 1000, glint: 185,
+        strikes: [{ from: 1020, to: 1340, shape: { kind: 'box', half: [1, 1.7, 1.6], offset: [0, 1.5, 1.6] }, damage: 17, push: 11 }],
+        recovery: 1000, range: 15, minRange: 5.6, trackUntil: 920, lunge: { from: 1000, to: 1320, dist: 10.6, timed: true }, parryable: true,
+      },
+      {
+        id: 'sacude', name: 'Sacudirse el bronce', windup: 900,
+        strikes: [{ from: 900, to: 960, shape: claw(0, 0), damage: 10, push: 5 }, { from: 1560, to: 1620, shape: claw(0, 0), damage: 10, push: 5 }],
+        recovery: 900, range: 20, minRange: 5.4, weight: 0.8, trackUntil: 1540, shot: { speed: 15, radius: 0.36, fan: 3, spread: 16 }, parryable: true,
+      },
+      {
+        // Si llega, no pega: coge.
+        id: 'agarra', name: 'Cerrar los dedos', windup: 1050,
+        strikes: [{ from: 1050, to: 1230, shape: claw(3.4, 45), damage: 5, push: 0 }],
+        recovery: 2100, range: 8, minRange: 2.6, weight: 0.6, trackUntil: 960, lunge: { from: 980, to: 1200, dist: 4.4, timed: true }, parryable: false,
+      },
+      {
+        id: 'chasquido', name: 'Chasquido', windup: 1000,
+        strikes: [{ from: 1000, to: 1040, shape: claw(0, 0), damage: 0, push: 0 }],
+        recovery: 260, range: 20, weight: 1.1, trackUntil: 1000, parryable: false, phase: [2, 2],
+      },
+      {
+        // Solo con el tiempo en su mano: lo que tira se queda en el aire, apuntando.
+        id: 'siembra', name: 'Siembra', windup: 520,
+        strikes: [{ from: 520, to: 560, shape: claw(0, 0), damage: 10, push: 6 }, { from: 1040, to: 1080, shape: claw(0, 0), damage: 10, push: 6 }],
+        recovery: 360, range: 40, trackUntil: 1060, shot: { speed: 15, radius: 0.36, fan: 5, spread: 14 }, parryable: true, phase: [8, 9],
+      },
+      {
+        id: 'campanada', name: 'La hora que no existe', windup: 1200,
+        strikes: [
+          { from: 1200, to: 1290, shape: { kind: 'arc', radius: 4.4, halfAngle: 180, y0: -0.5, y1: 0.9 }, damage: 17, push: 9 },
+          { from: 2000, to: 2090, shape: { kind: 'arc', radius: 4.4, halfAngle: 180, y0: -0.5, y1: 0.9 }, damage: 17, push: 9 },
+        ],
+        recovery: 1200, range: 14, weight: 0.8, trackUntil: 1800, shock: 4.4, parryable: false, ring: { speed: 10, max: 16, damage: 12 }, phase: [2, 2],
       },
     ],
   },

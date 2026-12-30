@@ -62,7 +62,7 @@ mecánicas.
 - [x] 2. Pano — hecho y publicado
 - [x] 3. Yugen — hecho y publicado
 - [x] 4. Ina — hecho y publicado
-- [ ] 5. La Tañedora
+- [x] 5. La Tañedora — hecho y publicado
 
 ## Apuntes y simplificaciones
 
@@ -75,3 +75,6 @@ mecánicas.
 - Ina: esperar sin atacar llena el «temple»; con él lleno, el rival que falla queda abierto y la respuesta duele de verdad.
   Tirar de la cuerda no trae al Oni: solo cura. El Oni copia la clase del último ataque (corte, disparo, salto), no el golpe
   exacto. Los cuatro duelos de la plaza se juegan en cualquier orden. Las calles laterales son fachada.
+- La Tañedora: el botón es el de la definitiva; el Repique no se puede usar en este capítulo y su medidor enseña el aliento. Fuera de
+  las peleas el tiempo se puede parar sin límite. Lo parado es el escenario, los enemigos y lo que vuela: los trozos sueltos que dejan
+  los golpes siguen cayendo. Los golpes guardados salen de uno en uno, muy seguidos. Las grietas del jefe son dibujo: no quitan suelo.

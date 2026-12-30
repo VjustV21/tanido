@@ -179,6 +179,11 @@ export type SimEvent =
   | { type: 'temple'; what: 'lleno' | 'hueco' | 'respuesta' | 'prisa' | 'amago' | 'nadie' | 'hora'; pos: Vec3; n: number }
   /** El Director se lleva el sonido de la sala, o se le escapa. */
   | { type: 'hush'; on: boolean; pos: Vec3 }
+  /**
+   * El tiempo del recuerdo: se para, sigue o no hay aliento para pararlo; un golpe se guarda o rebota; la Mano chasquea, lo suelta,
+   * coge a alguien o se le escapa. `n`, golpes guardados.
+   */
+  | { type: 'time'; what: 'para' | 'sigue' | 'falta' | 'guarda' | 'rebota' | 'chasquido' | 'suelta' | 'coge' | 'libre' | 'cae' | 'tañe'; pos: Vec3; n: number }
   /** Hay algo nuevo que guardar. */
   | { type: 'progress' }
   // --- «Sin Campana» ---
