@@ -752,6 +752,33 @@ export const SOUNDS = {
     const k = (t * 11) % 1;
     return (Math.sin(TAU * 720 * t) * Math.exp(-k * 26) + Math.sin(TAU * 1130 * t) * Math.exp(-k * 40) * 0.5) * Math.min(1, (1.1 - t) * 4);
   }),
+  // --- El teatro.
+  /** Poleas, cuerdas y tablas: algo grande cambia de sitio. */
+  tramoya: def(1.2, 0.6, 0.08, 0.25, () => {
+    const lp = lowNoise();
+    return (t, n) => {
+      const k = (t * (7 + t * 5)) % 1;
+      const creak = Math.sin(TAU * (210 + 60 * Math.sin(t * 6)) * t) * Math.max(0, Math.sin(TAU * 23 * t)) ** 6;
+      return (Math.exp(-k * 30) * Math.sin(TAU * 480 * t) * 0.5 + creak * 0.5 + lp(0.12, n()) * 1.3) * Math.min(1, t * 14) * Math.min(1, (1.2 - t) * 3) + sweep(t, 150, 70, 20) * env(Math.max(0, t - 0.95), 0.002, 0.06) * (t > 0.95 ? 1.2 : 0);
+    };
+  }),
+  /** Un foco que prende: chasquido y zumbido. */
+  candileja: def(0.8, 0.5, 0.04, 0.2, () => (t, n) => n() * env(t, 0.0005, 0.012) * 1.2 + (Math.sin(TAU * 100 * t) * 0.4 + Math.sin(TAU * 300 * t) * 0.25 + Math.sin(TAU * 1400 * t) * 0.05) * Math.min(1, t * 20) * Math.exp(-t * 4)),
+  /** No era su nota. */
+  sordo: def(0.3, 0.5, 0.08, 0.05, () => {
+    const lp = lowNoise();
+    return (t, n) => sweep(t, 170, 120, 20) * env(t, 0.002, 0.05) + lp(0.2, n()) * env(t, 0.001, 0.03) * 1.4;
+  }),
+  /** Todo el sonido de la sala, aspirado hacia un punto. */
+  robo: def(0.9, 0.9, 0.02, 0.15, () => {
+    const lp = lowNoise();
+    return (t, n) => {
+      const k = Math.min(1, t / 0.7);
+      let s = lp(0.08 + k * 0.5, n()) * (1.6 - k * 0.8);
+      for (const f of [220, 330, 415]) s += Math.sin(TAU * f * (1 + k * k * 1.6) * t) * 0.3;
+      return s * k ** 2.4 * (t < 0.7 ? 1 : Math.exp(-(t - 0.7) * 70));
+    };
+  }),
 } satisfies Record<string, SoundDef>;
 export type SoundName = keyof typeof SOUNDS;
 

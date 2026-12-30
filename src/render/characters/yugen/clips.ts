@@ -73,6 +73,19 @@ export const SWORD_CLIPS: Record<string, Clip> = {
     [2.55, 'io', { el: -18, az: -20, cp: 20, hp: 14, hy: -0.28, hz: -0.03, gy: -0.24, ...CATCH }],
     [3, 'io', { el: -24, az: -90, cp: 13, hp: 9, hy: -0.15, cw: -18, hw: -14, kp: -10, ...CAUGHT }],
   ),
+  // Coda: tajo bajo al salir de la esquiva; se queda de espaldas, quieto, y la segunda vuelta llega sola.
+  mcoda: clip(
+    [0, 'lin', { az: -96, el: 10, hw: -24, cw: -26, hy: -0.2, ...LOW }],
+    [0.45, 'out', { az: -140, el: -8, hw: -44, cw: -46, hy: -0.36, hz: -0.1, cp: 14, hp: 8, reach: 0.46, kw: 40 }],
+    [1, 'in', { az: -40, el: -4, hw: 10, cw: 16, hy: -0.42, hz: 0.16, cp: 22, hp: 14, reach: 0.6, fz: 0.66, rz: -0.5, kw: -10 }],
+    [1.16, 'lin', { az: 96, el: -2, hw: 34, cw: 40, hy: -0.44, hz: 0.18, reach: 0.6 }],
+    [1.3, 'out', { az: 124, el: -10, hw: 40, cw: 46, hy: -0.36, cp: 12, hp: 8 }],
+    [1.8, 'io', { az: 132, el: -14, hw: 42, cw: 50, hy: -0.3, cp: 8, hp: 6, kp: 14, kw: -20 }],
+    [1.87, 'in', { az: 40, el: 6, hw: 0, cw: 0, hy: -0.4, cp: 22, hp: 12, reach: 0.62, kp: -10, kw: 0 }],
+    [2, 'lin', { az: -120, el: 2, hw: -40, cw: -44, hy: -0.42, reach: 0.6 }],
+    [2.4, 'io', { az: -110, el: -14, cp: 16, hp: 10, hy: -0.26, hw: -20, cw: -26, ...CATCH }],
+    [3, 'io', { el: -24, az: -90, cp: 13, hp: 9, hy: -0.15, cw: -18, hw: -14, kp: -10, ...CAUGHT }],
+  ),
   mh2: clip(
     [0, 'lin', { az: -60, el: -24, hy: -0.28, cp: 22, ...LOW }],
     [0.4, 'out', { az: -146, el: -20, hw: -52, cw: -46, cp: 18, hy: -0.38, spin: -26, reach: 0.5, fz: 0.46, fy: 0.05, kw: 46 }],
@@ -300,6 +313,19 @@ export const HORN_CLIPS: Record<string, Clip> = {
     [2, 'lin', {}],
     [2.4, 'out', { cp: 14, hp: 9, hpit: 10, hy: -0.18 }],
     [3, 'io', { cp: 3, hp: 3, hpit: 0, hz: 0, hy: -0.07 }],
+  ),
+  // El último compás: respira, toca despacio, y sostiene la nota que faltaba mirando a quien escucha.
+  vultimo: clip(
+    [0, 'lin', { ...PLAY, cp: 6, hy: -0.06 }],
+    [0.7, 'io', { ...BREATH, cp: -8, hp: -3, hpit: -4, hy: -0.02 }],
+    [1, 'io', { cp: 8, hp: 6, hpit: 8, hy: -0.12, rx: -0.2, fx: 0.18 }],
+    [1.18, 'io', { cp: 2, hp: 2, hpit: 16, hy: -0.08, cw: 9, hw: 5 }],
+    [1.36, 'io', { cp: 10, hp: 6, hpit: 6, hy: -0.14, cw: -8, hw: -5 }],
+    [1.52, 'io', { cp: 0, hp: 1, hpit: 20, hy: -0.06, cw: 6, hw: 3 }],
+    [1.62, 'io', { ...BREATH, cp: -10, hp: -4, hpit: 0, hy: 0, cw: 0, hw: 0 }],
+    [1.7, 'io', { cp: -4, hp: 0, hpit: 26, hy: -0.04, kp: -14 }],
+    [2, 'lin', { cp: -7, hpit: 30, hy: -0.02, kp: -18 }],
+    [3, 'io', { cp: 3, hp: 3, hpit: 0, hz: 0, hy: -0.07, kp: 0 }],
   ),
   // Glosa: una sola frase recta, a fondo.
   vlh: clip(

@@ -41,6 +41,11 @@ export function builtOf(layer: keyof typeof LAYER, ...colors: Color[]): void {
   for (const c of colors) KIND.set(c, LAYER[layer]);
 }
 
+/** Estos van lisos: terciopelo, pintura, papel. */
+export function flatOf(...colors: Color[]): void {
+  for (const c of colors) KIND.set(c, -1);
+}
+
 export const layerOf = (c: Color): number => WORN_KIND.get(c) ?? -1;
 
 /** Los tonos mezclados toman el material del color de la paleta más parecido. */

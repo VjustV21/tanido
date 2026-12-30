@@ -18,6 +18,11 @@ import { VOICES, contactOf, type PlayOptions } from './voices';
 export type Scene = 'sala' | 'paseo' | 'jefe';
 const SILENT = new Array<number>(LAYERS).fill(0);
 
+/** Lo que calla el Director: todo lo que hacen los demás. */
+const HEARD_NOT: ReadonlySet<SimEvent['type']> = new Set<SimEvent['type']>(['enemySwing', 'telegraph', 'glint', 'enemyShock', 'wave', 'waveOut', 'crash']);
+/** Segundo, nota, duración y fuerza. */
+const LAST_BAR = [[0, 60, 0.9, 0.7], [1, 65, 0.9, 0.75], [2, 64, 1.1, 0.7], [3.2, 61, 0.7, 0.6], [4, 60, 2.6, 0.85]] as const;
+
 export interface Volumes {
   general: number;
   music: number;
@@ -222,6 +227,7 @@ export class AudioEngine {
   /** Qué partitura manda, y de qué región. */
   setScene(scene: Scene, place = ''): void {
     this.scene = scene;
+    if (place !== 'teatro') this.mute(false);
     this.place = place;
     // La música de un capítulo se prepara al entrar en él.
     const own = CHAPTER_SCORES[place];
@@ -245,9 +251,19 @@ export class AudioEngine {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(0.9 * v.general, now, 0.03);
-    this.fxBus.gain.setTargetAtTime(v.fx, now, 0.03);
-    this.musicBus.gain.setTargetAtTime(v.music, now, 0.1);
-    this.ambientBus.gain.setTargetAtTime(v.ambient, now, 0.1);
+    // Sin sonido en la sala: de lo propio queda un roce; de lo demás, nada.
+    const mute = this.muted;
+    this.fxBus.gain.setTargetAtTime(v.fx * (mute ? 0.09 : 1), now, mute ? 0.12 : 0.03);
+    this.musicBus.gain.setTargetAtTime(mute ? 0 : v.music, now, mute ? 0.05 : 0.1);
+    this.ambientBus.gain.setTargetAtTime(mute ? 0 : v.ambient, now, 0.1);
+  }
+  private muted = false;
+  private quietNow = false;
+  /** Se llevan el sonido, o vuelve. */
+  private mute(on: boolean): void {
+    if (this.muted === on) return;
+    this.muted = on;
+    this.setVolume(this.volumes);
   }
   /** La música se aparta y vuelve con suavidad. */
   private duck(force: keyof typeof DUCK, delay = 0): void {
@@ -682,6 +698,8 @@ export class AudioEngine {
 
   /** Después de los eventos de cada tick hay que llamar a `flush`. */
   onEvent(e: SimEvent): void {
+    // En silencio, ni los avisos: solo quedan los gestos.
+    if (this.muted && e.type !== 'hush' && HEARD_NOT.has(e.type)) return;
     this.priority = WARNINGS.has(e.type) ? PRIORITY.aviso : MINE.has(e.type) ? PRIORITY.golpe : PRIORITY.resto;
     this.sound(e);
     this.priority = PRIORITY.resto;
@@ -1086,6 +1104,44 @@ export class AudioEngine {
           if (Math.random() < 0.4) this.play('cruje', { at: e.pos, gain: 1.2 });
         }
         break;
+      case 'cue': {
+        const { voice, what } = e;
+        if (what === 'despierta') {
+          if (voice === 'clara') {
+            this.play('mPiano', { at: e.pos, gain: 0.8, rate: 2 });
+            this.play('mPiano', { at: e.pos, gain: 0.6, rate: 3, delay: 0.09 });
+          } else if (voice === 'grave') {
+            this.play('mTimbal', { at: e.pos, gain: 1.6 });
+            this.play('tramoya', { at: e.pos, delay: 0.12 });
+          } else {
+            this.play('mArco', { at: e.pos, gain: 0.9, rate: 1 });
+            this.play('mArco', { at: e.pos, gain: 0.7, rate: 1.5, delay: 0.05 });
+            this.play('tramoya', { at: e.pos, delay: 0.3, rate: 0.85 });
+          }
+        } else if (what === 'toca') this.play('mArco', { at: e.pos, gain: 0.3, rate: 0.75 });
+        else if (what === 'sordo') this.play('sordo', { at: e.pos });
+        else if (what === 'duerme') this.play('tramoya', { at: e.pos, gain: 0.7, rate: 1.2 });
+        else if (what === 'foco') this.play('candileja', { at: e.pos, gain: 1.4 });
+        else if (what === 'suelta') this.play('tramoya', { at: e.pos, gain: 1.4, rate: 1.7 });
+        else {
+          this.play('boom', { at: e.pos, gain: 1.2, rate: 0.9 });
+          this.play('stones', { at: e.pos, gain: 0.7, rate: 1.4 });
+        }
+        break;
+      }
+      case 'hush':
+        if (e.on) {
+          this.play('robo', { gain: 1.3 });
+          window.setTimeout(() => this.place === 'teatro' && this.quietNow && this.mute(true), 650);
+          this.quietNow = true;
+        } else {
+          this.quietNow = false;
+          this.mute(false);
+          this.play('robo', { gain: 1.1, rate: 1.4 });
+          this.play('perfect', { gain: 0.9, rate: 0.8, delay: 0.1 });
+          this.play('mMetal', { gain: 0.6, delay: 0.1 });
+        }
+        break;
       case 'keg':
         this.play('torno', { at: e.pos, gain: 1.3 });
         break;
@@ -1122,6 +1178,13 @@ export class AudioEngine {
           this.play('miauMarquesa');
           break;
         }
+        if (this.place === 'teatro') {
+          // Tres golpes de batuta en el atril, y la orquesta que ya no está.
+          for (let i = 0; i < 3; i++) this.play('mClave', { gain: 2.4, rate: 0.7, delay: i * 0.26 });
+          for (const r of [0.5, 0.75, 1, 1.2]) this.play('mArco', { gain: 0.8, rate: r, delay: 0.95 });
+          this.play('mTimbal', { gain: 1.5, delay: 0.95, rate: 0.8 });
+          break;
+        }
         if (this.place === 'mina') {
           this.play('entrañas', { gain: 1.8, rate: 0.75 });
           this.play('collapse', { delay: 0.5 });
@@ -1144,6 +1207,14 @@ export class AudioEngine {
         this.play('bigToll', { rate: 0.6, delay: 0.2 });
         break;
       case 'finale':
+        if (e.tender && this.place === 'teatro') {
+          // El tema del paseo, por fin acabado: la última nota es la que faltaba.
+          this.sax?.play(LAST_BAR.map(([at, midi, len, gain]) => ({ at, midi, len, gain })), 0.7);
+          for (const [i, r] of [0.5, 0.594, 0.667, 0.5].entries()) this.play('mPiano', { gain: 0.6, rate: r, delay: 0.7 + i * 1.3 });
+          for (const r of [0.75, 0.944]) this.play('mPiano', { gain: 0.45, rate: r, delay: 4.7 });
+          this.play('mClave', { gain: 0.5, delay: 7.4, rate: 0.5 });
+          break;
+        }
         if (e.tender && this.place === 'mina') {
           // Un solo golpe, y todo lo que estaba sujeto se suelta.
           this.play('entrañas', { rate: 0.6, gain: 0.8 });

@@ -39,7 +39,7 @@ export interface Zone extends Vec3 {
   r: number;
 }
 
-export type MoverLook = 'puerta' | 'escombro' | 'tablon' | 'toldo' | 'portillo' | 'roca' | 'losa';
+export type MoverLook = 'puerta' | 'escombro' | 'tablon' | 'toldo' | 'portillo' | 'roca' | 'losa' | 'tarima' | 'nube' | 'ola' | 'luz' | 'telon';
 /** Sólido que se mueve entre dos sitios: puerta, escalón detenido en el aire, puente. */
 export interface Mover {
   id: string;
@@ -130,6 +130,8 @@ export interface Lesson extends Vec3 {
   times?: number;
   /** Solo durante este encuentro. */
   during?: string;
+  /** Y desde esta fase del jefe. */
+  phase?: number;
 }
 
 /** Lo que toca hacer ahora y por dónde se va. */

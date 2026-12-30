@@ -1,6 +1,6 @@
-import { BufferAttribute, BufferGeometry, CatmullRomCurve3, DodecahedronGeometry, IcosahedronGeometry, TubeGeometry, Vector3, type Color } from 'three';
+import { BufferAttribute, BufferGeometry, CatmullRomCurve3, DodecahedronGeometry, IcosahedronGeometry, TubeGeometry, Vector3, Color as Tone, type Color } from 'three';
 import { Rng } from '../core/rng';
-import { Geo, WROUGHT } from './geo';
+import { Geo, WROUGHT, madeOf } from './geo';
 import { PAL } from './palette';
 import { shell } from './world/generators';
 
@@ -50,6 +50,11 @@ function crack(p: readonly P3[], w: number): BufferGeometry {
   }
   return raw(v);
 }
+/** Telas del teatro. */
+const tone = (h: string): Color => new Tone(h);
+const SHOW = { wine: tone('#8a2438'), gilt: tone('#d9a64c'), black: tone('#1d1822'), paper: tone('#efe6d6'), pearl: tone('#dcd6e6'), rose: tone('#b65a78'), canvas: tone('#6a6472'), rope: tone('#c4a26c'), sack: tone('#b09a78'), glow: tone('#ffd08a') };
+madeOf('cloth', SHOW.wine, SHOW.black, SHOW.pearl, SHOW.rose, SHOW.canvas, SHOW.sack, SHOW.rope, SHOW.paper);
+madeOf('bronze', SHOW.gilt);
 /** Piedras encajadas unas en otras: x, y, z, radio. */
 function rubble(g: Geo, rng: Rng, list: readonly (readonly [number, number, number, number])[]): Geo {
   for (const [i, [x, y, z, r]] of list.entries()) g.add(new DodecahedronGeometry(r, 0), i % 3 === 1 ? PAL.stoneDark : i % 3 ? PAL.stoneLight : PAL.stone, { at: [x, y, z], rot: [rng.range(0, 3), rng.range(0, 3), 0], scale: [rng.range(0.9, 1.15), rng.range(0.85, 1.1), rng.range(0.9, 1.15)], vary: 0.14 });
@@ -226,6 +231,73 @@ function recipes(batch: number) {
       .torus(0.285, 0.018, 16, PAL.bronzeDark, { at: [0, -1.33, 0], rot: [Math.PI / 2, 0, 0], vary: 0.1 })
       .shell([[0.03, 0.04], [0.052, 0.02], [0.052, -0.02], [0.03, -0.04]], 9, PAL.bronzeDark, { dent: 0.05 }, { at: [0, -0.8, 0], vary: 0.1 })
       .ico(0.09, 1, PAL.coral, { at: [0, -1.33, 0], glow: 2.6 }),
+    // --- Acomodador: levita granate, botones dorados y una gorra redonda. Dentro no hay nadie.
+    acoRobe: () => g()
+      .shell([[0.16, 0.98], [0.21, 0.8], [0.25, 0.5], [0.3, 0.06]], 16, SHOW.wine, { folds: 7, depth: 0.06 }, { vary: 0.1 })
+      .torus(0.305, 0.022, 20, SHOW.gilt, { at: [0, 0.08, 0], rot: [Math.PI / 2, 0, 0] })
+      .torus(0.2, 0.03, 16, SHOW.black, { at: [0, 0.86, 0], rot: [Math.PI / 2, 0, 0] }),
+    acoTorso: () => {
+      const t = g().shell([[0.07, 0.43], [0.19, 0.36], [0.22, 0.2], [0.17, -0.04]], 16, SHOW.wine, { folds: 3, depth: 0.03 }, { scale: [1.12, 1, 0.8], vary: 0.08 });
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < 4; i++) t.ico(0.021, 1, SHOW.gilt, { at: [s * 0.07, 0.29 - i * 0.085, 0.168 - i * 0.004] });
+        t.box(0.16, 0.03, 0.13, SHOW.gilt, { at: [s * 0.2, 0.37, 0], rot: [0, 0, -s * 0.24] });
+      }
+      return t.torus(0.075, 0.024, 12, SHOW.paper, { at: [0, 0.42, 0], rot: [Math.PI / 2, 0, 0] });
+    },
+    acoMask: () => g()
+      .shell([[0.03, 0.22], [0.1, 0.19], [0.12, 0.08], [0.09, -0.05], [0.03, -0.1]], 14, SHOW.black, {}, {})
+      .cyl(0.125, 0.12, 0.12, 18, SHOW.wine, { at: [0, 0.23, -0.01], rot: [0.08, 0, 0.12] })
+      .torus(0.125, 0.017, 18, SHOW.gilt, { at: [0, 0.175, -0.01], rot: [Math.PI / 2 + 0.08, 0.12, 0] })
+      .box(0.06, 0.02, 0.03, SHOW.glow, { at: [0.045, 0.08, 0.115], rot: [0, 0.3, 0.1], glow: 2.6 })
+      .box(0.06, 0.02, 0.03, SHOW.glow, { at: [-0.045, 0.08, 0.115], rot: [0, -0.3, -0.1], glow: 2.6 }),
+    linterna: () => g()
+      .cyl(0.014, 0.014, 0.4, 7, SHOW.gilt, { at: [0, -0.2, 0] })
+      .lathe([[0.02, 0.06], [0.09, 0.02], [0.1, -0.01]], 12, SHOW.gilt, { at: [0, -0.42, 0] })
+      .cyl(0.07, 0.08, 0.17, 10, SHOW.glow, { at: [0, -0.52, 0], glow: 1.9 })
+      .cyl(0.1, 0.09, 0.03, 12, SHOW.gilt, { at: [0, -0.62, 0] }),
+    // --- Figurín: un traje de baile vacío, con media máscara y un estoque de utilería.
+    figRobe: () => {
+      const t = g().shell([[0.11, 1], [0.2, 0.92], [0.46, 0.8], [0.6, 0.72]], 22, SHOW.pearl, { folds: 11, depth: 0.1 }, { vary: 0.05 })
+        .shell([[0.1, 0.96], [0.2, 0.86], [0.42, 0.7], [0.52, 0.62]], 20, SHOW.rose, { folds: 10, depth: 0.12 }, { vary: 0.06 });
+      for (const s of [-1, 1]) t.cyl(0.055, 0.035, 0.72, 9, SHOW.pearl, { at: [s * 0.09, 0.44, 0] }).cone(0.045, 0.16, 8, SHOW.rose, { at: [s * 0.09, 0.05, 0.02], rot: [Math.PI, 0, 0] });
+      return t;
+    },
+    figTorso: () => g()
+      .shell([[0.09, 0.36], [0.16, 0.31], [0.165, 0.18], [0.115, 0.02], [0.13, -0.05]], 16, SHOW.rose, { folds: 0, depth: 0 }, { scale: [1.1, 1, 0.8], vary: 0.05 })
+      .add(crack([[0.03, 0.28, 0.13], [-0.03, 0.2, 0.14], [0.03, 0.12, 0.12], [-0.02, 0.05, 0.1]], 0.018), SHOW.gilt)
+      .ico(0.09, 1, SHOW.pearl, { at: [0.21, 0.33, 0], scale: [1, 0.8, 1] })
+      .ico(0.09, 1, SHOW.pearl, { at: [-0.21, 0.33, 0], scale: [1, 0.8, 1] }),
+    figMask: () => {
+      const t = g().shell([[0.02, 0.2], [0.09, 0.17], [0.105, 0.07], [0.075, -0.05], [0.02, -0.1]], 14, SHOW.black, {}, {})
+        .box(0.19, 0.075, 0.03, SHOW.paper, { at: [0, 0.085, 0.1] }).torus(0.1, 0.02, 14, SHOW.gilt, { at: [0, 0.17, 0], rot: [Math.PI / 2 - 0.2, 0, 0] });
+      for (const s of [-1, 1]) t.box(0.05, 0.022, 0.02, SHOW.glow, { at: [s * 0.048, 0.09, 0.118], rot: [0, 0, s * 0.25], glow: 2.6 });
+      for (let i = -2; i <= 2; i++) t.shell([[0.008, 0.34], [0.03, 0.2], [0.012, 0]], 6, i % 2 ? SHOW.rose : SHOW.pearl, {}, { at: [i * 0.03, 0.19, -0.02], rot: [-0.2, 0, -i * 0.3], scale: [1, 1, 0.4] });
+      return t;
+    },
+    estoque: () => g()
+      .cyl(0.016, 0.02, 0.18, 8, SHOW.black, { at: [0, 0, 0] })
+      .torus(0.07, 0.012, 14, SHOW.gilt, { at: [0, -0.1, 0], rot: [Math.PI / 2, 0, 0] })
+      .cone(0.018, 0.98, 6, SHOW.paper, { at: [0, -0.6, 0], rot: [Math.PI, 0, 0] }),
+    // --- Tramoyista: hombros de montar decorados, cuerdas al pecho y un saco de arena en cada puño.
+    traRobe: () => {
+      const t = g().shell([[0.2, 0.94], [0.27, 0.8], [0.29, 0.6]], 14, SHOW.canvas, { folds: 4, depth: 0.05 }, { vary: 0.1 });
+      for (const s of [-1, 1]) t.shell([[0.15, 0.7], [0.15, 0.4], [0.12, 0.08]], 11, SHOW.canvas, { folds: 3, depth: 0.06 }, { at: [s * 0.14, 0, 0], vary: 0.1 }).box(0.19, 0.11, 0.32, SHOW.black, { at: [s * 0.14, 0.05, 0.05] });
+      return t.torus(0.25, 0.04, 16, SHOW.rope, { at: [0, 0.84, 0], rot: [Math.PI / 2, 0, 0] });
+    },
+    traTorso: () => {
+      const t = g().shell([[0.1, 0.44], [0.32, 0.36], [0.35, 0.16], [0.24, -0.06]], 16, SHOW.black, { folds: 4, depth: 0.05 }, { scale: [1.12, 1, 0.84], vary: 0.1 });
+      for (let i = 0; i < 4; i++) t.torus(0.3, 0.026, 20, SHOW.rope, { at: [0, 0.18 + i * 0.012, 0], rot: [0.15 * i, 0, 0.72 + i * 0.05], scale: [1.05, 1.05, 0.9], vary: 0.1 });
+      return t.add(crack([[0.05, 0.36, 0.26], [-0.04, 0.26, 0.29], [0.04, 0.16, 0.29], [-0.02, 0.04, 0.24]], 0.035), SHOW.glow, { glow: 1.1 });
+    },
+    traMask: () => g()
+      .shell([[0.03, 0.22], [0.12, 0.18], [0.14, 0.06], [0.11, -0.06], [0.03, -0.1]], 14, SHOW.canvas, { dent: 0.05 }, { vary: 0.1 })
+      .lathe([[0, 0.12], [0.11, 0.09], [0.15, 0.02], [0.152, 0]], 16, SHOW.black, { at: [0, 0.15, -0.01], rot: [-0.05, 0, 0] })
+      .box(0.17, 0.02, 0.12, SHOW.black, { at: [0, 0.15, 0.13], rot: [0.2, 0, 0] })
+      .box(0.17, 0.025, 0.03, SHOW.glow, { at: [0, 0.07, 0.137], glow: 2.6 }),
+    traFist: () => g()
+      .lathe([[0.03, -0.02], [0.07, -0.12], [0.06, -0.2], [0.17, -0.34], [0.22, -0.52], [0.16, -0.68], [0, -0.72]], 14, SHOW.sack, { vary: 0.12 })
+      .torus(0.068, 0.022, 12, SHOW.rope, { at: [0, -0.2, 0], rot: [Math.PI / 2, 0, 0] })
+      .box(0.14, 0.14, 0.02, SHOW.wine, { at: [0, -0.5, 0.205], rot: [0.1, 0, 0.78] }),
     // --- Tiznado: lo que queda de un turno que no subió. Hollín, un casco de cuero y un pico.
     tizRobe: () => rags(g(), [[0.15, 0.96], [0.21, 0.78], [0.25, 0.5], [0.3, 0.2], [0.26, 0.02]], PAL.abyss, 9)
       .shell([[0.16, 0.98], [0.24, 0.84], [0.28, 0.66], [0.27, 0.54]], 15, PAL.cloth, { folds: 6, depth: 0.12, tear: 0.12 }, { vary: 0.16 })

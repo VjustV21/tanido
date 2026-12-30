@@ -498,7 +498,7 @@ export class RegionRun {
   private learn(): void {
     const { sim, progress } = this;
     const p = sim.player.pos;
-    const open = this.def.lessons.filter((l) => !progress.learned.includes(l.id));
+    const open = this.def.lessons.filter((l) => !progress.learned.includes(l.id) && this.boss.phase >= (l.phase ?? 0));
     for (const l of open) {
       if (l !== this.lesson && !this.seen.has(l.id)) continue;
       for (const e of sim.events) if (l.until(e)) this.seen.set(l.id, (this.seen.get(l.id) ?? 0) + 1);

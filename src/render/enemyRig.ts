@@ -18,6 +18,7 @@ import { ContactShadows } from './fx/contact';
 import { cached } from './geo';
 import { ARM, VARIANTS, VARIED, buildParts, type PartKey } from './enemyParts';
 import type { MineRun } from '../sim/chapters/mina';
+import { DirectorRig } from './chapters/director';
 import { DerrumbeRig } from './chapters/derrumbe';
 import { MarquesaRig } from './chapters/marquesa';
 import { wornMaterial } from './world/material';
@@ -49,6 +50,9 @@ const BODIES: Partial<Record<EnemyId, Body>> = {
   campanero: { robe: 'camRobe', torso: 'camTorso', mask: 'camMask', waist: 1.02, neck: 0.56, size: 1.42, tool: 'pole', both: true, light: -0.1 },
   tiznado: { robe: 'tizRobe', torso: 'tizTorso', mask: 'tizMask', waist: 0.9, neck: 0.36, size: 1, tool: 'pick', light: 0.36 },
   cascajo: { robe: 'casRobe', torso: 'casTorso', mask: 'casMask', waist: 0.86, neck: 0.42, size: 1.5, tool: 'casFist', hand: 'casFist', light: 0.3 },
+  acomodador: { robe: 'acoRobe', torso: 'acoTorso', mask: 'acoMask', waist: 0.94, neck: 0.44, size: 1.08, tool: 'linterna', light: 0.32 },
+  figurin: { robe: 'figRobe', torso: 'figTorso', mask: 'figMask', waist: 0.98, neck: 0.4, size: 1.05, tool: 'estoque', light: 0.5 },
+  tramoyista: { robe: 'traRobe', torso: 'traTorso', mask: 'traMask', waist: 0.9, neck: 0.46, size: 1.48, tool: 'traFist', hand: 'traFist', light: 0.32 },
   madre: { robe: 'madRobe', torso: 'madTorso', mask: 'madMask', waist: 1.12, neck: 0.5, size: 1.5, tool: 'ladle', hand: 'madHand', both: true, light: 0.5 },
 };
 
@@ -97,6 +101,25 @@ const ACTS: Record<string, Act> = {
     coil: { pitch: -30, sink: -0.12, r: [-0.16, 2, -0.15], l: [0.14, 1.9, -0.1] },
     hit: { pitch: 48, sink: 0.24, r: [-0.1, 0.5, 0.9], l: [0.1, 0.55, 0.8] },
     end: { pitch: 52, sink: 0.28, r: [-0.1, 0.42, 0.85], l: [0.1, 0.5, 0.75] },
+  },
+  farolazo: {
+    wind: { pitch: -10, twist: -34, r: [-0.6, 1.5, -0.1], l: [0.4, 0.9, 0.3] },
+    coil: { pitch: -18, twist: -54, sink: 0.05, r: [-0.6, 1.75, -0.35], l: [0.4, 0.9, 0.3] },
+    hit: { pitch: 24, twist: 18, sink: 0.1, r: [-0.05, 1, 0.95], l: [0.5, 0.8, 0] },
+    end: { pitch: 28, twist: 40, sink: 0.12, r: [0.35, 0.7, 0.8], l: [0.5, 0.8, 0] },
+  },
+  chiton: {
+    // Un dedo a los labios que no tiene; luego, el farol.
+    wind: { pitch: -4, r: [-0.5, 1.1, 0.2], l: [0.02, 1.36, 0.3] },
+    coil: { pitch: -14, twist: -20, r: [-0.6, 1.7, -0.2], l: [0.02, 1.36, 0.3] },
+    hit: { pitch: 20, twist: 14, r: [-0.05, 1.3, 1], l: [0.3, 1, 0.2] },
+    end: { pitch: 24, twist: 24, r: [0.15, 1, 0.9], l: [0.4, 0.8, 0.1] },
+  },
+  salto: {
+    wind: { pitch: 12, sink: 0.24, r: [-0.7, 1.2, -0.5], l: [0.7, 1.2, -0.5] },
+    coil: { pitch: 18, sink: 0.38, r: [-0.5, 1.9, -0.2], l: [0.5, 1.9, -0.2] },
+    hit: { pitch: 34, sink: -0.5, r: [-0.08, 1.2, 1.1], l: [0.7, 1.4, -0.6] },
+    end: { pitch: 26, sink: 0.05, r: [0, 0.9, 1.05], l: [0.7, 1.1, -0.5] },
   },
   arañazo: {
     wind: { pitch: -8, twist: -40, sink: 0.1, r: [-0.6, 1.6, -0.2], l: [0.5, 0.9, 0.3] },
@@ -183,6 +206,7 @@ const CALL: Act = {
   end: { pitch: -10, r: [-0.4, 1.8, 0.3], l: [0, 1, 0] },
 };
 const DUEL: Record<string, readonly Act[]> = {
+  pirueta: [CROSS, BACK], sacos: [CROSS, BACK], bajada: [STOMP],
   cucharon: [CROSS, BACK], hervor: [CROSS, BACK, CROSS, FALL], goteo: [FLING, FLING, FLING], abanico: [FLING, FLING], vertido: [FALL], derrame: [STOMP], abrazo: [EMBRACE], lluvia: [CALL],
   maitines: [FALL], vaiven: [CROSS, BACK, FALL], cuerda: [THRUST], rebato: [STOMP], ras: [STOMP],
   quebrado: [CROSS, BACK, FALL], arrebato: [CROSS, BACK, CROSS, BACK, FALL], doble_ras: [STOMP, STOMP],
@@ -262,6 +286,7 @@ export class EnemyRigs {
   /** Solo existe donde hace falta. */
   private cat: MarquesaRig | null = null;
   private rubble: DerrumbeRig | null = null;
+  private maestro: DirectorRig | null = null;
 
   constructor(private readonly scene: Object3D) {
     this.parts = new Batches(scene, cached('enemigos', buildParts), wornMaterial({ rim: 0.8, veil: true, dissolve: true }), 72, true, dissolveShadow());
@@ -385,6 +410,7 @@ export class EnemyRigs {
     this.parts.flush();
     this.cat?.flush();
     this.rubble?.flush();
+    this.maestro?.flush();
   }
 
   /** Hasta qué distancia de quien juega caen con peso: la del último que cabe en el cupo. */
@@ -423,6 +449,7 @@ export class EnemyRigs {
     }
     if (e.def.id === 'marquesa') (this.cat ??= new MarquesaRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
     else if (e.def.id === 'derrumbe') (this.rubble ??= new DerrumbeRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
+    else if (e.def.id === 'director') (this.maestro ??= new DirectorRig(this.scene)).draw(e, p, yaw, dt, now, this.flash, l.recoil);
     else if (e.def.id === 'polilla') this.moth(e, l, p, yaw, dt, now);
     else if (e.def.brain === 'acoso' || e.def.brain === 'duelo') this.humanoid(e, l, p, yaw, dt, now);
     else if (e.def.brain === 'metronomo') this.metronome(e, l, p, yaw, alpha);

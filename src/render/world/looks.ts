@@ -163,6 +163,11 @@ export const MINE = vary(-1e4, 419, {
   tint: { stone: c('#ffffff'), earth: c('#ffffff'), bronze: c('#d8b08a'), wood: c('#ffffff') }, scale: 2.2, relief: 1.1, patina: c('#4a2f22') as never,
   env: { sky: c('#141a26'), horizon: c('#1f2836'), glow: c('#3a3030'), ground: c('#0c0e14'), intensity: 0.32 }, earth: { height: 1, amount: 0 }, mist: { density: 0 },
 });
+/** El teatro: terciopelo, dorados y madera encerada. Colores tal cual y muy poca luz de ambiente. */
+export const THEATRE = vary(-1e4, 523, {
+  tint: { stone: c('#ffffff'), earth: c('#ffffff'), bronze: c('#ffdca0'), wood: c('#ffffff') }, scale: 2.4, relief: 0.55, patina: c('#6a4a2a') as never,
+  env: { sky: c('#2a1c2c'), horizon: c('#4a2f30'), glow: c('#ffc27a'), ground: c('#1c1014'), intensity: 0.42 }, earth: { height: 1, amount: 0 }, mist: { density: 0 },
+});
 export const LOOSE = vary(-1e4, 5, { scale: 2, earth: { height: 1, amount: 0 }, mist: { density: 0 } });
 /** La Campana y las agujas: la misma textura a escala de montaña. */
 export const HORIZON = vary(-1e4, 5, { scale: 46, relief: 0.7, earth: { height: 1, amount: 0 }, mist: { density: 0 } });

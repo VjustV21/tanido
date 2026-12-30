@@ -31,6 +31,9 @@ export interface Climate {
 /** Una fuente de luz del decorado. `flick`, cuánto tiembla. */
 export interface Glow extends Vec3 { tone: Color; power: number; dist: number; flick?: number; on?: () => number }
 
+/** Mota suelta: `k` pieza, `g` gravedad, `s` tamaño. `fade`: se deshace en vez de encoger. */
+export interface Mote<B> { k: B; p: Vector3; v: Vector3; t: number; life: number; s: number; g: number; spin: number; fade: boolean }
+
 /** Lo que comparten los decorados de los capítulos: luces, niebla, piezas móviles y bártulos por lotes. */
 export abstract class ChapterStage<B extends string> implements Stage {
   readonly sun: DirectionalLight;
@@ -41,6 +44,7 @@ export abstract class ChapterStage<B extends string> implements Stage {
   protected readonly movers: Mesh[] = [];
   protected parts!: Batches<B>;
   protected readonly glows: Glow[] = [];
+  private readonly specks: Mote<B>[] = [];
   private readonly lamps: PointLight[];
   private readonly cells = new Map<string, Geo>();
   private readonly prior = { far: fogUniforms.uFogFar.value.clone(), low: fogUniforms.uFogLow.value.clone(), glow: fogUniforms.uFogGlow.value.clone(), rim: fogUniforms.uRim.value.clone(), density: fogUniforms.uDensity.value };
@@ -101,6 +105,29 @@ export abstract class ChapterStage<B extends string> implements Stage {
     u.uFogLow.value.copy(a.low).lerp(b.low, k);
     u.uFogGlow.value.copy(a.glow).lerp(b.glow, k);
   }
+  /** Suelta una mota desde un sitio, hacia donde sea o en su rumbo. */
+  protected puff(k: B, at: Vec3, speed: number, o: { g?: number; life?: number; s?: number; up?: number; fade?: boolean; dir?: Vec3; spread?: number } = {}): void {
+    if (this.specks.length > 260) return;
+    const a = Math.random() * Math.PI * 2;
+    const r = (o.spread ?? 0.3) * Math.random();
+    const v = o.dir ? new Vector3(o.dir.x, o.dir.y, o.dir.z).multiplyScalar(speed) : new Vector3(Math.sin(a) * speed, (o.up ?? 0.6) * speed * (0.5 + Math.random()), Math.cos(a) * speed);
+    this.specks.push({ k, p: new Vector3(at.x + Math.cos(a) * r, at.y, at.z + Math.sin(a) * r), v, t: 0, life: (o.life ?? 1) * (0.7 + Math.random() * 0.6), s: (o.s ?? 1) * (0.6 + Math.random() * 0.8), g: o.g ?? 9, spin: (Math.random() - 0.5) * 9, fade: o.fade ?? false });
+  }
+  private drift(dt: number): void {
+    for (let i = this.specks.length - 1; i >= 0; i--) {
+      const o = this.specks[i]!;
+      o.t += dt;
+      if (o.t > o.life) {
+        this.specks.splice(i, 1);
+        continue;
+      }
+      o.v.y -= o.g * dt;
+      if (o.fade) o.v.multiplyScalar(Math.exp(-dt * 2));
+      o.p.addScaledVector(o.v, dt);
+      const f = o.t / o.life;
+      this.put(o.k, o.p.x, o.p.y, o.p.z, o.t * o.spin, o.t * o.spin * 0.7, 0, o.fade ? o.s * (0.5 + f) : o.g ? o.s * (1 - f * 0.7) : o.s * Math.sin(f * Math.PI), o.fade ? -Math.min(0.99, 0.3 + f * 0.7) : 0);
+    }
+  }
   protected put(k: B, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, s: number | readonly [number, number, number] = 1, boost = 0): void {
     this.flash.boost = boost;
     this.parts.push(k, this.m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(rx, ry, rz, 'YXZ')), typeof s === 'number' ? this.s.setScalar(s) : this.s.set(...s)), this.flash);
@@ -124,6 +151,7 @@ export abstract class ChapterStage<B extends string> implements Stage {
     }
     this.share(focus, now);
     this.draw(focus, now, sim, alpha, dt);
+    this.drift(dt);
     this.parts.flush();
   }
   /** Las luces de punto van a las fuentes que más se notan desde aquí. */

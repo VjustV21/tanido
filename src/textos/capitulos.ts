@@ -232,3 +232,116 @@ export const PANO_TEXT: ChapterText = {
     look: 'Aspecto nuevo: «Capataz del último turno». Se pone en «Sin Campana», Maestría, Pano.',
   },
 };
+
+// ─── YUGEN · «Concierto para nadie» ───────────────────────────────────────────
+export const YUGEN_TEXT: ChapterText = {
+  title: 'Concierto para nadie',
+  intro: 'Un teatro parado en mitad de un compás. Las lámparas no se apagan. Nadie tose.',
+  hook: 'Durante dos inviernos, Yugen tocó en la puerta de este teatro. Hoy la puerta está abierta.',
+
+  talks: {
+    inicio: [
+      ['Yugen', 'Dos inviernos tocando en esa acera. Nunca vi el vestíbulo por dentro.'],
+      ['Una voz', 'Chist. Más bajo. Están en mitad de un compás.'],
+      ['Yugen', '¿Quién habla?'],
+      ['El apuntador', 'El apuntador. Yo solo digo lo que falta. Y aquí falta música.'],
+    ],
+    ensayo: [
+      ['El apuntador', 'Los acomodadores no dejan pasar a nadie con la función empezada.'],
+      ['Yugen', '¿Y cuándo empezó?'],
+      ['El apuntador', 'Esa es la cuestión. No me acuerdo.'],
+    ],
+    telar: [
+      ['El apuntador', 'El telar. De aquí cuelga todo lo que el público cree que es cielo.'],
+      ['Yugen', 'Desde la calle se oía crujir. Yo pensaba que era el viento.'],
+    ],
+    mar: [
+      ['El apuntador', 'Segundo acto. Una tormenta. Seis hombres daban a la manivela para hacer las olas.'],
+      ['Yugen', '¿Dónde están?'],
+      ['El apuntador', 'Se fueron a cenar. Dijeron que volvían para los aplausos.'],
+    ],
+    bosque: [
+      ['El apuntador', 'Tercer acto. Un bosque de noche. Aquí se perdía la soprano, todas las veces.'],
+      ['Yugen', 'Hay trajes moviéndose. No hay nadie dentro.'],
+      ['El apuntador', 'Se saben el papel. Es más de lo que puedo decir de algunos tenores.'],
+    ],
+    camerino: [
+      ['El apuntador', 'El escenario está detrás de ese telón. Está él. Está la sala llena.'],
+      ['Yugen', 'Llena no se oye así. Llena se oye aunque callen.'],
+      ['El apuntador', '…Ya. Yo también llevo un rato pensándolo.'],
+      ['El apuntador', 'No le dejes solo en el último compás. Es lo único que te apunto.'],
+    ],
+    entrada: [
+      ['El Director', 'Llega tarde. La entrada de solista era hace once años.'],
+      ['Yugen', 'Estaba en la puerta. Bastaba con abrir.'],
+    ],
+    silencio: [
+      ['El Director', 'Basta. Ni una nota más. Mientras no suene la última, no se acaba.'],
+      ['El apuntador', 'Se ha llevado el sonido. ¡Mírale las manos! ¡Un director no sabe mentir con las manos!'],
+    ],
+    rendido: [
+      ['El Director', 'Si toca la última nota, se levantarán. Y se irán.'],
+      ['Yugen', 'Ya se fueron. Dejaron los abrigos para que no te dieras cuenta.'],
+      ['El Director', 'Entonces… ¿para quién he dirigido todo este tiempo?'],
+      ['Yugen', 'Para mí. Se oía desde la acera.'],
+    ],
+    final: [
+      ['El Director', 'Ha entrado medio tiempo tarde.'],
+      ['Yugen', 'Lo sé.'],
+      ['El Director', 'No lo cambie nunca.'],
+      ['El apuntador', 'Y ahora… telón.'],
+    ],
+  },
+
+  goals: {
+    vestibulo: 'Enciende las dos lámparas del vestíbulo',
+    ensayo: 'Sube al telar desde la sala de ensayo',
+    telar: 'Cruza el telar por los decorados colgados',
+    mar: 'Atraviesa el mar pintado',
+    bosque: 'Cruza el bosque del tercer acto',
+    llaves: 'Toca las tres voces y abre el camerino',
+    director: 'Sal al escenario',
+  },
+
+  tips: {
+    clara: 'Con Vigilia ({swap}), las notas sueltas dan luz: {light} hacia cada lámpara.',
+    foco: 'Un foco apagado. Dale una nota clara ({light}) cuando los tengas debajo: se quedan en blanco.',
+    grave: 'Las notas graves mueven las tarimas: {heavy} junto al timbal. No se guardan mientras estés encima.',
+    larga: 'La nota larga corre los decorados: mantén {heavy} apuntando al tubo hasta que la nube llegue.',
+    marea: 'Cada grave cambia la marea: suben unas olas y bajan las otras.',
+    luna: 'Dale luz a la luna ({light}) y cruza por su reflejo antes de que se apague.',
+    llaves: 'Oro, notas sueltas. Rojo, graves. Azul, la nota larga.',
+    jefe: 'Los focos y los contrapesos siguen oyéndote. Llévalo debajo y tócales su nota.',
+    silencio: 'No se oye nada: mírale las manos. La nota larga ({heavy} mantenido), sobre él, le quita el sonido.',
+  },
+
+  finds: {
+    programa: 'Un programa de mano: «Concierto en la noche de gala. Solista: por confirmar». La fecha está arrancada.',
+    abrigo: 'Un abrigo de pie, solo. En el bolsillo, dos entradas sin cortar.',
+    cuerda: 'Un nudo con una nota: «No soltar hasta los aplausos». La cuerda está blanca de polvo.',
+    concha: 'Una concha de cartón. Al oído se oye cartón.',
+    espejo: 'En el espejo del camerino, a carmín: «El de la puerta toca mejor que nosotros. Que alguien le abra».',
+  },
+
+  places: {
+    vestibulo: 'El vestíbulo',
+    telar: 'El telar',
+    mar: 'El mar pintado',
+    bosque: 'El bosque del tercer acto',
+    camerino: 'El camerino',
+  },
+
+  boss: { name: 'El Director', title: 'La última nota no se toca', mercy: 'Toca el último compás: {light}' },
+
+  ending: {
+    title: 'Un solo aplauso',
+    text: 'La función terminó once años tarde. En la sala no quedaba nadie, y aun así alguien aplaudió desde la concha del apuntador.',
+    rest: 'Quedarse un rato en el escenario',
+    rematch: 'Volver a pedir la vez',
+  },
+
+  prize: {
+    move: 'Movimiento nuevo: «Coda». Con Meridiana, esquiva y golpe fuerte.',
+    look: 'Aspecto nuevo: «Noche de gala». Se pone en «Sin Campana», Maestría, Yugen.',
+  },
+};

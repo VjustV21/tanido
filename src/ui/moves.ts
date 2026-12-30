@@ -101,6 +101,7 @@ const WEAPON_MOVES: Record<WeaponId, readonly Move[]> = {
     { name: nm('mrelift'), ...keys(['launcher'], { air: true }), note: 'Vuelve a elevar. Una vez por vuelo.' },
     { name: nm('mplunge'), ...keys(['heavy'], { air: true }), note: 'Picado de punta, con onda de choque.' },
     { name: nm('mdodge'), ...keys(['dodge', 'light']), note: 'Barrido largo al salir de la esquiva.' },
+    { name: nm('mcoda'), ...keys(['dodge', 'heavy']), won: 'teatro', note: 'Al salir de una esquiva. Un tajo, un silencio, y una segunda vuelta que levanta a todo el corro.' },
     { name: nm('mcontra'), ...keys(['parry', 'light']), note: 'Tras una parada. Rompe toda guardia.' },
     { name: nm('mrel'), ...keys(['light', 'light', 'swap', 'light']), from: 'vigilia', note: 'Relevo desde Vigilia: entra de un salto con la hoja por delante y detona lo que hayas sellado.' },
     { name: nm('marel'), ...keys(['light', 'swap', 'light'], { air: true }), from: 'vigilia', note: 'El mismo relevo en pleno vuelo.' },

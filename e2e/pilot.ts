@@ -5,6 +5,7 @@ import { Driver } from '../tests/helpers';
 import { LEGS, Pilot, leave } from '../tests/pilot';
 import { LEGS as HIVE } from '../tests/pilotColmena';
 import { LEGS as MINA } from '../tests/pilotMina';
+import { LEGS as TEATRO } from '../tests/pilotTeatro';
 import { LEGS as TEJADOS } from '../tests/pilotTejados';
 
 class GameDriver extends Driver {
@@ -64,7 +65,7 @@ class PadDriver extends Driver {
     for (const a of ACTIONS) if (f.pressed & Act[a]) pad(game.settings.bindings[a].pad, false);
   }
 }
-const CHAPTERS: Record<string, Record<string, (b: Pilot) => void>> = { tejados: TEJADOS, mina: MINA };
+const CHAPTERS: Record<string, Record<string, (b: Pilot) => void>> = { tejados: TEJADOS, mina: MINA, teatro: TEATRO };
 
 let pilot: Pilot;
 /** Juega un tramo de la región con la partida que esté en marcha. */

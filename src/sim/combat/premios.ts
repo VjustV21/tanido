@@ -4,7 +4,7 @@ import type { AttackDef, HitWindow } from './types';
  * Movimientos que no trae el arma: se ganan en los capítulos de personaje, o solo salen en ellos.
  * Van aparte para que las armas, su ficha y su equilibrio sigan siendo los de siempre.
  */
-export type SkillId = 'ovillo' | 'barreno';
+export type SkillId = 'ovillo' | 'barreno' | 'coda';
 
 /** Lo que hace el ovillo a cada Mudo que arrolla. */
 export const OVILLO: HitWindow = {
@@ -48,6 +48,27 @@ const list: readonly AttackDef[] = [
     cancel: { attack: 6000, jump: 6000, parry: 6000, move: 6000 },
     next: {},
     lunge: { from: 0, to: 620, dist: 1.6, magnet: 6 },
+    armor: true,
+  },
+  {
+    // Un corte al salir de la esquiva; el segundo llega solo, cuando ya nadie lo espera.
+    id: 'mcoda', name: 'Coda', weapon: 'meridiana', step: 2,
+    startup: 260, active: 620, recovery: 300,
+    hits: [
+      { shape: { kind: 'arc', radius: 4.2, halfAngle: 85, y0: -0.6, y1: 3 }, damage: 52, guardDamage: 46, hitstop: 120, power: 'pesado', push: 2, lift: 0, stun: 900, from: 260, to: 350 },
+      { shape: { kind: 'arc', radius: 5.4, halfAngle: 180, y0: -0.6, y1: 3.2 }, damage: 78, guardDamage: 70, hitstop: 90, power: 'pesado', push: 9, lift: 7, shock: 5, from: 800, to: 880 },
+    ],
+    cancel: { attack: 900, jump: 860, parry: 0, move: 980 },
+    next: { heavy: 'mh3', light: 'm3' },
+    lunge: { from: 60, to: 300, dist: 2.6, magnet: 5 },
+  },
+  {
+    // El remate del Director: la última nota, para una sola persona.
+    id: 'vultimo', name: 'El último compás', weapon: 'vigilia', step: 0,
+    startup: 900, active: 5200, recovery: 900,
+    hits: [{ shape: { kind: 'sphere', radius: 0, offset: [0, 1, 1] }, damage: 0, guardDamage: 0, hitstop: 0, power: 'ligero', push: 0, lift: 0, from: 99_999, to: 99_999 }],
+    cancel: { attack: 7000, jump: 7000, parry: 7000, move: 7000 },
+    next: {},
     armor: true,
   },
 ];

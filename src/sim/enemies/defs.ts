@@ -2,7 +2,7 @@ import type { Rank } from '../combat/eructo';
 import type { HitShape } from '../combat/types';
 
 /** Los que solo salen en un capítulo de personaje. */
-export type ChapterFoe = 'marquesa' | 'tiznado' | 'cascajo' | 'derrumbe';
+export type ChapterFoe = 'marquesa' | 'tiznado' | 'cascajo' | 'derrumbe' | 'acomodador' | 'figurin' | 'tramoyista' | 'director';
 export type HostileId = 'pabilo' | 'celador' | 'goteron' | 'polilla' | 'sacristan' | 'campanero' | 'madre' | ChapterFoe;
 /** Cuántos de cada. */
 export type Squad = Partial<Record<HostileId, number>>;
@@ -383,6 +383,123 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   diana: {
     id: 'diana', name: 'Diana', brain: 'campana', hp: 999, radius: 0.95, height: 2.2,
     anchored: true, immortal: true, guard: 0, walk: 0, run: 0, attacks: [],
+  },
+  // --- El teatro de Yugen ---
+  /** Guarda la sala con su farol. Va despacio y avisa mucho. */
+  acomodador: {
+    id: 'acomodador', name: 'Acomodador', brain: 'acoso', hp: 190, radius: 0.5, height: 1.9, chapter: true,
+    anchored: false, immortal: false, guard: 40, ring: [3.4, 6], walk: 2.2, run: 5,
+    attacks: [
+      {
+        id: 'farolazo', name: 'Por aquí no', windup: 760,
+        strikes: [{ from: 760, to: 860, shape: claw(2.7, 60), damage: 12, push: 7 }],
+        recovery: 760, range: 3, trackUntil: 640, lunge: { from: 680, to: 820, dist: 1.4 }, parryable: true,
+      },
+      {
+        id: 'chiton', name: 'Silencio en la sala', windup: 980,
+        strikes: [{ from: 980, to: 1040, shape: claw(0, 0), damage: 10, push: 5 }],
+        recovery: 860, range: 13, minRange: 4.6, trackUntil: 940, shot: { speed: 15, radius: 0.36 }, parryable: true,
+      },
+    ],
+  },
+  /** Un traje de baile sin nadie dentro. Entra girando y sale de un salto. */
+  figurin: {
+    id: 'figurin', name: 'Figurín', brain: 'acoso', hp: 140, radius: 0.45, height: 1.85, chapter: true, aloof: true,
+    anchored: false, immortal: false, guard: 0, ring: [4, 7], walk: 3.4, run: 7.4,
+    attacks: [
+      {
+        id: 'pirueta', name: 'Pirueta', windup: 640,
+        strikes: [
+          { from: 640, to: 730, shape: claw(2.4, 110), damage: 7, push: 3 },
+          { from: 1120, to: 1210, shape: claw(2.6, 110), damage: 10, push: 6 },
+        ],
+        recovery: 700, range: 3, trackUntil: 1020, lunge: { from: 560, to: 1180, dist: 3 }, parryable: true,
+      },
+      {
+        id: 'salto', name: 'Gran salto', windup: 840, glint: 185,
+        strikes: [{ from: 860, to: 1100, shape: claw(1.8, 80), damage: 13, push: 8 }],
+        recovery: 820, range: 8, minRange: 3.6, trackUntil: 780, lunge: { from: 840, to: 1080, dist: 7, timed: true }, parryable: true,
+      },
+    ],
+  },
+  /** Mueve los decorados desde hace cien funciones. Sacos en los puños. */
+  tramoyista: {
+    id: 'tramoyista', name: 'Tramoyista', brain: 'acoso', rank: 'élite', hp: 620, radius: 0.9, height: 2.6, chapter: true,
+    anchored: false, immortal: false, guard: 170, stubborn: 0.5, mass: 3, steady: 3000, opening: 3200, ring: [3.4, 5], walk: 2.2, run: 5.2,
+    attacks: [
+      {
+        id: 'sacos', name: 'Sacos de arena', windup: 880,
+        strikes: [
+          { from: 880, to: 990, shape: claw(3.1, 75), damage: 13, push: 6 },
+          { from: 1560, to: 1670, shape: claw(3.3, 75), damage: 16, push: 10 },
+        ],
+        recovery: 880, range: 3.6, trackUntil: 1460, lunge: { from: 800, to: 1620, dist: 3 }, parryable: true,
+      },
+      {
+        id: 'bajada', name: 'Bajada de telón', windup: 1080,
+        strikes: [{ from: 1080, to: 1160, shape: { kind: 'arc', radius: 4.2, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 18, push: 9 }],
+        recovery: 1050, range: 4, weight: 0.6, trackUntil: 780, shock: 4.2, parryable: false,
+      },
+    ],
+  },
+  /**
+   * Jefe de Yugen. Dirige y pega a compás: cada ataque es un gesto entero, de los que se leen desde el gallinero. En la segunda fase se
+   * lleva el sonido, y los gestos es lo único que queda: son más largos.
+   */
+  director: {
+    id: 'director', name: 'El Director', brain: 'duelo', rank: 'jefe', hp: 5600, radius: 0.85, height: 3.1, chapter: true,
+    anchored: false, immortal: false, guard: 240, mass: 4.5, steady: 6000, rooted: true, stubborn: 0.35, opening: 3200, ring: [4, 6.5], walk: 2.6, run: 7,
+    attacks: [
+      {
+        // Uno, dos… y tres.
+        id: 'compas', name: 'Compás de tres', windup: 700,
+        strikes: [
+          { from: 700, to: 790, shape: claw(3.9, 70), damage: 10, push: 3 },
+          { from: 1240, to: 1330, shape: claw(3.9, 70), damage: 10, push: 3 },
+          { from: 2060, to: 2170, shape: claw(4.3, 65), damage: 18, push: 10 },
+        ],
+        recovery: 880, range: 4.4, trackUntil: 1940, lunge: { from: 620, to: 2120, dist: 4.4 }, parryable: true,
+      },
+      {
+        id: 'ataca', name: 'Entrada de solista', windup: 960, glint: 185,
+        strikes: [{ from: 980, to: 1260, shape: claw(2.4, 60), damage: 18, push: 10 }],
+        recovery: 820, range: 15, minRange: 5, trackUntil: 900, lunge: { from: 960, to: 1240, dist: 9.6, timed: true }, parryable: true,
+      },
+      {
+        id: 'barre', name: 'Arco abajo', windup: 860,
+        strikes: [{ from: 860, to: 990, shape: claw(5, 105), damage: 16, push: 9 }],
+        recovery: 820, range: 5, weight: 0.8, trackUntil: 720, parryable: true,
+      },
+      {
+        id: 'partitura', name: 'Hojas sueltas', windup: 940,
+        strikes: [{ from: 940, to: 1000, shape: claw(0, 0), damage: 12, push: 6 }],
+        recovery: 760, range: 18, minRange: 6, weight: 0.9, trackUntil: 900, shot: { speed: 14, radius: 0.45, fan: 5, spread: 15 }, parryable: true,
+      },
+      {
+        id: 'tutti', name: 'Tutti', windup: 1150,
+        strikes: [{ from: 1150, to: 1240, shape: { kind: 'arc', radius: 4.8, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 20, push: 11 }],
+        recovery: 1000, range: 5, weight: 0.7, trackUntil: 780, shock: 4.8, parryable: false,
+      },
+      {
+        // Un calderón: la batuta se queda arriba más de la cuenta.
+        id: 'calderon', name: 'Calderón', windup: 1500,
+        strikes: [
+          { from: 1500, to: 1590, shape: { kind: 'arc', radius: 3, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 17, push: 9 },
+          { from: 2400, to: 2490, shape: { kind: 'arc', radius: 3, halfAngle: 180, y0: -0.5, y1: 0.8 }, damage: 17, push: 9 },
+        ],
+        recovery: 1000, range: 14, weight: 0.8, trackUntil: 2200, shock: 3, parryable: false, ring: { speed: 9.5, max: 15, damage: 13 }, phase: [2, 2],
+      },
+      {
+        id: 'staccato', name: 'Staccato', windup: 900,
+        strikes: [
+          { from: 900, to: 980, shape: claw(3.8, 60), damage: 9, push: 2 },
+          { from: 1360, to: 1440, shape: claw(3.8, 60), damage: 9, push: 2 },
+          { from: 1820, to: 1900, shape: claw(3.8, 60), damage: 9, push: 2 },
+          { from: 2560, to: 2670, shape: claw(4.4, 70), damage: 19, push: 11 },
+        ],
+        recovery: 1100, range: 5, trackUntil: 2440, lunge: { from: 820, to: 2620, dist: 6 }, parryable: true, phase: [2, 2],
+      },
+    ],
   },
   // --- La mina de Pano ---
   /** Hollín con garras. Se acerca a oscuras; si la lámpara lo pilla de lleno, se queda deslumbrado. */

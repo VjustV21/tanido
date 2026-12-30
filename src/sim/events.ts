@@ -173,6 +173,10 @@ export type SimEvent =
   | { type: 'keg'; pos: Vec3 }
   | { type: 'slab'; id: string; pos: Vec3 }
   | { type: 'lair'; pos: Vec3; what: 'esconde' | 'gruñe' | 'foco' | 'brota' }
+  /** Algo del teatro oye su nota, o una que no es la suya (`sordo`); se enciende un foco; un contrapeso se suelta y cae. */
+  | { type: 'cue'; id: string; voice: 'clara' | 'grave' | 'larga'; what: 'toca' | 'despierta' | 'duerme' | 'sordo' | 'foco' | 'suelta' | 'cae'; pos: Vec3 }
+  /** El Director se lleva el sonido de la sala, o se le escapa. */
+  | { type: 'hush'; on: boolean; pos: Vec3 }
   /** Hay algo nuevo que guardar. */
   | { type: 'progress' }
   // --- «Sin Campana» ---

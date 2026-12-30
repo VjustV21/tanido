@@ -60,7 +60,7 @@ mecánicas.
 
 - [x] 1. Mario — hecho y publicado
 - [x] 2. Pano — hecho y publicado
-- [ ] 3. Yugen
+- [x] 3. Yugen — hecho y publicado
 - [ ] 4. Ina
 - [ ] 5. La Tañedora
 
@@ -70,3 +70,5 @@ mecánicas.
   pantalla final de La Caída.
 - El recorrido con mando de cada capítulo se puede correr en dos mitades a la vez: `capituloXA` y `capituloXB`.
 - Pano: los compañeros no pelean ni se mueven solos; ayudan desde los balcones (foco, barriles y losas).
+- Yugen: el público no se mueve ni pelea; es atrezo. En el silencio se callan de verdad la música, la sala y los avisos de los
+  enemigos; de lo propio queda un roce. La nota larga sobre el Director devuelve el sonido 11 segundos.

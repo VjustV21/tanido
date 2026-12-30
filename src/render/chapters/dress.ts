@@ -22,6 +22,10 @@ const CREAM = c('#ffe8c8');
 madeOf('fabric', FUR, STRIPE, CREAM);
 const HIDE = c('#6b4a30');
 madeOf('leather', HIDE);
+const TAILS = c('#201b30');
+const CLARET = c('#8e2940');
+const PEARL = c('#f2ede2');
+madeOf('cloth', TAILS, CLARET, PEARL);
 const fine = { bevel: 0.004, crease: 1.2, worn: true };
 
 const WARDROBE: Record<Dress, readonly Piece[]> = {
@@ -85,6 +89,29 @@ const WARDROBE: Record<Dress, readonly Piece[]> = {
         return g.build(true);
       },
     },
+  ],
+  /** Chistera, corbata blanca, faja y los faldones del frac. */
+  frac: [
+    {
+      bone: 'head', at: [0.012, 0.165, -0.016], rot: [-0.08, 0, -0.12],
+      geo: () => new Geo(fine).lathe([[0, 0.225], [0.1, 0.222], [0.112, 0.2], [0.103, 0.06], [0.108, 0.012], [0.176, 0.006], [0.184, 0.016], [0.176, -0.006], [0.104, -0.004]], 28, TAILS).torus(0.107, 0.014, 26, CLARET, { at: [0, 0.032, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 1, 1.6] }).ico(0.02, 1, PAL.gold, { at: [0.098, 0.04, 0.045] }).build(true),
+    },
+    {
+      bone: 'chest', at: [0, 0.27, 0.105], rot: [-0.12, 0, 0],
+      geo: () => {
+        const g = new Geo(fine).ico(0.02, 1, PEARL);
+        for (const s of [-1, 1]) g.cone(0.036, 0.075, 8, PEARL, { at: [s * 0.045, 0, 0], rot: [0, 0, s * Math.PI / 2], scale: [1, 1, 0.5] });
+        return g.build(true);
+      },
+    },
+    {
+      bone: 'pelvis', at: [0, 0.075, 0],
+      geo: () => new Geo(fine).torus(0.158, 0.034, 28, CLARET, { rot: [Math.PI / 2, 0, 0], scale: [1.06, 0.8, 1.7] }).build(true),
+    },
+    ...[-1, 1].map((s): Piece => ({
+      bone: 'pelvis', at: [s * 0.085, 0.07, -0.115], rot: [0.1, 0, s * 0.05], sway: 0.35,
+      geo: () => new Geo(fine).shell([[0.085, 0], [0.1, -0.2], [0.09, -0.44], [0.03, -0.6]], 12, TAILS, { folds: 2, depth: 0.05 }, { scale: [1, 1, 0.34] }).box(0.12, 0.4, 0.008, CLARET, { at: [0, -0.23, 0.032] }).ico(0.014, 1, PAL.gold, { at: [0, -0.02, -0.04] }).build(true),
+    })),
   ],
 };
 
